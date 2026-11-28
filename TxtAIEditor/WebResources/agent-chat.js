@@ -56,7 +56,13 @@ const markdownOptions = {
 const hoverTip = document.getElementById('hover-tip');
 const hoverTipOffsetX = 14;
 const hoverTipOffsetY = 18;
+// Match the Windows tooltip feel: hover briefly first, and restart the delay on every new target.
+const hoverTipDelayMs = 500;
 let hoverTipTarget = null;
+let hoverTipPending = null;
+let hoverTipTimer = 0;
+let hoverTipPointerX = 0;
+let hoverTipPointerY = 0;
 
 function setTooltip(element, text) {
     if (!element) return;
@@ -105,22 +111,51 @@ function hideHoverTip() {
     hoverTip.textContent = '';
 }
 
+function resetHoverTip() {
+    if (hoverTipTimer) {
+        clearTimeout(hoverTipTimer);
+        hoverTipTimer = 0;
+    }
+    hoverTipPending = null;
+    hideHoverTip();
+}
+
 document.addEventListener('pointerover', (event) => {
     const target = tooltipOwner(event.target);
-    if (target) showHoverTip(target, event.clientX, event.clientY);
-    else hideHoverTip();
+    hoverTipPointerX = event.clientX;
+    hoverTipPointerY = event.clientY;
+    if (!target) {
+        resetHoverTip();
+        return;
+    }
+    if (target === hoverTipTarget || target === hoverTipPending) return;
+    resetHoverTip();
+    hoverTipPending = target;
+    hoverTipTimer = window.setTimeout(() => {
+        hoverTipTimer = 0;
+        const pendingTarget = hoverTipPending;
+        hoverTipPending = null;
+        if (pendingTarget?.isConnected) showHoverTip(pendingTarget, hoverTipPointerX, hoverTipPointerY);
+    }, hoverTipDelayMs);
+});
+
+document.addEventListener('pointermove', (event) => {
+    hoverTipPointerX = event.clientX;
+    hoverTipPointerY = event.clientY;
+    if (hoverTipTarget && !hoverTipTarget.isConnected) resetHoverTip();
 });
 
 document.addEventListener('pointerout', (event) => {
-    if (!hoverTipTarget || tooltipOwner(event.target) !== hoverTipTarget) return;
-    if (tooltipOwner(event.relatedTarget) === hoverTipTarget) return;
-    hideHoverTip();
+    const target = tooltipOwner(event.target);
+    if (!target || (target !== hoverTipTarget && target !== hoverTipPending)) return;
+    if (tooltipOwner(event.relatedTarget) === target) return;
+    resetHoverTip();
 });
 
-document.addEventListener('pointerdown', hideHoverTip, true);
-document.addEventListener('keydown', hideHoverTip, true);
-document.addEventListener('scroll', hideHoverTip, true);
-window.addEventListener('blur', hideHoverTip);
+document.addEventListener('pointerdown', resetHoverTip, true);
+document.addEventListener('keydown', resetHoverTip, true);
+document.addEventListener('scroll', resetHoverTip, true);
+window.addEventListener('blur', resetHoverTip);
 
 const drafts = new Map();
 const pending = new Map();
