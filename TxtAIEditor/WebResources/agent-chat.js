@@ -388,7 +388,6 @@ function attachCodeCopyButtons(container) {
         button.className = 'message-copy code-copy';
         button.setAttribute('aria-live', 'polite');
         button.textContent = copyLabel;
-        setTooltip(button, copyLabel);
         button.setAttribute('aria-label', copyLabel);
         const copyId = `code-${++nextCodeCopyId}`;
         button.addEventListener('click', () => host.postMessage({ action: 'copy', copyId, text }));
@@ -486,7 +485,6 @@ function createMessageView(role, start) {
 function syncBranchButton(view) {
     const visible = view.role === 'assistant' && canBranch && !!branchLabel && !view.node.hidden;
     view.branchButton.textContent = branchLabel;
-    setTooltip(view.branchButton, branchLabel);
     view.branchButton.setAttribute('aria-label', branchLabel);
     view.branchButton.hidden = !visible;
 }
@@ -507,7 +505,6 @@ function setMessageButton(button, label, visible) {
     }
     if (button.textContent !== label) {
         button.textContent = label;
-        setTooltip(button, label);
         button.setAttribute('aria-label', label);
     }
     button.hidden = false;
@@ -609,12 +606,10 @@ function syncEditorButtons(view) {
     if (!editor) return;
     if (editor.cancelButton.textContent !== editCancelLabel) {
         editor.cancelButton.textContent = editCancelLabel;
-        setTooltip(editor.cancelButton, editCancelLabel);
         editor.cancelButton.setAttribute('aria-label', editCancelLabel);
     }
     if (editor.sendButton.textContent !== editSendLabel) {
         editor.sendButton.textContent = editSendLabel;
-        setTooltip(editor.sendButton, editSendLabel);
         editor.sendButton.setAttribute('aria-label', editSendLabel);
     }
     editor.sendButton.disabled = !editor.input.value.trim();
@@ -835,7 +830,6 @@ function showSessions(items) {
 function setCopyAllLabel(label, icon = '⧉') {
     copyAllText.textContent = label;
     copyAllIcon.textContent = icon;
-    setTooltip(copyAllButton, label);
     copyAllButton.setAttribute('aria-label', label);
 }
 
@@ -1045,8 +1039,7 @@ function syncComposer() {
     sendButton.classList.toggle('composer-stop', stopMode);
     sendIcon.textContent = stopMode ? '■' : '↑';
     const buttonLabel = stopMode ? stopLabel : sendLabel;
-    if (buttonLabel && sendButton.dataset.tooltip !== buttonLabel) {
-        setTooltip(sendButton, buttonLabel);
+    if (buttonLabel && sendButton.getAttribute('aria-label') !== buttonLabel) {
         sendButton.setAttribute('aria-label', buttonLabel);
     }
     sendButton.disabled = stopMode
@@ -1472,7 +1465,6 @@ host.addEventListener('message', ({ data }) => {
             promptBox.setAttribute('aria-label', data.prompt);
             sendLabel = data.send;
             stopLabel = data.stop;
-            setTooltip(sendButton, data.send);
             sendButton.setAttribute('aria-label', data.send);
             syncComposer();
             setTooltip(clearButton, data.clear);
@@ -1516,7 +1508,6 @@ host.addEventListener('message', ({ data }) => {
             setCopyAllLabel(copyAllLabel);
             for (const button of codeCopyButtons.values()) {
                 button.textContent = copyLabel;
-                setTooltip(button, copyLabel);
                 button.setAttribute('aria-label', copyLabel);
             }
             for (const view of messageViews) {
