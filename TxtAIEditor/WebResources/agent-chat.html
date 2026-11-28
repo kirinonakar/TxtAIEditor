@@ -29,7 +29,15 @@
         </section>
         <section class="turn-section session-section">
             <div class="turn-header">
-                <h2 id="sessions-title"></h2>
+                <div class="turn-title">
+                    <h2 id="sessions-title"></h2>
+                    <div id="context-ring" class="context-ring" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                            <circle class="context-ring-track" cx="10" cy="10" r="7.5"></circle>
+                            <circle id="context-ring-fill" class="context-ring-fill" cx="10" cy="10" r="7.5"></circle>
+                        </svg>
+                    </div>
+                </div>
                 <div class="session-actions">
                     <button id="new-session" class="message-copy" type="button" disabled>
                         <span aria-hidden="true">+</span>

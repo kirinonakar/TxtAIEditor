@@ -3293,6 +3293,9 @@ Plan: {0}</value>
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>Plan mode</value>
   </data>
+  <data name="AgentChatContextUsageFormat" xml:space="preserve">
+    <value>Context {0}% ({1})</value>
+  </data>
   <data name="AgentChatCopyAll" xml:space="preserve">
     <value>Copy all</value>
   </data>

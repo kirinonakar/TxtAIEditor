@@ -36,6 +36,9 @@ const menuAttachButton = document.getElementById('composer-menu-attach');
 const menuPlanningButton = document.getElementById('composer-menu-plan');
 const menuSubagentsButton = document.getElementById('composer-menu-subagents');
 const menuPluginButton = document.getElementById('composer-menu-plugin');
+const contextRing = document.getElementById('context-ring');
+const contextRingFill = document.getElementById('context-ring-fill');
+const contextRingCircumference = 2 * Math.PI * 7.5;
 const slashCategoryOrder = ['plugin', 'mcp', 'skill', 'preset'];
 const timestamp = /^\d{2}:\d{2}:\d{2}[ \t]+(.*)/;
 const answerHeader = /^\[(?:Agent Response|assistant: (?:response|final answer))\]:?[ \t]*/i;
@@ -833,6 +836,17 @@ function showAttachments(items) {
     attachmentBar.hidden = attachmentsRow.childElementCount === 0;
 }
 
+// The ring next to the session title grows with the estimated context usage.
+function showContextUsage(ratio, percent, label) {
+    if (!contextRing || !contextRingFill) return;
+    const clamped = Math.min(Math.max(typeof ratio === 'number' ? ratio : 0, 0), 1);
+    contextRingFill.style.strokeDashoffset = `${(contextRingCircumference * (1 - clamped)).toFixed(2)}`;
+    contextRing.setAttribute('aria-valuenow', String(Number.isFinite(percent) ? percent : 0));
+    const text = label ?? '';
+    contextRing.setAttribute('aria-valuetext', text);
+    contextRing.title = text;
+}
+
 clearChipsButton.addEventListener('click', () => {
     host.postMessage({ action: 'clearChips' });
 });
@@ -1459,6 +1473,9 @@ host.addEventListener('message', ({ data }) => {
             setMenuToggleState(menuPlanningButton, data.planningMode === true, data.planningEnabled !== false);
             setMenuToggleState(menuSubagentsButton, data.useSubagents === true, data.subagentsEnabled !== false);
             if (!composerMenu.hidden) positionComposerMenu();
+            break;
+        case 'contextUsage':
+            showContextUsage(data.ratio, data.percent, data.label);
             break;
         case 'imageUnavailable': {
             const load = getImageLoad(data);

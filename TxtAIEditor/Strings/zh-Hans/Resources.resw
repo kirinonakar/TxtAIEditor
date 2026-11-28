@@ -3293,6 +3293,9 @@
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>计划模式</value>
   </data>
+  <data name="AgentChatContextUsageFormat" xml:space="preserve">
+    <value>上下文 {0}% ({1})</value>
+  </data>
   <data name="AgentChatCopyAll" xml:space="preserve">
     <value>复制全部</value>
   </data>

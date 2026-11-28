@@ -658,6 +658,42 @@ body {
     font-weight: 600;
 }
 
+.turn-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.context-ring {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+}
+
+.context-ring svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.context-ring circle {
+    fill: none;
+    stroke-width: 3;
+}
+
+.context-ring-track { stroke: color-mix(in srgb, var(--muted) 32%, transparent); }
+
+.context-ring-fill {
+    stroke: var(--accent);
+    stroke-linecap: round;
+    stroke-dasharray: 47.124;
+    stroke-dashoffset: 47.124;
+    transition: stroke-dashoffset .25s ease;
+}
+
 #copy-all { flex-shrink: 0; margin: 0; padding-inline: 5px; white-space: nowrap; }
 #copy-all-icon { display: none; }
 .session-actions {

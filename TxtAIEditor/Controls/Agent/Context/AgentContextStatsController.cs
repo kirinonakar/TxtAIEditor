@@ -187,6 +187,9 @@ namespace TxtAIEditor.Controls
             {
                 _agentPane.TokenCount.Text = tokenCountText;
             }
+
+            // The chat tab renders the same numbers as a small usage ring next to the session title.
+            _agentPane.SetContextUsage(estimatedTokens, maxTokens, tokenCountText);
         }
 
         public void UpdateModelDisplay(bool forceClearCache = false)

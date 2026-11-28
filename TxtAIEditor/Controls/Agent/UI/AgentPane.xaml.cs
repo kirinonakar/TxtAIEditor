@@ -225,6 +225,15 @@ namespace TxtAIEditor.Controls
         public TextBox Activity => AgentActivityText;
         public TextBlock ContextStats => AgentContextStatsText;
         public TextBlock TokenCount => AgentTokenCountText;
+        internal (double Tokens, int Limit, string Text) ContextUsage => (_contextTokens, _contextTokenLimit, _contextTokenText);
+
+        internal void SetContextUsage(double tokens, int limit, string text)
+        {
+            _contextTokens = tokens;
+            _contextTokenLimit = limit;
+            _contextTokenText = text;
+        }
+
         public CheckBox PlanningModeCheckBox => AgentPlanningModeCheckBox;
         public bool PlanningMode => AgentPlanningModeCheckBox.IsChecked == true;
         public bool UseSubagents
@@ -295,6 +304,9 @@ namespace TxtAIEditor.Controls
         private bool _isBusy;
         private bool _canRewindSession;
         private bool _isProgrammaticPromptClear;
+        private double _contextTokens;
+        private int _contextTokenLimit;
+        private string _contextTokenText = string.Empty;
         private string _runButtonText = string.Empty;
         private string _stopButtonText = string.Empty;
         private string _sendButtonText = string.Empty;

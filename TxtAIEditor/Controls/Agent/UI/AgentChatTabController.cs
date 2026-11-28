@@ -60,6 +60,8 @@ namespace TxtAIEditor.Controls
         private bool? _lastUseSubagents;
         private bool? _lastPlanningModeEnabled;
         private bool? _lastSubagentsEnabled;
+        private int? _lastContextPercent;
+        private string? _lastContextText;
 
         public AgentChatTabController(AgentPane pane, StatusBarPane statusBar, EditorWorkspacePane workspace, MainWindowViewModel viewModel,
             ITabCloseCommands documents, TabNavigationController navigation, ISettingsService settings,
@@ -696,6 +698,7 @@ namespace TxtAIEditor.Controls
             RefreshChips();
             RefreshAttachments();
             RefreshComposerState();
+            RefreshContextUsage();
             var snapshot = _agent.GetChatSnapshot();
             var settings = _settings.CurrentSettings;
             var font = (Family: settings.AgentChatFontFamily, Size: settings.AgentChatFontSize);
@@ -814,6 +817,24 @@ namespace TxtAIEditor.Controls
             Post(new { action = "composerState", planningMode, useSubagents, planningModeEnabled, subagentsEnabled });
         }
 
+        private void RefreshContextUsage()
+        {
+            var (tokens, limit, tokenText) = _pane.ContextUsage;
+            double ratio = limit > 0 ? Math.Clamp(tokens / limit, 0, 1) : 0;
+            int percent = (int)Math.Round(ratio * 100);
+            if (_lastContextPercent == percent && _lastContextText == tokenText)
+            {
+                return;
+            }
+
+            _lastContextPercent = percent;
+            _lastContextText = tokenText;
+            string label = limit > 0
+                ? string.Format(_getString("AgentChatContextUsageFormat", "컨텍스트 {0}% ({1})"), percent, tokenText)
+                : tokenText;
+            Post(new { action = "contextUsage", ratio, percent, label });
+        }
+
         private void RefreshOpenSessions()
         {
             var items = _pane.OpenSessionItems;
@@ -929,6 +950,8 @@ namespace TxtAIEditor.Controls
             _lastUseSubagents = null;
             _lastPlanningModeEnabled = null;
             _lastSubagentsEnabled = null;
+            _lastContextPercent = null;
+            _lastContextText = null;
             UpdateToggleState();
         }
 
