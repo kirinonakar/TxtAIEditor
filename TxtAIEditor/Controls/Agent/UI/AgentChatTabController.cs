@@ -56,6 +56,10 @@ namespace TxtAIEditor.Controls
         private (string Family, double Size)? _lastFont;
         private string? _lastChipsSignature;
         private string? _lastAttachmentsSignature;
+        private bool? _lastPlanningMode;
+        private bool? _lastUseSubagents;
+        private bool? _lastPlanningModeEnabled;
+        private bool? _lastSubagentsEnabled;
 
         public AgentChatTabController(AgentPane pane, StatusBarPane statusBar, EditorWorkspacePane workspace, MainWindowViewModel viewModel,
             ITabCloseCommands documents, TabNavigationController navigation, ISettingsService settings,
@@ -375,6 +379,9 @@ namespace TxtAIEditor.Controls
                             userRole = _getString("AgentChatUserRole", "사용자 지시"),
                             assistantRole = _getString("AgentChatAssistantRole", "AI 답변"),
                             attachFiles = _getString("AgentAttachFileCaption", "파일 첨부"),
+                            composerAdd = _getString("AgentChatComposerAddTooltip", "추가"),
+                            composerPlanningMode = _getString("AgentChatComposerPlanningMode", "계획 모드"),
+                            subagents = _getString("AgentUseSubagents", "서브에이전트"),
                             copied = _getString("AgentChatCopied", "복사됨"),
                             copyFailed = _getString("AgentChatCopyFailed", "복사 실패"),
                             thinking = _getString("AgentActivityThinking", "생각중"),
@@ -508,6 +515,15 @@ namespace TxtAIEditor.Controls
                                 _pane.DispatcherQueue.TryEnqueue(() => _pane.RaiseDroppedFiles(droppedPaths));
                             }
                         }
+                        break;
+                    case "pickAttachments":
+                        QueueSessionAction(tab, core, _pane.RequestAddAttachment);
+                        break;
+                    case "togglePlanningMode":
+                        QueueSessionAction(tab, core, _pane.TogglePlanningMode);
+                        break;
+                    case "toggleSubagents":
+                        QueueSessionAction(tab, core, _pane.ToggleSubagents);
                         break;
                     case "newSession":
                         QueueSessionAction(tab, core, _pane.RequestNewSession);
@@ -679,6 +695,7 @@ namespace TxtAIEditor.Controls
             RefreshOpenSessions();
             RefreshChips();
             RefreshAttachments();
+            RefreshComposerState();
             var snapshot = _agent.GetChatSnapshot();
             var settings = _settings.CurrentSettings;
             var font = (Family: settings.AgentChatFontFamily, Size: settings.AgentChatFontSize);
@@ -776,6 +793,25 @@ namespace TxtAIEditor.Controls
                 action = "chips",
                 items = chips.Select(chip => new { chip.Kind, chip.Name, chip.Label, chip.RemoveTooltip })
             });
+        }
+
+        private void RefreshComposerState()
+        {
+            bool planningMode = _pane.PlanningMode;
+            bool useSubagents = _pane.UseSubagents;
+            bool planningModeEnabled = _pane.PlanningModeEnabled;
+            bool subagentsEnabled = _pane.SubagentsEnabled;
+            if (_lastPlanningMode == planningMode && _lastUseSubagents == useSubagents &&
+                _lastPlanningModeEnabled == planningModeEnabled && _lastSubagentsEnabled == subagentsEnabled)
+            {
+                return;
+            }
+
+            _lastPlanningMode = planningMode;
+            _lastUseSubagents = useSubagents;
+            _lastPlanningModeEnabled = planningModeEnabled;
+            _lastSubagentsEnabled = subagentsEnabled;
+            Post(new { action = "composerState", planningMode, useSubagents, planningModeEnabled, subagentsEnabled });
         }
 
         private void RefreshOpenSessions()
@@ -889,6 +925,10 @@ namespace TxtAIEditor.Controls
             _imageWorkspaceKey = null;
             _lastChipsSignature = null;
             _lastAttachmentsSignature = null;
+            _lastPlanningMode = null;
+            _lastUseSubagents = null;
+            _lastPlanningModeEnabled = null;
+            _lastSubagentsEnabled = null;
             UpdateToggleState();
         }
 

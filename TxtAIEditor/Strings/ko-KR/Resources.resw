@@ -3287,6 +3287,12 @@
   <data name="AgentChatPaletteActive" xml:space="preserve">
     <value>활성</value>
   </data>
+  <data name="AgentChatComposerAddTooltip" xml:space="preserve">
+    <value>추가</value>
+  </data>
+  <data name="AgentChatComposerPlanningMode" xml:space="preserve">
+    <value>계획 모드</value>
+  </data>
   <data name="AgentChatCopyAll" xml:space="preserve">
     <value>전체 복사</value>
   </data>

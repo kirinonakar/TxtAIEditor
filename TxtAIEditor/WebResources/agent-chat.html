@@ -57,6 +57,9 @@
             </button>
         </div>
         <div class="composer-row">
+            <button id="composer-add" class="composer-add" type="button" aria-haspopup="menu" aria-expanded="false" disabled>
+                <span aria-hidden="true">+</span>
+            </button>
             <textarea id="prompt" rows="1" spellcheck="false" disabled></textarea>
             <button id="clear-prompt" class="composer-clear" type="button" hidden>
                 <span aria-hidden="true">&#x2715;</span>
@@ -66,6 +69,24 @@
             </button>
         </div>
     </form>
+    <div id="composer-menu" class="composer-menu" role="menu" hidden>
+        <button id="composer-menu-attach" class="composer-menu-item" type="button" role="menuitem">
+            <span class="composer-menu-check" aria-hidden="true"></span>
+            <span class="composer-menu-label"></span>
+        </button>
+        <button id="composer-menu-plan" class="composer-menu-item" type="button" role="menuitemcheckbox" aria-checked="false">
+            <span class="composer-menu-check" aria-hidden="true"></span>
+            <span class="composer-menu-label"></span>
+        </button>
+        <button id="composer-menu-subagents" class="composer-menu-item" type="button" role="menuitemcheckbox" aria-checked="false">
+            <span class="composer-menu-check" aria-hidden="true"></span>
+            <span class="composer-menu-label"></span>
+        </button>
+        <button id="composer-menu-plugin" class="composer-menu-item" type="button" role="menuitem">
+            <span class="composer-menu-check" aria-hidden="true"></span>
+            <span class="composer-menu-label"></span>
+        </button>
+    </div>
     <div id="slash-palette" class="slash-palette" role="listbox" hidden></div>
     <div id="attach-hint" class="attach-hint" aria-hidden="true" hidden>
         <span id="attach-hint-text"></span>

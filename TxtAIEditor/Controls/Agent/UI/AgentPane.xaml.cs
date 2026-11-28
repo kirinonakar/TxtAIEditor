@@ -232,6 +232,24 @@ namespace TxtAIEditor.Controls
             get => AgentSubagentsCheckBox.IsChecked == true;
             set => AgentSubagentsCheckBox.IsChecked = value;
         }
+        internal bool PlanningModeEnabled => AgentPlanningModeCheckBox.IsEnabled;
+        internal bool SubagentsEnabled => AgentSubagentsCheckBox.IsEnabled;
+
+        internal void TogglePlanningMode()
+        {
+            if (AgentPlanningModeCheckBox.IsEnabled)
+            {
+                AgentPlanningModeCheckBox.IsChecked = AgentPlanningModeCheckBox.IsChecked != true;
+            }
+        }
+
+        internal void ToggleSubagents()
+        {
+            if (AgentSubagentsCheckBox.IsEnabled)
+            {
+                AgentSubagentsCheckBox.IsChecked = AgentSubagentsCheckBox.IsChecked != true;
+            }
+        }
         public CheckBox SubagentsCheckBox => AgentSubagentsCheckBox;
         public ToggleButton StreamToTabToggleButton => AgentStreamToTabToggleButton;
         internal event Action? ChatTabToggleRequested;
@@ -245,6 +263,8 @@ namespace TxtAIEditor.Controls
         }
 
         internal void RaiseDroppedFiles(IEnumerable<string> filePaths) => FilesDropped?.Invoke(this, filePaths);
+
+        internal void RequestAddAttachment() => AddAttachmentRequested?.Invoke(this, new RoutedEventArgs());
 
         internal event Action? ClearAttachmentsRequested;
 

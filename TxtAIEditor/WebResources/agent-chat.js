@@ -30,6 +30,12 @@ const attachmentBar = document.getElementById('attachment-bar');
 const attachmentsRow = document.getElementById('attachments');
 const clearAttachmentsButton = document.getElementById('clear-attachments');
 const slashPalette = document.getElementById('slash-palette');
+const addButton = document.getElementById('composer-add');
+const composerMenu = document.getElementById('composer-menu');
+const menuAttachButton = document.getElementById('composer-menu-attach');
+const menuPlanningButton = document.getElementById('composer-menu-plan');
+const menuSubagentsButton = document.getElementById('composer-menu-subagents');
+const menuPluginButton = document.getElementById('composer-menu-plugin');
 const slashCategoryOrder = ['plugin', 'mcp', 'skill', 'preset'];
 const timestamp = /^\d{2}:\d{2}:\d{2}[ \t]+(.*)/;
 const answerHeader = /^\[(?:Agent Response|assistant: (?:response|final answer))\]:?[ \t]*/i;
@@ -835,6 +841,105 @@ clearAttachmentsButton.addEventListener('click', () => {
     host.postMessage({ action: 'clearAttachments' });
 });
 
+function menuCheck(button) {
+    return button.querySelector('.composer-menu-check');
+}
+
+function menuLabel(button) {
+    return button.querySelector('.composer-menu-label');
+}
+
+function setMenuToggleState(button, active, enabled) {
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-checked', active ? 'true' : 'false');
+    button.disabled = !enabled;
+    menuCheck(button).textContent = active ? '\u2713' : '';
+}
+
+function positionComposerMenu() {
+    if (composerMenu.hidden || composer.hidden) return;
+    const rect = addButton.getBoundingClientRect();
+    const width = composerMenu.offsetWidth;
+    const maxLeft = Math.max(8, window.innerWidth - width - 8);
+    composerMenu.style.left = `${Math.round(Math.min(Math.max(rect.left, 8), maxLeft))}px`;
+    composerMenu.style.top = `${Math.round(Math.max(8, rect.top - composerMenu.offsetHeight - 6))}px`;
+}
+
+function openComposerMenu() {
+    if (composer.hidden || addButton.disabled) return;
+    closeSlashPalette();
+    composerMenu.hidden = false;
+    addButton.setAttribute('aria-expanded', 'true');
+    positionComposerMenu();
+}
+
+function closeComposerMenu() {
+    if (composerMenu.hidden) return;
+    composerMenu.hidden = true;
+    addButton.setAttribute('aria-expanded', 'false');
+}
+
+function toggleComposerMenu() {
+    if (composerMenu.hidden) {
+        openComposerMenu();
+    } else {
+        closeComposerMenu();
+    }
+}
+
+function insertSlashForPlugin() {
+    if (composing || promptBox.disabled || composer.hidden) return;
+    const value = promptBox.value;
+    const caret = promptBox.selectionStart ?? value.length;
+    const head = value.slice(0, caret);
+    const insertion = head.length > 0 && !/\s$/.test(head) ? ' /' : '/';
+    const next = head + insertion + value.slice(caret);
+    const position = head.length + insertion.length;
+    drafts.set(composerSessionId, next);
+    promptBox.value = next;
+    promptBox.focus();
+    promptBox.setSelectionRange(position, position);
+    syncComposer();
+    syncSlashPalette();
+}
+
+addButton.addEventListener('click', event => {
+    event.preventDefault();
+    toggleComposerMenu();
+});
+
+menuAttachButton.addEventListener('click', () => {
+    closeComposerMenu();
+    host.postMessage({ action: 'pickAttachments' });
+});
+
+menuPlanningButton.addEventListener('click', () => {
+    host.postMessage({ action: 'togglePlanningMode' });
+});
+
+menuSubagentsButton.addEventListener('click', () => {
+    host.postMessage({ action: 'toggleSubagents' });
+});
+
+menuPluginButton.addEventListener('click', () => {
+    closeComposerMenu();
+    insertSlashForPlugin();
+});
+
+window.addEventListener('mousedown', event => {
+    if (composerMenu.hidden) return;
+    if (composerMenu.contains(event.target) || addButton.contains(event.target)) return;
+    closeComposerMenu();
+}, true);
+
+window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !composerMenu.hidden) closeComposerMenu();
+}, true);
+
+window.addEventListener('resize', () => {
+    if (!composerMenu.hidden) positionComposerMenu();
+});
+
 function syncComposer() {
     if (!composing) {
         if (composerSessionId !== sessionId) {
@@ -862,6 +967,10 @@ function syncComposer() {
         : !canSubmit || composerSessionId !== sessionId ||
             pending.has(sessionId) || (!composing && !promptBox.value.trim());
     clearButton.hidden = promptBox.value.length === 0;
+    addButton.disabled = !canSubmit || composerSessionId !== sessionId;
+    if (addButton.disabled) {
+        closeComposerMenu();
+    }
     if (composer.hidden || promptBox.disabled) {
         closeSlashPalette();
     }
@@ -1301,6 +1410,12 @@ host.addEventListener('message', ({ data }) => {
             clearAttachmentsButton.title = data.clearAttachments ?? '';
             clearAttachmentsButton.setAttribute('aria-label', data.clearAttachments ?? '');
             if (attachHintText) attachHintText.textContent = data.attachFiles ?? '';
+            addButton.title = data.composerAdd ?? '';
+            addButton.setAttribute('aria-label', data.composerAdd ?? '');
+            menuLabel(menuAttachButton).textContent = data.attachFiles ?? '';
+            menuLabel(menuPlanningButton).textContent = data.composerPlanningMode ?? '';
+            menuLabel(menuSubagentsButton).textContent = data.subagents ?? '';
+            menuLabel(menuPluginButton).textContent = data.palettePlugin ?? '';
             slashLabels = {
                 plugin: data.palettePlugin ?? '',
                 mcp: data.paletteMcp ?? '',
@@ -1339,6 +1454,11 @@ host.addEventListener('message', ({ data }) => {
             slashState.items = Array.isArray(data.items) ? data.items : [];
             slashState.loaded = true;
             if (slashState.open) applySlashFilter();
+            break;
+        case 'composerState':
+            setMenuToggleState(menuPlanningButton, data.planningMode === true, data.planningEnabled !== false);
+            setMenuToggleState(menuSubagentsButton, data.useSubagents === true, data.subagentsEnabled !== false);
+            if (!composerMenu.hidden) positionComposerMenu();
             break;
         case 'imageUnavailable': {
             const load = getImageLoad(data);

@@ -3287,6 +3287,12 @@ Plan: {0}</value>
   <data name="AgentChatPaletteActive" xml:space="preserve">
     <value>active</value>
   </data>
+  <data name="AgentChatComposerAddTooltip" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="AgentChatComposerPlanningMode" xml:space="preserve">
+    <value>Plan mode</value>
+  </data>
   <data name="AgentChatCopyAll" xml:space="preserve">
     <value>Copy all</value>
   </data>

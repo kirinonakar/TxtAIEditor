@@ -3287,6 +3287,12 @@
   <data name="AgentChatPaletteActive" xml:space="preserve">
     <value>有効</value>
   </data>
+  <data name="AgentChatComposerAddTooltip" xml:space="preserve">
+    <value>追加</value>
+  </data>
+  <data name="AgentChatComposerPlanningMode" xml:space="preserve">
+    <value>計画モード</value>
+  </data>
   <data name="AgentChatCopyAll" xml:space="preserve">
     <value>すべてコピー</value>
   </data>

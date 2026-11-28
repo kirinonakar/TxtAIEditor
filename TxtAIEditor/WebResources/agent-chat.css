@@ -279,6 +279,98 @@ body {
 
 .composer .composer-clear[hidden] { display: none; }
 
+.composer .composer-add {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 35px;
+    height: 35px;
+    margin-inline-end: -8px;
+    padding: 0 0 2px;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font: 400 20px/1 "Segoe UI", sans-serif;
+}
+
+/* Segoe UI draws "+" slightly below the line-box centre; nudge it up so it
+   looks centred inside the hover shading. */
+.composer .composer-add > span {
+    display: block;
+    line-height: 1;
+    transform: translateY(-1px);
+}
+
+.composer .composer-add:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--fg) 12%, transparent);
+    color: var(--foreground);
+}
+
+.composer .composer-add[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--accent);
+}
+
+.composer-menu {
+    position: fixed;
+    z-index: 32;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 214px;
+    max-width: min(320px, calc(100vw - 24px));
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+
+.composer-menu[hidden] { display: none; }
+
+.composer-menu-item {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: .9rem;
+    text-align: start;
+    cursor: pointer;
+}
+
+.composer-menu-item:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.composer-menu-item:disabled {
+    color: var(--muted);
+    opacity: .55;
+    cursor: default;
+}
+
+.composer-menu-item.active .composer-menu-label { font-weight: 600; }
+
+.composer-menu-check {
+    color: var(--accent);
+    font-size: .78rem;
+    line-height: 1;
+    text-align: center;
+}
+
+.composer-menu-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .composer-attachment-bar {
     display: flex;
     align-items: flex-start;
