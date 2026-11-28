@@ -818,3 +818,27 @@ body {
 }
 
 .attach-hint[hidden] { display: none; }
+
+/* Native title tooltips open a browser tooltip window under the pointer, which briefly resets the
+   mouse cursor to an arrow. Use an in-page tooltip that ignores hit testing so the cursor keeps
+   its shape while the tooltip is visible. */
+.hover-tip {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    max-width: min(320px, 60vw);
+    padding: 5px 9px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--card);
+    color: var(--foreground);
+    font-size: .82rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
+    pointer-events: none;
+    z-index: 20;
+}
+
+.hover-tip[hidden] { display: none; }

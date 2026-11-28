@@ -50,6 +50,78 @@ const markdownOptions = {
     deferLocalImages: true, resolveImageUrl: resolveChatImageUrl
 };
 
+// Chromium draws native title tooltips in a separate tooltip window that lands on the pointer and
+// briefly resets the mouse cursor to an arrow. Show an in-page tooltip instead; it ignores hit
+// testing, so the cursor keeps its shape while the tooltip is visible.
+const hoverTip = document.getElementById('hover-tip');
+const hoverTipOffsetX = 14;
+const hoverTipOffsetY = 18;
+let hoverTipTarget = null;
+
+function setTooltip(element, text) {
+    if (!element) return;
+    const value = text ?? '';
+    element.removeAttribute('title');
+    if (value) element.dataset.tooltip = value;
+    else delete element.dataset.tooltip;
+    if (element !== hoverTipTarget) return;
+    if (value) hoverTip.textContent = value;
+    else hideHoverTip();
+}
+
+// Also migrates any remaining native tooltip (for example a rendered markdown link title) on hover.
+function tooltipOwner(node) {
+    const element = node instanceof Element ? node : node?.parentElement;
+    if (!element) return null;
+    if (element.hasAttribute('title')) setTooltip(element, element.getAttribute('title'));
+    return element.closest('[data-tooltip]');
+}
+
+function positionHoverTip(x, y) {
+    const rect = hoverTip.getBoundingClientRect();
+    let left = x + hoverTipOffsetX;
+    let top = y + hoverTipOffsetY;
+    if (left + rect.width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - rect.width - 8);
+    if (top + rect.height > window.innerHeight - 8) top = Math.max(8, y - rect.height - 8);
+    hoverTip.style.left = `${left}px`;
+    hoverTip.style.top = `${top}px`;
+}
+
+function showHoverTip(target, x, y) {
+    const text = target?.dataset.tooltip;
+    if (!text) {
+        hideHoverTip();
+        return;
+    }
+    hoverTipTarget = target;
+    hoverTip.textContent = text;
+    hoverTip.hidden = false;
+    positionHoverTip(x, y);
+}
+
+function hideHoverTip() {
+    hoverTipTarget = null;
+    hoverTip.hidden = true;
+    hoverTip.textContent = '';
+}
+
+document.addEventListener('pointerover', (event) => {
+    const target = tooltipOwner(event.target);
+    if (target) showHoverTip(target, event.clientX, event.clientY);
+    else hideHoverTip();
+});
+
+document.addEventListener('pointerout', (event) => {
+    if (!hoverTipTarget || tooltipOwner(event.target) !== hoverTipTarget) return;
+    if (tooltipOwner(event.relatedTarget) === hoverTipTarget) return;
+    hideHoverTip();
+});
+
+document.addEventListener('pointerdown', hideHoverTip, true);
+document.addEventListener('keydown', hideHoverTip, true);
+document.addEventListener('scroll', hideHoverTip, true);
+window.addEventListener('blur', hideHoverTip);
+
 const drafts = new Map();
 const pending = new Map();
 const imageLoads = new Map();
@@ -316,7 +388,7 @@ function attachCodeCopyButtons(container) {
         button.className = 'message-copy code-copy';
         button.setAttribute('aria-live', 'polite');
         button.textContent = copyLabel;
-        button.title = copyLabel;
+        setTooltip(button, copyLabel);
         button.setAttribute('aria-label', copyLabel);
         const copyId = `code-${++nextCodeCopyId}`;
         button.addEventListener('click', () => host.postMessage({ action: 'copy', copyId, text }));
@@ -414,7 +486,7 @@ function createMessageView(role, start) {
 function syncBranchButton(view) {
     const visible = view.role === 'assistant' && canBranch && !!branchLabel && !view.node.hidden;
     view.branchButton.textContent = branchLabel;
-    view.branchButton.title = branchLabel;
+    setTooltip(view.branchButton, branchLabel);
     view.branchButton.setAttribute('aria-label', branchLabel);
     view.branchButton.hidden = !visible;
 }
@@ -435,7 +507,7 @@ function setMessageButton(button, label, visible) {
     }
     if (button.textContent !== label) {
         button.textContent = label;
-        button.title = label;
+        setTooltip(button, label);
         button.setAttribute('aria-label', label);
     }
     button.hidden = false;
@@ -537,12 +609,12 @@ function syncEditorButtons(view) {
     if (!editor) return;
     if (editor.cancelButton.textContent !== editCancelLabel) {
         editor.cancelButton.textContent = editCancelLabel;
-        editor.cancelButton.title = editCancelLabel;
+        setTooltip(editor.cancelButton, editCancelLabel);
         editor.cancelButton.setAttribute('aria-label', editCancelLabel);
     }
     if (editor.sendButton.textContent !== editSendLabel) {
         editor.sendButton.textContent = editSendLabel;
-        editor.sendButton.title = editSendLabel;
+        setTooltip(editor.sendButton, editSendLabel);
         editor.sendButton.setAttribute('aria-label', editSendLabel);
     }
     editor.sendButton.disabled = !editor.input.value.trim();
@@ -679,8 +751,9 @@ function showJumpLinks(targets) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'turn-link';
-        button.title = `${index + 1}. ${excerpt}`;
-        button.setAttribute('aria-label', button.title);
+        const label = `${index + 1}. ${excerpt}`;
+        button.setAttribute('aria-label', label);
+        setTooltip(button, label);
         const number = document.createElement('span');
         number.className = 'turn-number';
         number.textContent = String(index + 1);
@@ -744,7 +817,7 @@ function showSessions(items) {
         const name = title || untitledSessionLabel;
         const label = isRunning ? `${name} (${runningSessionLabel})` : name;
         if (button.firstElementChild.textContent !== name) button.firstElementChild.textContent = name;
-        button.title = label;
+        setTooltip(button, label);
         button.setAttribute('aria-label', label);
         button.disabled = !canSelect;
         button.dataset.branch = branch;
@@ -762,7 +835,7 @@ function showSessions(items) {
 function setCopyAllLabel(label, icon = '⧉') {
     copyAllText.textContent = label;
     copyAllIcon.textContent = icon;
-    copyAllButton.title = label;
+    setTooltip(copyAllButton, label);
     copyAllButton.setAttribute('aria-label', label);
 }
 
@@ -799,7 +872,7 @@ function showChips(items) {
         remove.className = 'composer-chip-remove';
         remove.textContent = '\u00d7';
         const removeLabel = entry.removeTooltip || entry.label || entry.name || '';
-        remove.title = removeLabel;
+        setTooltip(remove, removeLabel);
         remove.setAttribute('aria-label', removeLabel);
         remove.addEventListener('click', () => {
             host.postMessage({ action: 'removeChip', kind: entry.kind, name: entry.name });
@@ -819,13 +892,13 @@ function showAttachments(items) {
         const label = document.createElement('span');
         label.className = 'composer-attachment-label';
         label.textContent = entry.label ?? '';
-        chip.title = [entry.label, entry.detail, entry.token].filter(Boolean).join(' · ');
+        setTooltip(chip, [entry.label, entry.detail, entry.token].filter(Boolean).join(' · '));
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'composer-attachment-remove';
         remove.textContent = '\u00d7';
         const removeLabel = entry.removeTooltip || entry.label || '';
-        remove.title = removeLabel;
+        setTooltip(remove, removeLabel);
         remove.setAttribute('aria-label', removeLabel);
         remove.addEventListener('click', () => {
             host.postMessage({ action: 'removeAttachment', id: entry.id });
@@ -844,7 +917,7 @@ function showContextUsage(ratio, percent, label) {
     contextRing.setAttribute('aria-valuenow', String(Number.isFinite(percent) ? percent : 0));
     const text = label ?? '';
     contextRing.setAttribute('aria-valuetext', text);
-    contextRing.title = text;
+    setTooltip(contextRing, text);
 }
 
 clearChipsButton.addEventListener('click', () => {
@@ -972,8 +1045,8 @@ function syncComposer() {
     sendButton.classList.toggle('composer-stop', stopMode);
     sendIcon.textContent = stopMode ? '■' : '↑';
     const buttonLabel = stopMode ? stopLabel : sendLabel;
-    if (buttonLabel && sendButton.title !== buttonLabel) {
-        sendButton.title = buttonLabel;
+    if (buttonLabel && sendButton.dataset.tooltip !== buttonLabel) {
+        setTooltip(sendButton, buttonLabel);
         sendButton.setAttribute('aria-label', buttonLabel);
     }
     sendButton.disabled = stopMode
@@ -1117,7 +1190,7 @@ function createSlashRow(item, index) {
     row.className = 'slash-palette-item' + (index === slashState.index ? ' active' : '');
     row.dataset.index = String(index);
     row.setAttribute('aria-pressed', item.active ? 'true' : 'false');
-    row.title = item.description || item.name || '';
+    setTooltip(row, item.description || item.name || '');
     if (item.active) {
         row.setAttribute('aria-label', `${item.name} (${slashLabels.active})`);
     }
@@ -1388,10 +1461,10 @@ host.addEventListener('message', ({ data }) => {
             turnTitle.textContent = data.turns;
             sessionsTitle.textContent = data.sessions;
             sessionsEmpty.textContent = data.emptySessions;
-            newSessionButton.title = data.newSession;
+            setTooltip(newSessionButton, data.newSession);
             newSessionButton.setAttribute('aria-label', data.newSession);
             newSessionButton.disabled = false;
-            closeAllSessionsButton.title = data.closeAllSessions;
+            setTooltip(closeAllSessionsButton, data.closeAllSessions);
             closeAllSessionsButton.setAttribute('aria-label', data.closeAllSessions);
             untitledSessionLabel = data.untitledSession;
             runningSessionLabel = data.runningSession;
@@ -1399,10 +1472,10 @@ host.addEventListener('message', ({ data }) => {
             promptBox.setAttribute('aria-label', data.prompt);
             sendLabel = data.send;
             stopLabel = data.stop;
-            sendButton.title = data.send;
+            setTooltip(sendButton, data.send);
             sendButton.setAttribute('aria-label', data.send);
             syncComposer();
-            clearButton.title = data.clear;
+            setTooltip(clearButton, data.clear);
             clearButton.setAttribute('aria-label', data.clear);
             thinkingLabel = data.thinking;
             toolStatusPrefixes = data.toolStatusPrefixes.filter(Boolean);
@@ -1419,12 +1492,12 @@ host.addEventListener('message', ({ data }) => {
             rewindLabel = data.rewind;
             userRoleLabel = data.userRole;
             assistantRoleLabel = data.assistantRole;
-            clearChipsButton.title = data.clearChips ?? '';
+            setTooltip(clearChipsButton, data.clearChips ?? '');
             clearChipsButton.setAttribute('aria-label', data.clearChips ?? '');
-            clearAttachmentsButton.title = data.clearAttachments ?? '';
+            setTooltip(clearAttachmentsButton, data.clearAttachments ?? '');
             clearAttachmentsButton.setAttribute('aria-label', data.clearAttachments ?? '');
             if (attachHintText) attachHintText.textContent = data.attachFiles ?? '';
-            addButton.title = data.composerAdd ?? '';
+            setTooltip(addButton, data.composerAdd ?? '');
             addButton.setAttribute('aria-label', data.composerAdd ?? '');
             menuLabel(menuAttachButton).textContent = data.attachFiles ?? '';
             menuLabel(menuPlanningButton).textContent = data.composerPlanningMode ?? '';
@@ -1443,7 +1516,7 @@ host.addEventListener('message', ({ data }) => {
             setCopyAllLabel(copyAllLabel);
             for (const button of codeCopyButtons.values()) {
                 button.textContent = copyLabel;
-                button.title = copyLabel;
+                setTooltip(button, copyLabel);
                 button.setAttribute('aria-label', copyLabel);
             }
             for (const view of messageViews) {
