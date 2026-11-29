@@ -4427,4 +4427,46 @@
   <data name="AgentExaMcpRateLimitHistoryFormat" xml:space="preserve"><value>工具失敗：Exa MCP 請求無法使用。
 已達到 Exa 免費 MCP 請求上限。
 距離下次重設約 {0} 小時。</value></data>
+  <data name="AgentScheduleTitle" xml:space="preserve"><value>排程</value></data>
+  <data name="AgentScheduleEmpty" xml:space="preserve"><value>沒有排程工作。</value></data>
+  <data name="AgentScheduleAdd" xml:space="preserve"><value>新增排程</value></data>
+  <data name="AgentScheduleEdit" xml:space="preserve"><value>編輯排程</value></data>
+  <data name="AgentScheduleDelete" xml:space="preserve"><value>刪除排程</value></data>
+  <data name="AgentScheduleConfirmDelete" xml:space="preserve"><value>要刪除「{0}」排程嗎？</value></data>
+  <data name="AgentScheduleName" xml:space="preserve"><value>標題</value></data>
+  <data name="AgentScheduleWorkspace" xml:space="preserve"><value>工作區</value></data>
+  <data name="AgentSchedulePrompt" xml:space="preserve"><value>提示詞</value></data>
+  <data name="AgentScheduleRepeat" xml:space="preserve"><value>重複</value></data>
+  <data name="AgentScheduleDate" xml:space="preserve"><value>開始日期</value></data>
+  <data name="AgentScheduleTime" xml:space="preserve"><value>時間（當地時間）</value></data>
+  <data name="AgentScheduleOnce" xml:space="preserve"><value>一次</value></data>
+  <data name="AgentScheduleDaily" xml:space="preserve"><value>每天</value></data>
+  <data name="AgentScheduleWeekdays" xml:space="preserve"><value>平日</value></data>
+  <data name="AgentScheduleWeekly" xml:space="preserve"><value>每週</value></data>
+  <data name="AgentScheduleMonthly" xml:space="preserve"><value>每月</value></data>
+  <data name="AgentScheduleItems" xml:space="preserve"><value>要啟用的項目</value></data>
+  <data name="AgentSchedulePlugins" xml:space="preserve"><value>外掛程式</value></data>
+  <data name="AgentScheduleMcp" xml:space="preserve"><value>MCP</value></data>
+  <data name="AgentScheduleSkills" xml:space="preserve"><value>技能</value></data>
+  <data name="AgentSchedulePresets" xml:space="preserve"><value>預設</value></data>
+  <data name="AgentScheduleNoItems" xml:space="preserve"><value>沒有可用項目。</value></data>
+  <data name="AgentScheduleUnavailableItems" xml:space="preserve"><value>無法使用的選取項目</value></data>
+  <data name="AgentScheduleUncheckMissingItems" xml:space="preserve"><value>請取消選取無法使用的項目。</value></data>
+  <data name="AgentScheduleAppHint" xml:space="preserve"><value>應用程式執行時會處理排程，縮到系統匣時也會執行。重新開啟後，會將每項錯過的排程補執行一次。</value></data>
+  <data name="AgentScheduleRequired" xml:space="preserve"><value>請輸入標題、提示詞、開始日期及重複方式。</value></data>
+  <data name="AgentScheduleWorkspaceRequired" xml:space="preserve"><value>請選擇可用的本機資料夾作為工作區。</value></data>
+  <data name="AgentScheduleFutureTime" xml:space="preserve"><value>請選擇未來的執行時間。</value></data>
+  <data name="AgentScheduleNext" xml:space="preserve"><value>下次執行 {0}</value></data>
+  <data name="AgentScheduleLast" xml:space="preserve"><value>上次執行 {0} · {1}</value></data>
+  <data name="AgentSchedulePause" xml:space="preserve"><value>暫停</value></data>
+  <data name="AgentSchedulePaused" xml:space="preserve"><value>已暫停</value></data>
+  <data name="AgentScheduleResume" xml:space="preserve"><value>繼續</value></data>
+  <data name="AgentScheduleRunning" xml:space="preserve"><value>執行中</value></data>
+  <data name="AgentScheduleCompleted" xml:space="preserve"><value>已完成</value></data>
+  <data name="AgentScheduleFailed" xml:space="preserve"><value>失敗</value></data>
+  <data name="AgentScheduleStopped" xml:space="preserve"><value>已由使用者停止</value></data>
+  <data name="AgentScheduleInterrupted" xml:space="preserve"><value>執行已中斷</value></data>
+  <data name="AgentScheduleStorageError" xml:space="preserve"><value>無法存取排程儲存資料。{0}</value></data>
+  <data name="AgentScheduleMissingWorkspace" xml:space="preserve"><value>無法開啟排程的工作區。{0}</value></data>
+  <data name="AgentScheduleMissingItem" xml:space="preserve"><value>排程選取的項目無法使用。</value></data>
 </root>

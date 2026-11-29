@@ -175,6 +175,34 @@ namespace TxtAIEditor.Controls
 
         public Task RunAgentAsync() => RunAgentAsync(null, null);
 
+        public async Task<AgentScheduleResult> RunScheduledAsync(AgentSchedule schedule, AgentSessionSelections selections)
+        {
+            string pinnedWorkspace = AgentWorkspaceFileResolver.ResolveWorkspaceDirectory(schedule.Workspace);
+            AgentWorkspaceFileResolver.VerifyPinnedWorkspace(schedule.Workspace, pinnedWorkspace);
+            using var selectionScope = _mcpController.UseSelections(selections);
+            _mcpController.PrepareScheduledSelection();
+
+            var session = _openSessionController.CreateBlankSession();
+            session.Title = schedule.Title;
+            session.WorkspaceRoot = schedule.Workspace;
+            session.Selections = selections;
+            EditorSettings settings = await _openSessionController.ResolveRunSessionSettingsAsync(session);
+            string conversationTurn = _promptContextService.BuildConversationTurn(schedule.Prompt);
+            var runContext = CreateRunContext(session, settings, schedule.Prompt, isScheduled: true);
+            runContext.PinnedWorkspaceRoot = pinnedWorkspace;
+            runContext.RewindSnapshot = AgentSessionRewindSnapshot.Capture(session);
+            session.RewindSnapshots.Add(runContext.RewindSnapshot);
+            _openSessionController.EnsureSession(session.Id, session);
+
+            await ExecuteRunAsync(session, runContext, conversationTurn, useSubagents: false);
+            return runContext.Status switch
+            {
+                AgentRunStatus.Completed => new(AgentScheduleStatus.Completed),
+                AgentRunStatus.Stopped => new(AgentScheduleStatus.Stopped),
+                _ => new(AgentScheduleStatus.Failed, runContext.FailureReason)
+            };
+        }
+
         private async Task RunAgentAsync(string? chatPrompt, Action? onStarted)
         {
             string sessionId = _currentSessionIdProvider();
@@ -274,11 +302,13 @@ namespace TxtAIEditor.Controls
             await ExecuteRunAsync(activeOpenSession, runContext, conversationTurn, useSubagents, initialFollowUp: initialFollowUp);
         }
 
-        private AgentRunContext CreateRunContext(AgentOpenSessionState session, EditorSettings settings, string instruction)
+        private AgentRunContext CreateRunContext(AgentOpenSessionState session, EditorSettings settings, string instruction,
+            bool isScheduled = false)
         {
             var context = new AgentRunContext
             {
                 SessionId = session.Id,
+                IsScheduled = isScheduled,
                 Selections = session.Selections,
                 SessionHistoryTokenCount = session.SessionHistoryTokenCount,
                 Attachments = session.Attachments.ToList(),
@@ -351,7 +381,7 @@ namespace TxtAIEditor.Controls
             _openSessionController.UpdateUI();
             _openSessionController.UpdateActiveSessionBusyState();
             _fileToolController.StartRun();
-            if (!isSubagent)
+            if (!isSubagent && !runContext.IsScheduled)
             {
                 _agentPane.HideHtmlCodeBlocks = !_settingsService.CurrentSettings.LlmAgentVerbose;
                 _currentRunImageToolAttachments.Clear();
@@ -394,6 +424,10 @@ namespace TxtAIEditor.Controls
                 runContext.ToolCancellationToken.ThrowIfCancellationRequested();
                 runContext.PinnedWorkspaceRoot ??= AgentWorkspaceFileResolver.ResolveWorkspaceDirectory(runContext.WorkspaceRoot);
                 _ = GetActiveRunWorkspaceRoot();
+                if (runContext.IsScheduled)
+                {
+                    await _mcpController.EnsureActiveToolsAsync(cancellationToken);
+                }
 
                 string globalAgentsMdLogSection = _promptContextService.BuildGlobalAgentsMdLogSection();
                 if (!string.IsNullOrWhiteSpace(globalAgentsMdLogSection))
@@ -404,8 +438,10 @@ namespace TxtAIEditor.Controls
                         globalAgentsMdLogSection + Environment.NewLine + Environment.NewLine);
                 }
 
-                OpenedTab? currentRunActiveTab = isSubagent ? inheritedTab : await CaptureActiveTabForRunAsync();
-                AgentSelectionSnapshot currentRunSelectionSnapshot = inheritedSelection ?? _selectionContextController.CaptureSelectionForRun(true);
+                OpenedTab? currentRunActiveTab = isSubagent || runContext.IsScheduled
+                    ? inheritedTab : await CaptureActiveTabForRunAsync();
+                AgentSelectionSnapshot currentRunSelectionSnapshot = inheritedSelection ?? (runContext.IsScheduled
+                    ? new AgentSelectionSnapshot() : _selectionContextController.CaptureSelectionForRun(true));
                 if (useSubagents)
                 {
                     EditorSettings config = _settingsService.CurrentSettings;
@@ -444,14 +480,15 @@ namespace TxtAIEditor.Controls
                 }
 
                 _fileToolController.SetRunContext(currentRunSelectionSnapshot, currentRunActiveTab,
-                    runContext.Attachments, useCapturedContextOnly: isSubagent);
+                    runContext.Attachments, useCapturedContextOnly: isSubagent || runContext.IsScheduled);
                 string currentWorkspaceContext = await _promptContextService.BuildWorkspaceContextAsync(
                     conversationTurn,
                     currentRunActiveTab,
                     currentRunSelectionSnapshot,
                     runContext.Attachments,
                     runContext.PinnedWorkspaceRoot,
-                    cancellationToken);
+                    cancellationToken,
+                    includeOpenTabs: !runContext.IsScheduled);
                 string runSelectionContext = _selectionContextController.BuildSelectionContext(currentRunSelectionSnapshot);
                 runContext.PlanWorkspaceContext = currentWorkspaceContext;
                 runContext.PlanSelectionContext = runSelectionContext;
@@ -593,7 +630,8 @@ namespace TxtAIEditor.Controls
                             currentRunSelectionSnapshot,
                             runContext.Attachments,
                             runContext.PinnedWorkspaceRoot,
-                            cancellationToken));
+                            cancellationToken,
+                            includeOpenTabs: !runContext.IsScheduled));
                     var transcriptUpdate = await Task.Run(
                         () => _runTranscriptService.BuildToolTurn(toolTurn, toolCallResults), cancellationToken);
                     transcript.DisplayText += transcriptUpdate.Text;
@@ -813,8 +851,9 @@ namespace TxtAIEditor.Controls
                     catch (Exception ex)
                     {
                         runContext.Status = AgentRunStatus.Failed;
-                        await _runOutputController.AppendRunOutputLineAsync(runContext, string.Format(
-                            _getString("AgentActivityHistorySaveFailedFormat", "히스토리 저장 실패: {0}"), ex.Message));
+                        runContext.FailureReason = string.Format(
+                            _getString("AgentActivityHistorySaveFailedFormat", "히스토리 저장 실패: {0}"), ex.Message);
+                        await _runOutputController.AppendRunOutputLineAsync(runContext, runContext.FailureReason);
                     }
                 }
                 if (runContext.RewindSnapshot is { } snapshot)
@@ -826,7 +865,7 @@ namespace TxtAIEditor.Controls
                 activeOpenSession.IsRunning = false;
                 _runningSessions.Remove(runContext.SessionId);
                 _mcpController.ReleaseUnusedConnections(runContext.Selections.McpServers);
-                if (!isSubagent)
+                if (!isSubagent && !runContext.IsScheduled)
                 {
                     _selectionContextController.ClearRunSnapshots();
                 }

@@ -4427,4 +4427,46 @@
   <data name="AgentExaMcpRateLimitHistoryFormat" xml:space="preserve"><value>ツール失敗: Exa MCP を利用できません。
 Exa の無料 MCP 上限に達しました。
 次のリセットまで約 {0} 時間です。</value></data>
+  <data name="AgentScheduleTitle" xml:space="preserve"><value>予約</value></data>
+  <data name="AgentScheduleEmpty" xml:space="preserve"><value>予約されたタスクはありません。</value></data>
+  <data name="AgentScheduleAdd" xml:space="preserve"><value>予約を追加</value></data>
+  <data name="AgentScheduleEdit" xml:space="preserve"><value>予約を編集</value></data>
+  <data name="AgentScheduleDelete" xml:space="preserve"><value>予約を削除</value></data>
+  <data name="AgentScheduleConfirmDelete" xml:space="preserve"><value>予約「{0}」を削除しますか？</value></data>
+  <data name="AgentScheduleName" xml:space="preserve"><value>タイトル</value></data>
+  <data name="AgentScheduleWorkspace" xml:space="preserve"><value>ワークスペース</value></data>
+  <data name="AgentSchedulePrompt" xml:space="preserve"><value>プロンプト</value></data>
+  <data name="AgentScheduleRepeat" xml:space="preserve"><value>繰り返し</value></data>
+  <data name="AgentScheduleDate" xml:space="preserve"><value>開始日</value></data>
+  <data name="AgentScheduleTime" xml:space="preserve"><value>時刻（現地時間）</value></data>
+  <data name="AgentScheduleOnce" xml:space="preserve"><value>1 回</value></data>
+  <data name="AgentScheduleDaily" xml:space="preserve"><value>毎日</value></data>
+  <data name="AgentScheduleWeekdays" xml:space="preserve"><value>平日</value></data>
+  <data name="AgentScheduleWeekly" xml:space="preserve"><value>毎週</value></data>
+  <data name="AgentScheduleMonthly" xml:space="preserve"><value>毎月</value></data>
+  <data name="AgentScheduleItems" xml:space="preserve"><value>有効にする項目</value></data>
+  <data name="AgentSchedulePlugins" xml:space="preserve"><value>プラグイン</value></data>
+  <data name="AgentScheduleMcp" xml:space="preserve"><value>MCP</value></data>
+  <data name="AgentScheduleSkills" xml:space="preserve"><value>スキル</value></data>
+  <data name="AgentSchedulePresets" xml:space="preserve"><value>プリセット</value></data>
+  <data name="AgentScheduleNoItems" xml:space="preserve"><value>利用できる項目はありません。</value></data>
+  <data name="AgentScheduleUnavailableItems" xml:space="preserve"><value>利用できない選択項目</value></data>
+  <data name="AgentScheduleUncheckMissingItems" xml:space="preserve"><value>利用できない項目の選択を解除してください。</value></data>
+  <data name="AgentScheduleAppHint" xml:space="preserve"><value>アプリの起動中に予約を実行します。トレイでの動作中も実行されます。アプリを開き直すと、実行できなかった予約をそれぞれ 1 回実行します。</value></data>
+  <data name="AgentScheduleRequired" xml:space="preserve"><value>タイトル、プロンプト、開始日、繰り返しを設定してください。</value></data>
+  <data name="AgentScheduleWorkspaceRequired" xml:space="preserve"><value>利用可能なローカルフォルダーをワークスペースに選択してください。</value></data>
+  <data name="AgentScheduleFutureTime" xml:space="preserve"><value>未来の実行日時を選択してください。</value></data>
+  <data name="AgentScheduleNext" xml:space="preserve"><value>次回の実行 {0}</value></data>
+  <data name="AgentScheduleLast" xml:space="preserve"><value>前回の実行 {0} · {1}</value></data>
+  <data name="AgentSchedulePause" xml:space="preserve"><value>一時停止</value></data>
+  <data name="AgentSchedulePaused" xml:space="preserve"><value>一時停止中</value></data>
+  <data name="AgentScheduleResume" xml:space="preserve"><value>再開</value></data>
+  <data name="AgentScheduleRunning" xml:space="preserve"><value>実行中</value></data>
+  <data name="AgentScheduleCompleted" xml:space="preserve"><value>完了</value></data>
+  <data name="AgentScheduleFailed" xml:space="preserve"><value>失敗</value></data>
+  <data name="AgentScheduleStopped" xml:space="preserve"><value>ユーザーが停止</value></data>
+  <data name="AgentScheduleInterrupted" xml:space="preserve"><value>実行が中断されました</value></data>
+  <data name="AgentScheduleStorageError" xml:space="preserve"><value>予約の保存先にアクセスできません。{0}</value></data>
+  <data name="AgentScheduleMissingWorkspace" xml:space="preserve"><value>予約のワークスペースを開けません。{0}</value></data>
+  <data name="AgentScheduleMissingItem" xml:space="preserve"><value>予約で選択した項目を利用できません。{0}</value></data>
 </root>

@@ -15,6 +15,7 @@ namespace TxtAIEditor.Controls
         }
 
         public event RoutedEventHandler? LeftActivityClick;
+        internal AgentScheduleSidebarView ScheduleSidebar => ScheduleView;
         public event RoutedEventHandler? ExplorerBackClick { add => ExplorerView.BackClick += value; remove => ExplorerView.BackClick -= value; }
         public event RoutedEventHandler? ExplorerForwardClick { add => ExplorerView.ForwardClick += value; remove => ExplorerView.ForwardClick -= value; }
         public event RoutedEventHandler? ExplorerUpClick { add => ExplorerView.UpClick += value; remove => ExplorerView.UpClick -= value; }
@@ -223,6 +224,9 @@ namespace TxtAIEditor.Controls
             ToolTipService.SetToolTip(SearchActivityButton, getString("Search", "검색"));
             ToolTipService.SetToolTip(RecentActivityButton, getString("RecentFiles", "최근 파일"));
             ToolTipService.SetToolTip(TocActivityButton, getString("TOC", "목차 (TOC)"));
+            string scheduleTitle = getString("AgentScheduleTitle", "예약");
+            ToolTipService.SetToolTip(ScheduleActivityButton, scheduleTitle);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ScheduleActivityButton, scheduleTitle);
             ExplorerView.Localize(getString, updateEmptyFolderStatus);
             FavoritesView.Localize(getString);
             RecentView.Localize(getString);
@@ -230,6 +234,7 @@ namespace TxtAIEditor.Controls
             GitView.Localize(getString);
             SnippetsView.Localize(getString);
             TocView.Localize(getString);
+            ScheduleView.Localize(getString);
         }
 
         public int ShowPage(int index)
@@ -242,7 +247,8 @@ namespace TxtAIEditor.Controls
                 SearchView.Root,
                 GitView.Root,
                 SnippetsView.Root,
-                TocView.Root
+                TocView.Root,
+                ScheduleView.Root
             };
 
             ToggleButton[] buttons =
@@ -253,7 +259,8 @@ namespace TxtAIEditor.Controls
                 SearchActivityButton,
                 GitActivityButton,
                 SnippetsActivityButton,
-                TocActivityButton
+                TocActivityButton,
+                ScheduleActivityButton
             };
 
             int safeIndex = Math.Clamp(index, 0, pages.Length - 1);

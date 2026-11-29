@@ -48,7 +48,7 @@ namespace TxtAIEditor.Controls
             }
 
             var openSession = _openSessionController.EnsureSession(context.SessionId);
-            if (openSession.Role != AgentSessionRole.Subagent)
+            if (openSession.Role != AgentSessionRole.Subagent && !context.IsScheduled)
             {
                 _openSessionController.UpdateSessionTitle(openSession, userInstruction);
             }

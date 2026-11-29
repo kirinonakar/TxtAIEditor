@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -32,6 +33,9 @@ namespace TxtAIEditor.Controls
         private readonly AgentSessionRewindController _sessionRewindController;
         private readonly AgentSessionHistoryCoordinator _sessionHistoryCoordinator;
         private readonly AgentRunCoordinator? _runCoordinator;
+        private readonly TaskCompletionSource _startupData = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly AgentFileToolService _fileTools;
+        private readonly Func<string, string, string> _getString;
         private string _currentSessionId = Guid.NewGuid().ToString();
 
         private readonly StringBuilder _sessionHistory = new();
@@ -67,6 +71,8 @@ namespace TxtAIEditor.Controls
             Func<bool>? isChatTabOpen = null)
         {
             _agentPane = agentPane;
+            _fileTools = fileTools;
+            _getString = getString;
             _settingsService = settingsService;
             var runningSessions = new Dictionary<string, AgentRunContext>(StringComparer.Ordinal);
             var toolExecutionSessionGate = new AgentToolExecutionGate();
@@ -212,6 +218,7 @@ namespace TxtAIEditor.Controls
 
         internal async Task<IReadOnlyList<AgentChatCommandItem>> GetChatCommandItemsAsync()
         {
+            await _startupData.Task;
             var items = new List<AgentChatCommandItem>();
             foreach (AgentPluginEntry entry in await _mcpController.GetInstalledEntriesSnapshotAsync())
             {
@@ -224,6 +231,52 @@ namespace TxtAIEditor.Controls
             }
 
             return items;
+        }
+
+        internal string ScheduleWorkspace => _fileTools.WorkspaceRoot;
+
+        internal async Task<AgentScheduleResult> RunScheduledAsync(AgentSchedule schedule, Func<bool> isWindowOpen)
+        {
+            if (!Directory.Exists(schedule.Workspace))
+            {
+                return new(AgentScheduleStatus.Failed, string.Format(
+                    _getString("AgentScheduleMissingWorkspace", "예약 워크스페이스를 열 수 없습니다. {0}"), schedule.Workspace));
+            }
+
+            var items = await GetChatCommandItemsAsync();
+            if (!isWindowOpen() || _runCoordinator == null)
+            {
+                return new(AgentScheduleStatus.Interrupted);
+            }
+
+            var selections = new AgentSessionSelections();
+            foreach (string id in schedule.ItemIds)
+            {
+                var item = items.FirstOrDefault(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+                if (item == null)
+                {
+                    return new(AgentScheduleStatus.Failed, string.Format(
+                        _getString("AgentScheduleMissingItem", "예약에 선택된 항목을 사용할 수 없습니다. {0}"), id));
+                }
+
+                switch (item.Category)
+                {
+                    case "plugin":
+                        selections.McpPlugins.Add(item.Id["plugin:".Length..]);
+                        break;
+                    case "mcp":
+                        selections.McpServers.Add(item.Id["mcp:".Length..]);
+                        break;
+                    case "skill":
+                        selections.Skills.Add(item.Name);
+                        break;
+                    case "preset":
+                        selections.Presets.Add(item.Name);
+                        break;
+                }
+            }
+
+            return await _runCoordinator.RunScheduledAsync(schedule, selections);
         }
 
         internal async Task<bool> SetChatCommandItemActiveAsync(string id, bool active)
@@ -333,10 +386,19 @@ namespace TxtAIEditor.Controls
 
         private async Task LoadStartupDataAsync()
         {
-            await _presetController.LoadAsync();
-            await _mcpController.LoadAsync();
-            await _skillController.LoadAsync();
-            await _historyController.LoadAsync(_currentSessionId);
+            try
+            {
+                await _presetController.LoadAsync();
+                await _mcpController.LoadAsync();
+                await _skillController.LoadAsync();
+                await _historyController.LoadAsync(_currentSessionId);
+                _startupData.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                AppErrorHandler.Report(ex);
+                _startupData.TrySetException(ex);
+            }
         }
 
         public void SetActiveTab(OpenedTab? activeTab)

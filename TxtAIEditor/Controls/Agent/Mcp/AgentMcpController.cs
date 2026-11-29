@@ -124,6 +124,15 @@ namespace TxtAIEditor.Controls
             UpdateUI();
         }
 
+        public void PrepareScheduledSelection()
+        {
+            foreach (var plugin in _registry.Plugins.Where(plugin => _selections.Current.McpPlugins.Contains(plugin.Id)))
+            {
+                _selections.Current.McpServers.UnionWith(_plugins.GetPluginServers(plugin).Select(server => server.Id));
+            }
+            RefreshSessionSelection();
+        }
+
         public void ReleaseUnusedConnections(IEnumerable<string> serverIds)
         {
             foreach (string id in serverIds)

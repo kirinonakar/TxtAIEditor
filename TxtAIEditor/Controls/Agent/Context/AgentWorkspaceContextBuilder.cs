@@ -63,11 +63,15 @@ namespace TxtAIEditor.Controls
             bool hasSelectionRangeContext,
             IEnumerable<AgentAttachmentState> attachments,
             string workspaceRoot,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool includeOpenTabs)
         {
             // Capture UI-owned tab and attachment state before leaving the dispatcher.
             var capturedContext = new List<string>();
-            AddOpenTabsContext(capturedContext, activeTab);
+            if (includeOpenTabs)
+            {
+                AddOpenTabsContext(capturedContext, activeTab);
+            }
             AddActiveTabContext(capturedContext, activeTab, includeActiveFile, hasSelectionRangeContext);
             AddAttachmentsContext(capturedContext, attachments);
 

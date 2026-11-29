@@ -4469,4 +4469,46 @@ Plan: {0}</value>
   <data name="AgentExaMcpRateLimitHistoryFormat" xml:space="preserve"><value>Tool failed: Exa MCP request unavailable.
 You've hit Exa's free MCP rate limit.
 Approximately {0} hours until the next reset.</value></data>
+  <data name="AgentScheduleTitle" xml:space="preserve"><value>Schedules</value></data>
+  <data name="AgentScheduleEmpty" xml:space="preserve"><value>No scheduled tasks.</value></data>
+  <data name="AgentScheduleAdd" xml:space="preserve"><value>Add schedule</value></data>
+  <data name="AgentScheduleEdit" xml:space="preserve"><value>Edit schedule</value></data>
+  <data name="AgentScheduleDelete" xml:space="preserve"><value>Delete schedule</value></data>
+  <data name="AgentScheduleConfirmDelete" xml:space="preserve"><value>Delete the schedule “{0}”?</value></data>
+  <data name="AgentScheduleName" xml:space="preserve"><value>Title</value></data>
+  <data name="AgentScheduleWorkspace" xml:space="preserve"><value>Workspace</value></data>
+  <data name="AgentSchedulePrompt" xml:space="preserve"><value>Prompt</value></data>
+  <data name="AgentScheduleRepeat" xml:space="preserve"><value>Repeat</value></data>
+  <data name="AgentScheduleDate" xml:space="preserve"><value>Start date</value></data>
+  <data name="AgentScheduleTime" xml:space="preserve"><value>Time (local)</value></data>
+  <data name="AgentScheduleOnce" xml:space="preserve"><value>Once</value></data>
+  <data name="AgentScheduleDaily" xml:space="preserve"><value>Daily</value></data>
+  <data name="AgentScheduleWeekdays" xml:space="preserve"><value>Weekdays</value></data>
+  <data name="AgentScheduleWeekly" xml:space="preserve"><value>Weekly</value></data>
+  <data name="AgentScheduleMonthly" xml:space="preserve"><value>Monthly</value></data>
+  <data name="AgentScheduleItems" xml:space="preserve"><value>Items to activate</value></data>
+  <data name="AgentSchedulePlugins" xml:space="preserve"><value>Plugins</value></data>
+  <data name="AgentScheduleMcp" xml:space="preserve"><value>MCP</value></data>
+  <data name="AgentScheduleSkills" xml:space="preserve"><value>Skills</value></data>
+  <data name="AgentSchedulePresets" xml:space="preserve"><value>Presets</value></data>
+  <data name="AgentScheduleNoItems" xml:space="preserve"><value>No items available.</value></data>
+  <data name="AgentScheduleUnavailableItems" xml:space="preserve"><value>Unavailable selections</value></data>
+  <data name="AgentScheduleUncheckMissingItems" xml:space="preserve"><value>Clear the unavailable selections.</value></data>
+  <data name="AgentScheduleAppHint" xml:space="preserve"><value>Schedules run while the app is open, including in the tray. Reopening the app runs each missed schedule once.</value></data>
+  <data name="AgentScheduleRequired" xml:space="preserve"><value>Enter a title, prompt, start date, and repeat option.</value></data>
+  <data name="AgentScheduleWorkspaceRequired" xml:space="preserve"><value>Choose an available local folder for the workspace.</value></data>
+  <data name="AgentScheduleFutureTime" xml:space="preserve"><value>Choose a run time in the future.</value></data>
+  <data name="AgentScheduleNext" xml:space="preserve"><value>Next run {0}</value></data>
+  <data name="AgentScheduleLast" xml:space="preserve"><value>Last run {0} · {1}</value></data>
+  <data name="AgentSchedulePause" xml:space="preserve"><value>Pause</value></data>
+  <data name="AgentSchedulePaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="AgentScheduleResume" xml:space="preserve"><value>Resume</value></data>
+  <data name="AgentScheduleRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="AgentScheduleCompleted" xml:space="preserve"><value>Completed</value></data>
+  <data name="AgentScheduleFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="AgentScheduleStopped" xml:space="preserve"><value>Stopped by user</value></data>
+  <data name="AgentScheduleInterrupted" xml:space="preserve"><value>Interrupted</value></data>
+  <data name="AgentScheduleStorageError" xml:space="preserve"><value>Unable to access the schedule store. {0}</value></data>
+  <data name="AgentScheduleMissingWorkspace" xml:space="preserve"><value>The scheduled workspace is unavailable. {0}</value></data>
+  <data name="AgentScheduleMissingItem" xml:space="preserve"><value>An item selected for this schedule is unavailable. {0}</value></data>
 </root>

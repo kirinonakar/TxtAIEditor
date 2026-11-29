@@ -250,7 +250,8 @@ namespace TxtAIEditor.Controls
             AgentSelectionSnapshot selectionSnapshot,
             IEnumerable<AgentAttachmentState> attachments,
             string workspaceRoot,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool includeOpenTabs = true)
         {
             return _workspaceContextBuilder.BuildAsync(
                 instruction,
@@ -259,7 +260,8 @@ namespace TxtAIEditor.Controls
                 selectionSnapshot.HasLineRange,
                 attachments,
                 workspaceRoot,
-                cancellationToken);
+                cancellationToken,
+                includeOpenTabs);
         }
 
         public IReadOnlyList<LlmMessageAttachment> GetImageAttachmentsForRun(AgentRunContext context)

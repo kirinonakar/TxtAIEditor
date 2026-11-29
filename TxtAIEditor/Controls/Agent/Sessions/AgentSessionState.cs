@@ -134,6 +134,7 @@ namespace TxtAIEditor.Controls
 
     internal sealed class AgentRunContext
     {
+        public bool IsScheduled { get; init; }
         public AgentRunStatus Status { get; set; } = AgentRunStatus.Running;
         public AgentRequestTokenCalibration RequestTokenCalibration { get; } = new();
         public string SessionId { get; set; } = string.Empty;

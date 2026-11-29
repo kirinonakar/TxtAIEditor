@@ -117,6 +117,9 @@
                 <ToggleButton x:Name="SnippetsActivityButton" Tag="5" Style="{StaticResource FlatActivityButtonStyle}" Click="OnLeftActivityClick">
                     <FontIcon Glyph="&#xE943;" FontSize="13"/>
                 </ToggleButton>
+                <ToggleButton x:Name="ScheduleActivityButton" Tag="7" Style="{StaticResource FlatActivityButtonStyle}" Click="OnLeftActivityClick">
+                    <FontIcon Glyph="&#xE823;" FontSize="13"/>
+                </ToggleButton>
             </StackPanel>
         </Border>
     
@@ -142,6 +145,8 @@
 
                         <!-- Tab 7: TOC (Table of Contents) Outline -->
                         <local:TocSidebarView x:Name="TocView"/>
+
+                        <local:AgentScheduleSidebarView x:Name="ScheduleView"/>
                     </Grid>
                 </Grid>
 </UserControl>

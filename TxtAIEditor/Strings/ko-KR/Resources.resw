@@ -4469,4 +4469,46 @@
   <data name="AgentExaMcpRateLimitHistoryFormat" xml:space="preserve"><value>도구 실패: Exa MCP 요청을 사용할 수 없습니다.
 Exa 무료 MCP 요청 한도에 도달했습니다.
 다음 초기화까지 약 {0}시간 남았습니다.</value></data>
+  <data name="AgentScheduleTitle" xml:space="preserve"><value>예약</value></data>
+  <data name="AgentScheduleEmpty" xml:space="preserve"><value>등록된 예약이 없습니다.</value></data>
+  <data name="AgentScheduleAdd" xml:space="preserve"><value>예약 추가</value></data>
+  <data name="AgentScheduleEdit" xml:space="preserve"><value>예약 편집</value></data>
+  <data name="AgentScheduleDelete" xml:space="preserve"><value>예약 삭제</value></data>
+  <data name="AgentScheduleConfirmDelete" xml:space="preserve"><value>‘{0}’ 예약을 삭제할까요?</value></data>
+  <data name="AgentScheduleName" xml:space="preserve"><value>제목</value></data>
+  <data name="AgentScheduleWorkspace" xml:space="preserve"><value>워크스페이스</value></data>
+  <data name="AgentSchedulePrompt" xml:space="preserve"><value>프롬프트</value></data>
+  <data name="AgentScheduleRepeat" xml:space="preserve"><value>반복</value></data>
+  <data name="AgentScheduleDate" xml:space="preserve"><value>시작 날짜</value></data>
+  <data name="AgentScheduleTime" xml:space="preserve"><value>시간 (현지 시간)</value></data>
+  <data name="AgentScheduleOnce" xml:space="preserve"><value>한 번</value></data>
+  <data name="AgentScheduleDaily" xml:space="preserve"><value>매일</value></data>
+  <data name="AgentScheduleWeekdays" xml:space="preserve"><value>평일</value></data>
+  <data name="AgentScheduleWeekly" xml:space="preserve"><value>매주</value></data>
+  <data name="AgentScheduleMonthly" xml:space="preserve"><value>매월</value></data>
+  <data name="AgentScheduleItems" xml:space="preserve"><value>활성화할 항목</value></data>
+  <data name="AgentSchedulePlugins" xml:space="preserve"><value>플러그인</value></data>
+  <data name="AgentScheduleMcp" xml:space="preserve"><value>MCP</value></data>
+  <data name="AgentScheduleSkills" xml:space="preserve"><value>스킬</value></data>
+  <data name="AgentSchedulePresets" xml:space="preserve"><value>프리셋</value></data>
+  <data name="AgentScheduleNoItems" xml:space="preserve"><value>사용 가능한 항목이 없습니다.</value></data>
+  <data name="AgentScheduleUnavailableItems" xml:space="preserve"><value>사용할 수 없는 선택 항목</value></data>
+  <data name="AgentScheduleUncheckMissingItems" xml:space="preserve"><value>사용할 수 없는 항목은 선택을 해제해 주세요.</value></data>
+  <data name="AgentScheduleAppHint" xml:space="preserve"><value>앱이 실행 중일 때 예약을 처리합니다. 트레이에서도 동작하며, 앱을 다시 열면 놓친 예약을 한 번 실행합니다.</value></data>
+  <data name="AgentScheduleRequired" xml:space="preserve"><value>제목, 프롬프트, 시작 날짜와 반복을 입력해 주세요.</value></data>
+  <data name="AgentScheduleWorkspaceRequired" xml:space="preserve"><value>사용할 수 있는 로컬 폴더를 워크스페이스로 선택해 주세요.</value></data>
+  <data name="AgentScheduleFutureTime" xml:space="preserve"><value>미래의 실행 시간을 선택해 주세요.</value></data>
+  <data name="AgentScheduleNext" xml:space="preserve"><value>다음 실행 {0}</value></data>
+  <data name="AgentScheduleLast" xml:space="preserve"><value>최근 실행 {0} · {1}</value></data>
+  <data name="AgentSchedulePause" xml:space="preserve"><value>일시 중지</value></data>
+  <data name="AgentSchedulePaused" xml:space="preserve"><value>일시 중지</value></data>
+  <data name="AgentScheduleResume" xml:space="preserve"><value>재개</value></data>
+  <data name="AgentScheduleRunning" xml:space="preserve"><value>실행 중</value></data>
+  <data name="AgentScheduleCompleted" xml:space="preserve"><value>완료</value></data>
+  <data name="AgentScheduleFailed" xml:space="preserve"><value>실패</value></data>
+  <data name="AgentScheduleStopped" xml:space="preserve"><value>사용자가 중단함</value></data>
+  <data name="AgentScheduleInterrupted" xml:space="preserve"><value>실행이 중단됨</value></data>
+  <data name="AgentScheduleStorageError" xml:space="preserve"><value>예약 저장소에 접근할 수 없습니다. {0}</value></data>
+  <data name="AgentScheduleMissingWorkspace" xml:space="preserve"><value>예약 워크스페이스를 열 수 없습니다. {0}</value></data>
+  <data name="AgentScheduleMissingItem" xml:space="preserve"><value>예약에 선택된 항목을 사용할 수 없습니다. {0}</value></data>
 </root>

@@ -19,6 +19,7 @@ namespace TxtAIEditor
         private static readonly string IpcDir = Path.Combine(AppTemporaryFiles.Root, "IPC");
         public static Window? MainWindow { get; private set; }
         private readonly List<MainWindow> _windows = new List<MainWindow>();
+        internal AgentScheduleService AgentSchedules { get; } = new();
         private Window? _window;
         private TrayIconService? _trayIconService;
         private QuickNotesController? _quickNotes;
@@ -148,6 +149,12 @@ namespace TxtAIEditor
             RegisterWindow(mainWindow);
             await mainWindow.PrepareForInitialActivationAsync();
             mainWindow.Activate();
+            AgentSchedules.Start(mainWindow.DispatcherQueue, () =>
+            {
+                var window = _windows.FirstOrDefault(candidate => candidate.CanRunAgentSchedules);
+                return window == null ? null
+                    : schedule => window.AgentForSchedules.RunScheduledAsync(schedule, () => _windows.Contains(window));
+            });
             UpdateTrayIconVisibility();
             _shellActivationService = new ShellActivationService(IpcDir, HandleShellActivationAsync);
 

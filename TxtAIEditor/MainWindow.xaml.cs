@@ -33,6 +33,9 @@ namespace TxtAIEditor
         private int _trayRestoreVersion;
         private bool _trayClosePending;
 
+        internal bool CanRunAgentSchedules => _startupCompletionSource.Task.IsCompletedSuccessfully;
+        internal AgentController AgentForSchedules => Controllers.Agents.Composition.Agent;
+
         public bool ScrollSyncEnabled
         {
             get => Operations.ScrollSyncEnabled;
@@ -100,6 +103,12 @@ namespace TxtAIEditor
                 _state,
                 InitialEditorLineWarmupCount,
                 Operations.CreateHostFacades());
+
+            if (Application.Current is App app)
+            {
+                ui.LeftSidebar.ScheduleSidebar.Connect(app.AgentSchedules, AgentForSchedules, AppWindow.Id);
+                Closed += (_, _) => ui.LeftSidebar.ScheduleSidebar.Disconnect();
+            }
 
             // Load local configurations and boot initial states
             // Setup custom title bar

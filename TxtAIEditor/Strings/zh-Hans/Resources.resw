@@ -4427,4 +4427,46 @@
   <data name="AgentExaMcpRateLimitHistoryFormat" xml:space="preserve"><value>工具失败：Exa MCP 请求不可用。
 已达到 Exa 免费 MCP 请求上限。
 距离下次重置约 {0} 小时。</value></data>
+  <data name="AgentScheduleTitle" xml:space="preserve"><value>计划任务</value></data>
+  <data name="AgentScheduleEmpty" xml:space="preserve"><value>没有计划任务。</value></data>
+  <data name="AgentScheduleAdd" xml:space="preserve"><value>添加计划</value></data>
+  <data name="AgentScheduleEdit" xml:space="preserve"><value>编辑计划</value></data>
+  <data name="AgentScheduleDelete" xml:space="preserve"><value>删除计划</value></data>
+  <data name="AgentScheduleConfirmDelete" xml:space="preserve"><value>要删除计划“{0}”吗？</value></data>
+  <data name="AgentScheduleName" xml:space="preserve"><value>标题</value></data>
+  <data name="AgentScheduleWorkspace" xml:space="preserve"><value>工作区</value></data>
+  <data name="AgentSchedulePrompt" xml:space="preserve"><value>提示词</value></data>
+  <data name="AgentScheduleRepeat" xml:space="preserve"><value>重复</value></data>
+  <data name="AgentScheduleDate" xml:space="preserve"><value>开始日期</value></data>
+  <data name="AgentScheduleTime" xml:space="preserve"><value>时间（本地）</value></data>
+  <data name="AgentScheduleOnce" xml:space="preserve"><value>仅一次</value></data>
+  <data name="AgentScheduleDaily" xml:space="preserve"><value>每天</value></data>
+  <data name="AgentScheduleWeekdays" xml:space="preserve"><value>工作日</value></data>
+  <data name="AgentScheduleWeekly" xml:space="preserve"><value>每周</value></data>
+  <data name="AgentScheduleMonthly" xml:space="preserve"><value>每月</value></data>
+  <data name="AgentScheduleItems" xml:space="preserve"><value>要启用的项目</value></data>
+  <data name="AgentSchedulePlugins" xml:space="preserve"><value>插件</value></data>
+  <data name="AgentScheduleMcp" xml:space="preserve"><value>MCP</value></data>
+  <data name="AgentScheduleSkills" xml:space="preserve"><value>技能</value></data>
+  <data name="AgentSchedulePresets" xml:space="preserve"><value>预设</value></data>
+  <data name="AgentScheduleNoItems" xml:space="preserve"><value>没有可用项目。</value></data>
+  <data name="AgentScheduleUnavailableItems" xml:space="preserve"><value>不可用的选中项</value></data>
+  <data name="AgentScheduleUncheckMissingItems" xml:space="preserve"><value>请取消选择不可用的项目。</value></data>
+  <data name="AgentScheduleAppHint" xml:space="preserve"><value>应用运行时会执行计划，驻留托盘时也会执行。重新打开应用后，每项错过的计划会补执行一次。</value></data>
+  <data name="AgentScheduleRequired" xml:space="preserve"><value>请输入标题、提示词、开始日期和重复方式。</value></data>
+  <data name="AgentScheduleWorkspaceRequired" xml:space="preserve"><value>请选择可用的本地文件夹作为工作区。</value></data>
+  <data name="AgentScheduleFutureTime" xml:space="preserve"><value>请选择未来的执行时间。</value></data>
+  <data name="AgentScheduleNext" xml:space="preserve"><value>下次运行 {0}</value></data>
+  <data name="AgentScheduleLast" xml:space="preserve"><value>上次运行 {0} · {1}</value></data>
+  <data name="AgentSchedulePause" xml:space="preserve"><value>暂停</value></data>
+  <data name="AgentSchedulePaused" xml:space="preserve"><value>已暂停</value></data>
+  <data name="AgentScheduleResume" xml:space="preserve"><value>恢复</value></data>
+  <data name="AgentScheduleRunning" xml:space="preserve"><value>运行中</value></data>
+  <data name="AgentScheduleCompleted" xml:space="preserve"><value>已完成</value></data>
+  <data name="AgentScheduleFailed" xml:space="preserve"><value>失败</value></data>
+  <data name="AgentScheduleStopped" xml:space="preserve"><value>已由用户停止</value></data>
+  <data name="AgentScheduleInterrupted" xml:space="preserve"><value>运行已中断</value></data>
+  <data name="AgentScheduleStorageError" xml:space="preserve"><value>无法访问计划任务存储。{0}</value></data>
+  <data name="AgentScheduleMissingWorkspace" xml:space="preserve"><value>无法打开计划任务的工作区。{0}</value></data>
+  <data name="AgentScheduleMissingItem" xml:space="preserve"><value>计划任务的选中项不可用。{0}</value></data>
 </root>
