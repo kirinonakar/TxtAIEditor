@@ -159,6 +159,62 @@ export function bindEditorEvents({
     configureEditorCoreRuntime({ syncWheelScrollMode });
     syncWheelScrollMode();
 
+    // Document zoom is owned by the host so the status bar slider and Ctrl+wheel
+    // share one level. WebView2 page zoom is not reachable from the host control,
+    // so the page scales itself the same way page zoom does: layout + paint scale.
+    const DOCUMENT_ZOOM_MIN = 0.5;
+    const DOCUMENT_ZOOM_MAX = 3;
+    let documentZoomWheelBound = false;
+
+    window.__txtaiApplyDocumentZoom = function (factor) {
+        const next = Number(factor);
+        if (!Number.isFinite(next) || next <= 0) return;
+        const applied = Math.min(DOCUMENT_ZOOM_MAX, Math.max(DOCUMENT_ZOOM_MIN, next));
+        if (Math.abs(applied - 1) < 0.001) {
+            document.documentElement.style.removeProperty('zoom');
+        } else {
+            document.documentElement.style.zoom = String(applied);
+        }
+    };
+
+    function handleDocumentZoomWheel(event) {
+        if (!event.ctrlKey || event.deltaY === 0) return;
+        event.preventDefault();
+        post({ type: 'shortcut', name: event.deltaY < 0 ? 'documentZoomIn' : 'documentZoomOut' });
+    }
+
+    // A wheel listener with { passive: false } blocks compositor scrolling even
+    // when it returns immediately, so it is only bound while Ctrl is held down.
+    function bindDocumentZoomWheel() {
+        if (documentZoomWheelBound) return;
+        documentZoomWheelBound = true;
+        document.addEventListener('wheel', handleDocumentZoomWheel, { passive: false });
+    }
+
+    function unbindDocumentZoomWheel() {
+        if (!documentZoomWheelBound) return;
+        documentZoomWheelBound = false;
+        document.removeEventListener('wheel', handleDocumentZoomWheel);
+    }
+
+    window.addEventListener('keydown', event => {
+        if (event.key === 'Control') bindDocumentZoomWheel();
+    }, { capture: true });
+    window.addEventListener('keyup', event => {
+        if (event.key === 'Control') unbindDocumentZoomWheel();
+    }, { capture: true });
+    window.addEventListener('blur', unbindDocumentZoomWheel);
+
+    // Ctrl may already be down when the page gets focus (the key press was then
+    // delivered elsewhere), so sniff the wheel passively to bind on demand.
+    window.addEventListener('wheel', event => {
+        if (event.ctrlKey) bindDocumentZoomWheel();
+    }, { capture: true, passive: true });
+
+    // The editor page reloads whenever the tab reloads, so ask the host for the
+    // current zoom level instead of keeping a second copy in the page.
+    post({ type: 'shortcut', name: 'documentZoomSync' });
+
     scrollContainer.addEventListener('scroll', () => {
         if (!usesFullDocumentRender()) {
             const maximumScrollTop = maximumVirtualScrollTop();

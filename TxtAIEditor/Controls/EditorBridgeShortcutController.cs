@@ -172,6 +172,17 @@ namespace TxtAIEditor.Controls
                 case "redo":
                     _ = ApplyUndoRedoAsync(session, isUndo: false, bridge, tab, tabItem);
                     break;
+                case "documentZoomIn":
+                    _statusBarController.StepDocumentZoom(tab.Id, 1);
+                    break;
+                case "documentZoomOut":
+                    _statusBarController.StepDocumentZoom(tab.Id, -1);
+                    break;
+                case "documentZoomSync":
+                    // A freshly loaded editor view asks for the current zoom because
+                    // the page zoom is restored per document, not per WebView.
+                    _statusBarController.SyncDocumentZoom(bridge);
+                    break;
             }
         }
 

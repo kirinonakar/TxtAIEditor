@@ -1106,6 +1106,15 @@
   <data name="StatusLanguageTooltip" xml:space="preserve">
     <value>파일 유형 변경</value>
   </data>
+  <data name="StatusDocumentZoomTooltip" xml:space="preserve">
+    <value>문서 확대/축소</value>
+  </data>
+  <data name="StatusDocumentZoomInTooltip" xml:space="preserve">
+    <value>확대</value>
+  </data>
+  <data name="StatusDocumentZoomOutTooltip" xml:space="preserve">
+    <value>축소</value>
+  </data>
   <data name="StatusImageViewer" xml:space="preserve">
     <value>이미지</value>
   </data>

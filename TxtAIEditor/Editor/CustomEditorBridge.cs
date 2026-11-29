@@ -75,6 +75,9 @@ namespace TxtAIEditor.Editor
                 _webView.CoreWebView2.Settings.IsWebMessageEnabled = true;
                 _webView.CoreWebView2.Settings.IsScriptEnabled = true;
                 _webView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                // Ctrl+wheel zoom is driven by the page and the status bar slider so
+                // both stay in sync; WebView2 page zoom would scale on top of it.
+                _webView.CoreWebView2.Settings.IsZoomControlEnabled = false;
                 
                 // Disable browser context menu to keep it premium
                 _webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;

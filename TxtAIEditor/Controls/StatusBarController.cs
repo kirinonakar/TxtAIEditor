@@ -18,6 +18,9 @@ namespace TxtAIEditor.Controls
     {
         private const int HexBytesPerRow = 16;
         private const string HexHeaderOffsetLabel = "Offset(h)";
+        private const double DocumentZoomMinimumPercent = 50.0;
+        private const double DocumentZoomMaximumPercent = 200.0;
+        private const double DocumentZoomStepPercent = 10.0;
 
         private readonly StatusBarPane _statusBar;
         private readonly Func<OpenedTab?> _activeTabProvider;
@@ -38,6 +41,9 @@ namespace TxtAIEditor.Controls
 
         private bool _isSyncingEncodingCombo;
         private int _fileStatsRequestVersion;
+        private readonly Dictionary<string, double> _tabZoomPercents =
+            new Dictionary<string, double>(StringComparer.Ordinal);
+        private string? _zoomSyncedTabId;
 
         public StatusBarController(
             StatusBarPane statusBar,
@@ -78,6 +84,9 @@ namespace TxtAIEditor.Controls
             _statusBar.LineNumberClick += OnLineNumberClick;
             _statusBar.LineEndingClick += OnLineEndingClick;
             _statusBar.LanguageClick += OnLanguageClick;
+            _statusBar.DocumentZoomOutClick += OnDocumentZoomOutClick;
+            _statusBar.DocumentZoomInClick += OnDocumentZoomInClick;
+            _statusBar.DocumentZoomValueChanged += OnDocumentZoomValueChanged;
         }
 
         public void InitializeEncodings(IEnumerable<string> encodingNames, string selectedEncoding)
@@ -88,6 +97,149 @@ namespace TxtAIEditor.Controls
             }
 
             _statusBar.EncodingCombo.SelectedItem = selectedEncoding;
+        }
+
+        /// <summary>
+        /// Raised when the zoom level of one tab changes (tab id, zoom percent).
+        /// </summary>
+        public event Action<string, double>? DocumentZoomChanged;
+
+        /// <summary>
+        /// Zoom percent of the active tab, or 100% when nothing is active.
+        /// </summary>
+        public double DocumentZoomPercent => GetDocumentZoomPercent(_activeTabProvider()?.Id);
+
+        public double GetDocumentZoomPercent(string? tabId)
+        {
+            if (!string.IsNullOrEmpty(tabId) && _tabZoomPercents.TryGetValue(tabId, out double percent))
+            {
+                return percent;
+            }
+
+            return 100.0;
+        }
+
+        /// <summary>
+        /// Steps the active tab zoom by one slider step: 1 zooms in, -1 zooms out.
+        /// </summary>
+        public void StepDocumentZoom(int direction)
+        {
+            StepDocumentZoom(_activeTabProvider()?.Id, direction);
+        }
+
+        public void StepDocumentZoom(string? tabId, int direction)
+        {
+            if (string.IsNullOrEmpty(tabId) || direction == 0)
+            {
+                return;
+            }
+
+            ApplyDocumentZoom(tabId, GetDocumentZoomPercent(tabId) + (direction * DocumentZoomStepPercent));
+        }
+
+        /// <summary>
+        /// Re-applies a tab's zoom to an editor view that has just loaded.
+        /// </summary>
+        public void SyncDocumentZoom(CustomEditorBridge bridge)
+        {
+            foreach (var entry in _tabBridges)
+            {
+                if (ReferenceEquals(entry.Value.Bridge, bridge))
+                {
+                    _ = ApplyDocumentZoomToWebViewAsync(
+                        entry.Value.WebView,
+                        GetDocumentZoomPercent(entry.Key));
+                    return;
+                }
+            }
+        }
+
+        private void OnDocumentZoomOutClick(object sender, RoutedEventArgs e)
+        {
+            StepDocumentZoom(-1);
+        }
+
+        private void OnDocumentZoomInClick(object sender, RoutedEventArgs e)
+        {
+            StepDocumentZoom(1);
+        }
+
+        private void OnDocumentZoomValueChanged(double percent)
+        {
+            string? activeTabId = _activeTabProvider()?.Id;
+            if (string.IsNullOrEmpty(activeTabId))
+            {
+                return;
+            }
+
+            ApplyDocumentZoom(activeTabId, percent);
+        }
+
+        /// <summary>
+        /// Keeps the slider and the newly selected document on the tab's own level.
+        /// </summary>
+        private void SyncDocumentZoomForActiveTab(OpenedTab tab)
+        {
+            if (string.Equals(_zoomSyncedTabId, tab.Id, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _zoomSyncedTabId = tab.Id;
+            double percent = GetDocumentZoomPercent(tab.Id);
+            _statusBar.SetDocumentZoomPercent(percent);
+            if (_tabBridges.TryGetValue(tab.Id, out var bridge))
+            {
+                _ = ApplyDocumentZoomToWebViewAsync(bridge.WebView, percent);
+            }
+        }
+
+        private void ApplyDocumentZoom(string tabId, double percent)
+        {
+            double normalized = double.IsFinite(percent)
+                ? Math.Clamp(percent, DocumentZoomMinimumPercent, DocumentZoomMaximumPercent)
+                : 100.0;
+            if (_tabZoomPercents.TryGetValue(tabId, out double current) &&
+                Math.Abs(current - normalized) < 0.001)
+            {
+                return;
+            }
+
+            _tabZoomPercents[tabId] = normalized;
+            if (string.Equals(_activeTabProvider()?.Id, tabId, StringComparison.Ordinal))
+            {
+                _statusBar.SetDocumentZoomPercent(normalized);
+            }
+
+            // Zoom is per tab, so only the owning editor view needs the new level.
+            if (_tabBridges.TryGetValue(tabId, out var bridge))
+            {
+                _ = ApplyDocumentZoomToWebViewAsync(bridge.WebView, normalized);
+            }
+
+            // Other document hosts (for example the Office viewer) follow the same
+            // level for that tab so Ctrl+wheel and the slider stay in sync.
+            DocumentZoomChanged?.Invoke(tabId, normalized);
+        }
+
+        private static async Task ApplyDocumentZoomToWebViewAsync(WebView2 webView, double percent)
+        {
+            try
+            {
+                var coreWebView = webView.CoreWebView2;
+                if (coreWebView == null)
+                {
+                    return;
+                }
+
+                string factor = (percent / 100.0).ToString("0.###", CultureInfo.InvariantCulture);
+                await coreWebView.ExecuteScriptAsync(
+                    $"window.__txtaiApplyDocumentZoom && window.__txtaiApplyDocumentZoom({factor});");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to apply document zoom: {ex.Message}");
+            }
         }
 
         public void UpdateFileStats(OpenedTab tab)
@@ -145,6 +297,8 @@ namespace TxtAIEditor.Controls
             {
                 return;
             }
+
+            SyncDocumentZoomForActiveTab(tab);
 
             if (tab.IsHexViewer)
             {

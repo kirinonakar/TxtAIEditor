@@ -22,6 +22,13 @@ namespace TxtAIEditor.Controls
         private readonly OfficeDocumentViewerService _viewerService;
         private readonly Dictionary<string, WebView2> _viewerWebViews = new Dictionary<string, WebView2>();
         private readonly Dictionary<string, string> _viewerHtmlPaths = new Dictionary<string, string>();
+        private readonly Dictionary<string, double> _tabZoomPercents =
+            new Dictionary<string, double>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Raised when a rendered page asks for a zoom step (tab id, direction).
+        /// </summary>
+        public event Action<string, int>? DocumentZoomRequested;
 
         public OfficeDocumentViewerController(
             ISettingsService settingsService,
@@ -44,6 +51,51 @@ namespace TxtAIEditor.Controls
         public bool IsActiveViewer()
         {
             return _activeTabProvider()?.IsOfficeDocumentViewer == true;
+        }
+
+        /// <summary>
+        /// Applies the zoom level of one tab to its Office viewer page.
+        /// </summary>
+        public void ApplyDocumentZoom(string tabId, double percent)
+        {
+            if (string.IsNullOrEmpty(tabId))
+            {
+                return;
+            }
+
+            double normalized = double.IsFinite(percent)
+                ? Math.Clamp(percent, 50.0, 200.0)
+                : 100.0;
+            _tabZoomPercents[tabId] = normalized;
+            if (_viewerWebViews.TryGetValue(tabId, out var webView))
+            {
+                _ = ApplyDocumentZoomToWebViewAsync(webView, normalized);
+            }
+        }
+
+        private double GetDocumentZoomPercent(string tabId)
+        {
+            return _tabZoomPercents.TryGetValue(tabId, out double percent) ? percent : 100.0;
+        }
+
+        private static async Task ApplyDocumentZoomToWebViewAsync(WebView2 webView, double percent)
+        {
+            if (webView?.CoreWebView2 == null)
+            {
+                return;
+            }
+
+            try
+            {
+                string factor = (percent / 100.0).ToString(
+                    "0.###",
+                    System.Globalization.CultureInfo.InvariantCulture);
+                await webView.CoreWebView2.ExecuteScriptAsync(
+                    $"window.__txtaiApplyOfficeDocumentZoom && window.__txtaiApplyOfficeDocumentZoom({factor});");
+            }
+            catch
+            {
+            }
         }
 
         public Task<string> BuildPdfHtmlAsync(OpenedTab tab)
@@ -82,6 +134,7 @@ namespace TxtAIEditor.Controls
                 _viewerWebViews.Remove(tabId);
             }
 
+            _tabZoomPercents.Remove(tabId);
             DeleteViewerHtml(tabId);
         }
 
@@ -144,6 +197,11 @@ namespace TxtAIEditor.Controls
             webView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
             webView.CoreWebView2.Settings.IsStatusBarEnabled = true;
             webView.CoreWebView2.Settings.IsScriptEnabled = true;
+            // Ctrl+wheel zoom is applied by the page and the status bar slider so a
+            // document keeps one zoom level across every viewer host.
+            webView.CoreWebView2.Settings.IsZoomControlEnabled = false;
+            webView.CoreWebView2.NavigationCompleted += (_, _) =>
+                _ = ApplyDocumentZoomToWebViewAsync(webView, GetDocumentZoomPercent(tab.Id));
             if (string.Equals(Path.GetExtension(tab.FilePath), ".hwp", StringComparison.OrdinalIgnoreCase))
             {
                 webView.CoreWebView2.NavigationStarting += (_, args) => args.Cancel = !IsViewerDocument(tab.Id, args.Uri);
@@ -154,7 +212,7 @@ namespace TxtAIEditor.Controls
             {
                 if (IsViewerDocument(tab.Id, args.Source))
                 {
-                    OnWebMessageReceived(sender, args);
+                    OnWebMessageReceived(tab.Id, sender, args);
                 }
             };
             WebViewAppearanceService.ApplyPreferredColorScheme(webView.CoreWebView2, _settingsService.CurrentSettings.Theme);
@@ -169,14 +227,32 @@ namespace TxtAIEditor.Controls
                 string.Equals(source.LocalPath, path, StringComparison.OrdinalIgnoreCase);
         }
 
-        private void OnWebMessageReceived(WebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
+        private void OnWebMessageReceived(string tabId, WebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
         {
             try
             {
                 using var document = JsonDocument.Parse(args.WebMessageAsJson);
                 var root = document.RootElement;
-                if (!root.TryGetProperty("type", out var typeProp) ||
-                    !string.Equals(typeProp.GetString(), "shortcut", StringComparison.Ordinal) ||
+                if (!root.TryGetProperty("type", out var typeProp))
+                {
+                    return;
+                }
+
+                if (string.Equals(typeProp.GetString(), "documentZoom", StringComparison.Ordinal))
+                {
+                    int direction = root.TryGetProperty("direction", out var directionProp) &&
+                        directionProp.TryGetInt32(out int parsedDirection)
+                        ? parsedDirection
+                        : 0;
+                    if (direction != 0)
+                    {
+                        sender.DispatcherQueue.TryEnqueue(() => DocumentZoomRequested?.Invoke(tabId, direction));
+                    }
+
+                    return;
+                }
+
+                if (!string.Equals(typeProp.GetString(), "shortcut", StringComparison.Ordinal) ||
                     !root.TryGetProperty("name", out var nameProp))
                 {
                     return;
@@ -389,6 +465,55 @@ namespace TxtAIEditor.Controls
 
     window.addEventListener('keydown', handleKeyDown, true);
     document.addEventListener('keydown', handleKeyDown, true);
+
+    window.__txtaiApplyOfficeDocumentZoom = function (factor) {
+        var next = Number(factor);
+        if (!isFinite(next) || next <= 0) return;
+        var applied = Math.min(3, Math.max(0.5, next));
+        if (Math.abs(applied - 1) < 0.001) {
+            document.documentElement.style.removeProperty('zoom');
+        } else {
+            document.documentElement.style.zoom = String(applied);
+        }
+    };
+
+    function postZoomStep(direction) {
+        try {
+            if (window.chrome && window.chrome.webview) {
+                window.chrome.webview.postMessage({ type: 'documentZoom', direction: direction });
+            }
+        } catch {}
+    }
+
+    function handleZoomWheel(event) {
+        if (!event.ctrlKey || !event.deltaY) return;
+        event.preventDefault();
+        postZoomStep(event.deltaY < 0 ? 1 : -1);
+    }
+
+    var zoomWheelBound = false;
+    function bindZoomWheel() {
+        if (zoomWheelBound) return;
+        zoomWheelBound = true;
+        document.addEventListener('wheel', handleZoomWheel, { passive: false });
+    }
+
+    function unbindZoomWheel() {
+        if (!zoomWheelBound) return;
+        zoomWheelBound = false;
+        document.removeEventListener('wheel', handleZoomWheel);
+    }
+
+    window.addEventListener('keydown', function (e) {
+        if (e.key === 'Control') bindZoomWheel();
+    }, true);
+    window.addEventListener('keyup', function (e) {
+        if (e.key === 'Control') unbindZoomWheel();
+    }, true);
+    window.addEventListener('blur', unbindZoomWheel);
+    window.addEventListener('wheel', function (e) {
+        if (e.ctrlKey) bindZoomWheel();
+    }, { capture: true, passive: true });
 })();
 ";
     }

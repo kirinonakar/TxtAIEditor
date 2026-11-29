@@ -1106,6 +1106,15 @@
   <data name="StatusLanguageTooltip" xml:space="preserve">
     <value>Change file type</value>
   </data>
+  <data name="StatusDocumentZoomTooltip" xml:space="preserve">
+    <value>Zoom document</value>
+  </data>
+  <data name="StatusDocumentZoomInTooltip" xml:space="preserve">
+    <value>Zoom in</value>
+  </data>
+  <data name="StatusDocumentZoomOutTooltip" xml:space="preserve">
+    <value>Zoom out</value>
+  </data>
   <data name="StatusImageViewer" xml:space="preserve">
     <value>Image</value>
   </data>

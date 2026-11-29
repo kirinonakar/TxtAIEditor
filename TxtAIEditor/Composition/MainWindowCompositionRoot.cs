@@ -90,6 +90,14 @@ namespace TxtAIEditor.Composition
                 moduleBindings.NavigateExplorerToFolderAndRevealAsync);
             moduleBindings.Bind(previewModule);
 
+            // The status bar zoom slider owns the document zoom level. Viewer hosts
+            // such as the Office viewer apply it to their own WebViews, and their
+            // Ctrl+wheel requests flow back into the same level.
+            shellModule.Composition.StatusBar.DocumentZoomChanged +=
+                previewModule.Composition.OfficeDocumentViewer.ApplyDocumentZoom;
+            previewModule.Composition.OfficeDocumentViewer.DocumentZoomRequested +=
+                shellModule.Composition.StatusBar.StepDocumentZoom;
+
             var workspaceModule = MainWindowWorkspaceModule.Compose(
                 window,
                 ui,

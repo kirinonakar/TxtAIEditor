@@ -24,6 +24,9 @@ namespace TxtAIEditor.Controls
         public event RoutedEventHandler? LineNumberClick;
         public event RoutedEventHandler? LineEndingClick;
         public event RoutedEventHandler? LanguageClick;
+        public event RoutedEventHandler? DocumentZoomOutClick;
+        public event RoutedEventHandler? DocumentZoomInClick;
+        public event Action<double>? DocumentZoomValueChanged;
 
         public ToggleButton LeftPanelToggleButton => LeftPanelToggle;
         public ToggleButton RightPanelToggleButton => RightPanelToggle;
@@ -44,6 +47,34 @@ namespace TxtAIEditor.Controls
         public TextBlock LineEndingText => StatusLineEnding;
         public Button LineNumberButtonControl => LineNumberButton;
         public Button LineEndingButtonControl => LineEndingButton;
+        public Slider DocumentZoomSliderControl => DocumentZoomSlider;
+
+        private bool _isSyncingDocumentZoom;
+
+        /// <summary>
+        /// Mirrors the host-owned zoom level into the slider without re-raising
+        /// <see cref="DocumentZoomValueChanged"/>.
+        /// </summary>
+        internal void SetDocumentZoomPercent(double percent)
+        {
+            if (!double.IsFinite(percent))
+            {
+                return;
+            }
+
+            _isSyncingDocumentZoom = true;
+            try
+            {
+                DocumentZoomSlider.Value = Math.Clamp(
+                    percent,
+                    DocumentZoomSlider.Minimum,
+                    DocumentZoomSlider.Maximum);
+            }
+            finally
+            {
+                _isSyncingDocumentZoom = false;
+            }
+        }
 
         internal void UpdateChatTabToggle(bool isActive, bool showOutline)
         {
@@ -71,6 +102,9 @@ namespace TxtAIEditor.Controls
             ToolTipService.SetToolTip(LanguageButton, getString("StatusLanguageTooltip", "파일 유형 변경"));
             ToolTipService.SetToolTip(StatusEncodingCombo, getString("StatusEncodingTooltip", "파일 인코딩 선택"));
             ToolTipService.SetToolTip(StatusProgressCancelButton, getString("StatusProgressCancelTooltip", "작업 중단"));
+            ToolTipService.SetToolTip(DocumentZoomSlider, getString("StatusDocumentZoomTooltip", "문서 확대/축소") + " (Ctrl+휠)");
+            ToolTipService.SetToolTip(DocumentZoomOutButton, getString("StatusDocumentZoomOutTooltip", "축소") + " (Ctrl+휠)");
+            ToolTipService.SetToolTip(DocumentZoomInButton, getString("StatusDocumentZoomInTooltip", "확대") + " (Ctrl+휠)");
         }
 
         private Action? _cancelAction;
@@ -187,6 +221,26 @@ namespace TxtAIEditor.Controls
         private void HandleLanguageClick(object sender, RoutedEventArgs e)
         {
             LanguageClick?.Invoke(sender, e);
+        }
+
+        private void HandleDocumentZoomOutClick(object sender, RoutedEventArgs e)
+        {
+            DocumentZoomOutClick?.Invoke(sender, e);
+        }
+
+        private void HandleDocumentZoomInClick(object sender, RoutedEventArgs e)
+        {
+            DocumentZoomInClick?.Invoke(sender, e);
+        }
+
+        private void HandleDocumentZoomSliderValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+        {
+            if (_isSyncingDocumentZoom)
+            {
+                return;
+            }
+
+            DocumentZoomValueChanged?.Invoke(e.NewValue);
         }
 
         private void HandleCancelClick(object sender, RoutedEventArgs e)

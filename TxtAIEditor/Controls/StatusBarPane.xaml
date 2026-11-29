@@ -178,6 +178,50 @@
             </StackPanel>
 
             <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="15" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <Button x:Name="DocumentZoomOutButton"
+                            Width="16"
+                            Height="22"
+                            MinWidth="0"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="HandleDocumentZoomOutClick"
+                            ToolTipService.ToolTip="축소 (Ctrl+휠)">
+                        <FontIcon Glyph="&#xE738;" FontSize="9"/>
+                    </Button>
+                    <!-- The default slider reserves a 32px tall template with a 20px thumb.
+                         A Viewbox halves it so the track and thumb sit on the status bar line. -->
+                    <Viewbox Width="84"
+                             Height="16"
+                             Stretch="Fill"
+                             VerticalAlignment="Center">
+                        <Slider x:Name="DocumentZoomSlider"
+                                Width="168"
+                                Height="32"
+                                Minimum="50"
+                                Maximum="200"
+                                StepFrequency="10"
+                                SmallChange="10"
+                                LargeChange="50"
+                                Value="100"
+                                ValueChanged="HandleDocumentZoomSliderValueChanged"
+                                ToolTipService.ToolTip="문서 확대/축소 (Ctrl+휠)"/>
+                    </Viewbox>
+                    <Button x:Name="DocumentZoomInButton"
+                            Width="16"
+                            Height="22"
+                            MinWidth="0"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="HandleDocumentZoomInClick"
+                            ToolTipService.ToolTip="확대 (Ctrl+휠)">
+                        <FontIcon Glyph="&#xE710;" FontSize="9"/>
+                    </Button>
+                </StackPanel>
                 <TextBlock x:Name="StatusGitBranch" Text="" Tag="GitNotDetected" FontSize="11" VerticalAlignment="Center"/>
                 <Button x:Name="LanguageButton" MinWidth="68" HorizontalContentAlignment="Left" Padding="4,0" Background="Transparent" BorderBrush="Transparent" Click="HandleLanguageClick">
                     <TextBlock x:Name="StatusLanguage" Text="PLAINTEXT" FontSize="11" VerticalAlignment="Center"/>

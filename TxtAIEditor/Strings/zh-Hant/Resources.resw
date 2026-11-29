@@ -1106,6 +1106,15 @@
   <data name="StatusLanguageTooltip" xml:space="preserve">
     <value>變更檔案類型</value>
   </data>
+  <data name="StatusDocumentZoomTooltip" xml:space="preserve">
+    <value>文件縮放</value>
+  </data>
+  <data name="StatusDocumentZoomInTooltip" xml:space="preserve">
+    <value>放大</value>
+  </data>
+  <data name="StatusDocumentZoomOutTooltip" xml:space="preserve">
+    <value>縮小</value>
+  </data>
   <data name="StatusImageViewer" xml:space="preserve">
     <value>圖片</value>
   </data>
