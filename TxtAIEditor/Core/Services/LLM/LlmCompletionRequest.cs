@@ -31,5 +31,5 @@ namespace TxtAIEditor.Core.Services.LLM
         public override string ToString() => nameof(LlmCompletionRequest);
     }
 
-    internal readonly record struct LlmAgentPromptBoundaries(int HistoryStart, int SnapshotStart, int SnapshotContentStart, int TimeStart);
+    internal readonly record struct LlmAgentPromptBoundaries(int HistoryStart, int SnapshotStart, int TimeStart, int TimeEnd);
 }

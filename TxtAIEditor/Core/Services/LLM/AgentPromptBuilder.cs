@@ -138,7 +138,6 @@ namespace TxtAIEditor.Core.Services.LLM
 
             builder.AppendLine();
             builder.AppendLine("[Transient suffix]");
-            int snapshotContentStart = builder.Length;
 
             if (!string.IsNullOrWhiteSpace(editLedger))
             {
@@ -178,9 +177,10 @@ namespace TxtAIEditor.Core.Services.LLM
             string timeZoneId = System.TimeZoneInfo.Local.Id;
 
             builder.AppendLine();
-            boundaries = new(transcriptStart, snapshotStart, snapshotContentStart, builder.Length);
+            int timeStart = builder.Length;
             builder.AppendLine("[Current time]");
             builder.AppendLine($"{dateTimeStr} ({dayOfWeek}, {timeZoneId})");
+            boundaries = new(transcriptStart, snapshotStart, timeStart, builder.Length);
 
             return builder.ToString();
         }

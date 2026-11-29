@@ -86,7 +86,8 @@ namespace TxtAIEditor.Core.Services.LLM
         }
 
         internal LlmReasoningExchange Build(LlmReasoningScope scope, string userContent, int transcriptStart,
-            int transcriptLength, LlmReasoningContext context, Func<string, bool, JsonElement[]> buildUserInput, bool replay)
+            int transcriptLength, LlmReasoningContext context, Func<string, bool, JsonElement[]> buildUserInput, bool replay,
+            bool separateTransientContext)
         {
             LlmReasoningTurn? last = replay
                 ? _turns.FindLast(turn => turn.Scope == scope && turn.End <= transcriptLength)
@@ -130,30 +131,52 @@ namespace TxtAIEditor.Core.Services.LLM
             {
                 newContext = userContent[transcriptEnd..];
             }
-            else if (newText.Contains("[user]", StringComparison.Ordinal))
+            else if (separateTransientContext && prefixEnd > 0 && !HasTransientInput(items, userContent.AsSpan(transcriptEnd)))
+            {
+                // Compaction can remove the message that carried the unchanged snapshot.
+                newContext = userContent[transcriptEnd..];
+            }
+            else if (!separateTransientContext && newText.Contains("[user]", StringComparison.Ordinal))
             {
                 int clock = userContent.LastIndexOf("\n[Current time]", StringComparison.Ordinal);
                 if (clock >= transcriptEnd) newContext = userContent[clock..];
             }
             string newInstructions = context.Fixed != last.Context?.Fixed ? userContent[..transcriptStart] : string.Empty;
-            string freshText = (newInstructions + newText + newContext).Trim();
+            bool appendContext = separateTransientContext && !string.IsNullOrWhiteSpace(newContext);
+            string freshText = (newInstructions + newText + (appendContext ? string.Empty : newContext)).Trim();
             bool includeImages = context.Images.Length > 0 && context.Images != last.Context?.Images;
-            if (freshText.Length == 0 && (includeImages || last.Results.Length == 0))
+            if (freshText.Length == 0 && (includeImages || (!appendContext && last.Results.Length == 0)))
             {
                 freshText = includeImages ? "[Updated image attachments]" : "[Continue conversation]";
             }
             JsonElement[] fresh = freshText.Length > 0 ? buildUserInput(freshText, includeImages) : [];
+            if (appendContext)
+                fresh = [..fresh, ..buildUserInput(newContext, false)];
             items.AddRange(fresh);
             return new(scope, last.Id, last.End, fresh, items.ToArray(), true, context);
+        }
+
+        private static bool HasTransientInput(List<JsonElement> items, ReadOnlySpan<char> context)
+        {
+            context = context.Trim();
+            for (int index = items.Count - 1; index >= 0; index--)
+            {
+                JsonElement item = items[index];
+                if (LlmNativeCall.ReadString(item, "role") == "user" &&
+                    LlmNativeCall.ReadString(item, "content") is { } text && text.AsSpan().Trim().SequenceEqual(context))
+                    return true;
+            }
+
+            return false;
         }
     }
 
     internal sealed record LlmReasoningContext(string Fixed, string Transient, string Images)
     {
-        internal static LlmReasoningContext Create(LlmCompletionRequest request, int transcriptStart, int transcriptEnd)
+        internal static LlmReasoningContext Create(LlmCompletionRequest request, int transcriptStart, int transcriptEnd, bool separateTransientContext)
         {
             ReadOnlySpan<char> suffix = request.UserContent.AsSpan(transcriptEnd);
-            int clock = suffix.LastIndexOf("[Current time]", StringComparison.Ordinal);
+            int clock = separateTransientContext ? -1 : suffix.LastIndexOf("[Current time]", StringComparison.Ordinal);
             var images = request.Attachments?.Where(image => image.IsImage && !string.IsNullOrWhiteSpace(image.Base64Data))
                 .Select(image => image.MimeType + ":" + Digest(image.Base64Data.AsSpan()));
             return new(Digest(request.UserContent.AsSpan(0, transcriptStart)),
@@ -180,7 +203,7 @@ namespace TxtAIEditor.Core.Services.LLM
 
         internal async Task<HttpResponseMessage> SendAsync(LlmCompletionRequest completion, string endpoint, string protocol,
             Func<string, bool, JsonElement[]> buildUserInput, Func<LlmReasoningExchange, bool, Task<HttpResponseMessage>> send,
-            bool requestEncryptedContent = false)
+            bool requestEncryptedContent = false, bool separateTransientContext = false)
         {
             var scope = new LlmReasoningScope(completion.Provider, endpoint.Trim().TrimEnd('/'), completion.Model, protocol, completion.CredentialScope);
             bool include = requestEncryptedContent && !UnsupportedIncludes.ContainsKey(scope);
@@ -188,12 +211,12 @@ namespace TxtAIEditor.Core.Services.LLM
             bool rejectedInclude = false;
             bool rejectedReplay = false;
             Exchange = null;
-            var context = LlmReasoningContext.Create(completion, TranscriptStart, TranscriptStart + TranscriptLength);
+            var context = LlmReasoningContext.Create(completion, TranscriptStart, TranscriptStart + TranscriptLength, separateTransientContext);
             while (true)
             {
                 completion.CancellationToken.ThrowIfCancellationRequested();
                 var exchange = Conversation.Build(scope, completion.UserContent, TranscriptStart, TranscriptLength,
-                    context, buildUserInput, replay);
+                    context, buildUserInput, replay, separateTransientContext);
                 HttpResponseMessage response = await send(exchange, include);
                 if (response.IsSuccessStatusCode)
                 {

@@ -85,10 +85,12 @@ namespace TxtAIEditor.Core.Services.LLM
         private static bool UsesResponsesApi(string model)
         {
             if (string.IsNullOrEmpty(model)) return false;
-            return model.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase) ||
+            return IsGptModel(model) ||
                    model.StartsWith("grok-", StringComparison.OrdinalIgnoreCase) ||
                    model.StartsWith("muse-spark-", StringComparison.OrdinalIgnoreCase);
         }
+
+        private static bool IsGptModel(string model) => model.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase);
 
         private static string? MapHy3ThinkingLevel(string thinkingLevel)
         {
@@ -173,6 +175,7 @@ namespace TxtAIEditor.Core.Services.LLM
                         ErrorMessageTemplate = _localizationService.GetString("GoErrorApiCallFailed", "OpenCode Go API 호출 실패 ({0}): {1}"),
                         EmptyResponseMessage = _localizationService.GetString("LlmErrorEmptyResponse", "AI로부터 빈 응답을 수신했습니다."),
                         ConfigureRequest = request => ConfigureOpenCodeRequest(request),
+                        UseAppendOnlyInput = IsGptModel(model),
                     });
             }
 
@@ -366,6 +369,7 @@ namespace TxtAIEditor.Core.Services.LLM
                         ReasoningEffort = GetResponsesReasoningEffort(model),
                         ErrorMessageTemplate = _localizationService.GetString("GoErrorStreamCallFailed", "OpenCode Go API 스트리밍 호출 실패 ({0}): {1}"),
                         ConfigureRequest = request => ConfigureOpenCodeRequest(request),
+                        UseAppendOnlyInput = IsGptModel(model),
                     });
                 return;
             }

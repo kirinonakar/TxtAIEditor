@@ -43,18 +43,37 @@ namespace TxtAIEditor.Core.Services.LLM
                 return null;
             }
 
+            int? promptTokens = GetInt32(usage, "prompt_tokens") ?? GetInt32(usage, "input_tokens") ??
+                GetInt32(usage, "promptTokenCount");
+            int? completionTokens = GetInt32(usage, "completion_tokens") ?? GetInt32(usage, "output_tokens") ??
+                GetInt32(usage, "candidatesTokenCount");
+            int? totalTokens = GetInt32(usage, "total_tokens") ?? GetInt32(usage, "totalTokenCount");
+            int? openCodeCacheReads = null;
+            if (usage.TryGetProperty("opencode", out var openCode) && openCode.ValueKind == JsonValueKind.Object &&
+                openCode.TryGetProperty("tokens", out var tokens) && tokens.ValueKind == JsonValueKind.Object)
+            {
+                openCodeCacheReads = GetInt32(tokens, "cache_read");
+                if (openCodeCacheReads is >= 0 && GetInt32(tokens, "input") is int uncached)
+                {
+                    // OpenCode's billed input excludes both reads and writes.
+                    long meteredInput = (long)uncached + openCodeCacheReads.Value +
+                        (GetInt32(tokens, "cache_write_5m") ?? 0) + (GetInt32(tokens, "cache_write_1h") ?? 0);
+                    if (meteredInput is >= 0 and <= int.MaxValue && meteredInput > (promptTokens ?? -1))
+                    {
+                        promptTokens = (int)meteredInput;
+                        if (completionTokens is >= 0 && meteredInput + completionTokens.Value <= int.MaxValue)
+                            totalTokens = Math.Max(totalTokens ?? 0, (int)meteredInput + completionTokens.Value);
+                    }
+                }
+            }
+
             var result = new LlmTokenUsage
             {
-                PromptTokens =
-                    GetInt32(usage, "prompt_tokens") ??
-                    GetInt32(usage, "input_tokens") ??
-                    GetInt32(usage, "promptTokenCount"),
-                CompletionTokens =
-                    GetInt32(usage, "completion_tokens") ??
-                    GetInt32(usage, "output_tokens") ??
-                    GetInt32(usage, "candidatesTokenCount"),
-                TotalTokens = GetInt32(usage, "total_tokens") ?? GetInt32(usage, "totalTokenCount"),
+                PromptTokens = promptTokens,
+                CompletionTokens = completionTokens,
+                TotalTokens = totalTokens,
                 CachedTokens =
+                    openCodeCacheReads ??
                     GetNestedInt32(usage, "prompt_tokens_details", "cached_tokens") ??
                     GetNestedInt32(usage, "prompt_token_details", "cached_tokens") ??
                     GetNestedInt32(usage, "input_tokens_details", "cached_tokens") ??
