@@ -89,6 +89,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 bucket.CompletionTokens += usage.CompletionTokens ?? 0;
                 bucket.TotalTokens += usage.TotalTokens ?? 0;
                 bucket.CachedTokens += usage.CachedTokens ?? 0;
+                bucket.CacheWriteTokens += usage.CacheWriteTokens ?? 0;
 
                 DateTimeOffset observedAt = usage.ObservedAt ?? DateTimeOffset.Now;
                 AddPeriodUsage(_tokenUsageDayBuckets, observedAt.ToLocalTime().ToString("yyyy-MM-dd"), usage);
@@ -104,9 +105,9 @@ namespace TxtAIEditor.Core.Services.LLM
         private LlmTokenUsageStats CreateTokenUsageStatsSnapshot()
         {
             var buckets = _tokenUsageBuckets.Values
-                .OrderByDescending(item => item.CachedTokens)
-                .ThenByDescending(item => item.TotalTokens)
                 .Select(item => item.ToSnapshot())
+                .OrderByDescending(item => item.TotalCachedTokens)
+                .ThenByDescending(item => item.TotalTokens)
                 .ToArray();
             var dayBuckets = _tokenUsageDayBuckets.Values
                 .OrderBy(item => item.Period)
@@ -125,6 +126,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 CompletionTokens = buckets.Sum(item => item.CompletionTokens),
                 TotalTokens = buckets.Sum(item => item.TotalTokens),
                 CachedTokens = buckets.Sum(item => item.CachedTokens),
+                CacheWriteTokens = buckets.Sum(item => item.CacheWriteTokens),
                 LastUsage = _lastTokenUsage,
                 ByProviderModel = buckets,
                 ByDay = dayBuckets,
@@ -149,6 +151,7 @@ namespace TxtAIEditor.Core.Services.LLM
             bucket.CompletionTokens += usage.CompletionTokens ?? 0;
             bucket.TotalTokens += usage.TotalTokens ?? 0;
             bucket.CachedTokens += usage.CachedTokens ?? 0;
+            bucket.CacheWriteTokens += usage.CacheWriteTokens ?? 0;
         }
 
         private static long GetCacheEligiblePromptTokens(LlmTokenUsage usage)
@@ -191,7 +194,8 @@ namespace TxtAIEditor.Core.Services.LLM
                             CacheEligiblePromptTokens = GetPersistedCacheEligiblePromptTokens(bucket.CacheEligiblePromptTokens, bucket.PromptTokens, bucket.CachedTokens),
                             CompletionTokens = bucket.CompletionTokens,
                             TotalTokens = bucket.TotalTokens,
-                            CachedTokens = bucket.CachedTokens
+                            CachedTokens = bucket.CachedTokens,
+                            CacheWriteTokens = bucket.CacheWriteTokens
                         };
                     }
 
@@ -205,7 +209,8 @@ namespace TxtAIEditor.Core.Services.LLM
                             CacheEligiblePromptTokens = GetPersistedCacheEligiblePromptTokens(bucket.CacheEligiblePromptTokens, bucket.PromptTokens, bucket.CachedTokens),
                             CompletionTokens = bucket.CompletionTokens,
                             TotalTokens = bucket.TotalTokens,
-                            CachedTokens = bucket.CachedTokens
+                            CachedTokens = bucket.CachedTokens,
+                            CacheWriteTokens = bucket.CacheWriteTokens
                         };
                     }
 
@@ -219,7 +224,8 @@ namespace TxtAIEditor.Core.Services.LLM
                             CacheEligiblePromptTokens = GetPersistedCacheEligiblePromptTokens(bucket.CacheEligiblePromptTokens, bucket.PromptTokens, bucket.CachedTokens),
                             CompletionTokens = bucket.CompletionTokens,
                             TotalTokens = bucket.TotalTokens,
-                            CachedTokens = bucket.CachedTokens
+                            CachedTokens = bucket.CachedTokens,
+                            CacheWriteTokens = bucket.CacheWriteTokens
                         };
                     }
 
@@ -298,6 +304,7 @@ namespace TxtAIEditor.Core.Services.LLM
             public long CompletionTokens { get; set; }
             public long TotalTokens { get; set; }
             public long CachedTokens { get; set; }
+            public long CacheWriteTokens { get; set; }
 
             public LlmTokenUsageBucket ToSnapshot()
             {
@@ -310,7 +317,8 @@ namespace TxtAIEditor.Core.Services.LLM
                     CacheEligiblePromptTokens = CacheEligiblePromptTokens,
                     CompletionTokens = CompletionTokens,
                     TotalTokens = TotalTokens,
-                    CachedTokens = CachedTokens
+                    CachedTokens = CachedTokens,
+                    CacheWriteTokens = CacheWriteTokens
                 };
             }
         }
@@ -324,6 +332,7 @@ namespace TxtAIEditor.Core.Services.LLM
             public long CompletionTokens { get; set; }
             public long TotalTokens { get; set; }
             public long CachedTokens { get; set; }
+            public long CacheWriteTokens { get; set; }
 
             public LlmTokenUsagePeriodBucket ToSnapshot()
             {
@@ -335,7 +344,8 @@ namespace TxtAIEditor.Core.Services.LLM
                     CacheEligiblePromptTokens = CacheEligiblePromptTokens,
                     CompletionTokens = CompletionTokens,
                     TotalTokens = TotalTokens,
-                    CachedTokens = CachedTokens
+                    CachedTokens = CachedTokens,
+                    CacheWriteTokens = CacheWriteTokens
                 };
             }
         }

@@ -139,6 +139,7 @@ const setText = (id, value) => { document.getElementById(id).textContent = value
 const format = (template, value) => template.replace('{0}', value);
 const number = value => new Intl.NumberFormat(locale).format(value || 0);
 const compact = value => new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
+const totalCachedTokens = usage => usage.cachedTokens + (usage.cacheWriteTokens ?? 0);
 const dateValue = period => new Date(`${period}${period.length === 7 ? '-01' : ''}T00:00:00`);
 const shortDate = period => new Intl.DateTimeFormat(locale, { month: 'numeric', day: period.length > 7 ? 'numeric' : undefined, year: period.length === 7 ? 'numeric' : undefined }).format(dateValue(period));
 const fullDate = period => new Intl.DateTimeFormat(locale, period.length === 7 ? { year: 'numeric', month: 'long' } : { year: 'numeric', month: 'short', day: 'numeric' }).format(dateValue(period));
@@ -151,7 +152,8 @@ const reqData = days.map(item => item.requestCount);
 const inData = days.map(item => item.promptTokens);
 const outData = days.map(item => item.completionTokens);
 const totalData = days.map(item => item.totalTokens);
-const cacheData = days.map(item => item.cachedTokens);
+const cacheReadData = days.map(item => item.cachedTokens);
+const cachedTotals = days.map(totalCachedTokens);
 const cacheEligiblePromptData = days.map(item => item.cacheEligiblePromptTokens);
 const cacheRatio = stats.cacheEligiblePromptTokens ? stats.cachedTokens / stats.cacheEligiblePromptTokens * 100 : 0;
 const peakRequestIndex = reqData.length ? reqData.indexOf(Math.max(...reqData)) : -1;
@@ -166,7 +168,7 @@ setText('totalRequestsLabel', s.totalRequests); setText('totalRequests', number(
 setText('requestNote', format(s.dailyAverageFormat, compact(days.length ? Math.round(stats.requestCount / days.length) : stats.requestCount)));
 setText('totalTokensLabel', s.totalTokens); setText('totalTokens', compact(stats.totalTokens));
 setText('tokenNote', format(s.averagePerRequestFormat, compact(stats.requestCount ? Math.round(stats.totalTokens / stats.requestCount) : 0)));
-setText('cachedTokensLabel', s.cachedTokens); setText('cachedTokens', compact(stats.cachedTokens)); setText('cachedTokensNote', s.cachedTokensNote);
+setText('cachedTokensLabel', s.cachedTokens); setText('cachedTokens', compact(totalCachedTokens(stats))); setText('cachedTokensNote', s.cachedTokensNote);
 setText('cacheRatioLabel', s.cacheRatio); setText('cacheRatio', `${cacheRatio.toFixed(1)}%`); setText('cacheNote', cacheRatio >= 70 ? s.cacheGood : s.cacheNeedsImprovement);
 setText('emptyTitle', s.noDataTitle); setText('emptyDescription', s.noDataDescription);
 setText('dailyHeading', s.dailyHeading); setText('dailyDescription', s.dailyDescription);
@@ -214,23 +216,60 @@ function updateThemeIcon(theme) {
 }
 updateThemeIcon(initialTheme);
 
-function themeTokens() { return { text:css('--text-soft'), faint:css('--text-faint'), grid:css('--border'), surface:css('--surface'), primary:css('--primary'), green:css('--green'), orange:css('--orange'), red:css('--red'), purple:css('--purple') }; }
+function themeTokens() { return { text:css('--text-soft'), faint:css('--text-faint'), grid:css('--border'), surface:css('--surface'), primary:css('--primary'), green:css('--green'), orange:css('--orange'), red:css('--red'), purple:css('--purple'), cyan:css('--cyan') }; }
 function plugins(showLegend=false) { const t=themeTokens(); return { legend:{display:showLegend,position:'top',align:'end',labels:{color:t.text,usePointStyle:true,pointStyle:'circle',boxWidth:7,boxHeight:7,padding:16,font:{size:11,weight:'600'}}}, tooltip:{backgroundColor:t.surface,titleColor:css('--text'),bodyColor:t.text,borderColor:t.grid,borderWidth:1,padding:11,cornerRadius:10,displayColors:true} }; }
+function tokenTotalPlugins() {
+  const options = plugins(true);
+  options.tooltip.callbacks = {
+    label: item => `${item.dataset.label} · ${format(s.tokensFormat, number(Math.round(item.raw * 1e6)))}`
+  };
+  return options;
+}
 function scales(horizontal=false) { const t=themeTokens(); const common={grid:{color:t.grid,drawBorder:false},border:{display:false},ticks:{color:t.faint,padding:8,font:{size:11}}}; return horizontal ? {x:{...common,beginAtZero:true,ticks:{...common.ticks,callback:value=>compact(value)}},y:{...common,grid:{display:false},ticks:{...common.ticks,color:t.text,font:{size:11,weight:'600'}}}} : {x:{...common,grid:{display:false}},y:{...common,beginAtZero:true}}; }
 function addChart(id,factory) { if (!window.Chart) return; const chart=new Chart(document.getElementById(id),factory()); chart.$factory=factory; charts.push(chart); }
 if (window.Chart) {
   Chart.defaults.font.family='Inter,"Segoe UI","Malgun Gothic",system-ui,sans-serif';
   Chart.defaults.animation.duration=matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 550;
   addChart('dailyRequests',()=>({type:'bar',data:{labels:dayLabels,datasets:[{label:s.requestCount,data:reqData,backgroundColor:`${themeTokens().primary}99`,hoverBackgroundColor:themeTokens().primary,borderRadius:7,borderSkipped:false,maxBarThickness:30}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:plugins(false),scales:scales(false)}}));
-  addChart('dailyTokens',()=>({type:'line',data:{labels:dayLabels,datasets:[{label:s.totalTokens,data:totalData.map(v=>v/1e6),borderColor:themeTokens().purple,backgroundColor:`${themeTokens().purple}18`,fill:true,tension:.36,borderWidth:2.2,pointRadius:3.5,pointBackgroundColor:themeTokens().surface}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:plugins(false),scales:{...scales(false),y:{...scales(false).y,ticks:{...scales(false).y.ticks,callback:v=>`${v}M`}}}}}));
+  addChart('dailyTokens', () => {
+    const t = themeTokens();
+    const axes = scales(false);
+    return {
+      type: 'line',
+      data: { labels: dayLabels, datasets: [
+        { label: s.totalTokens, data: totalData.map(v => v / 1e6), borderColor: t.purple, backgroundColor: `${t.purple}18`, fill: true, tension: .36, borderWidth: 2.2, pointRadius: 3.5, pointBackgroundColor: t.surface },
+        { label: s.cachedTokens, data: cachedTotals.map(v => v / 1e6), borderColor: t.cyan, backgroundColor: t.cyan, tension: .36, borderWidth: 2.2, pointRadius: 3.5, pointBackgroundColor: t.surface }
+      ] },
+      options: {
+        responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: tokenTotalPlugins(),
+        scales: { ...axes, y: { ...axes.y, ticks: { ...axes.y.ticks, callback: v => `${v}M` } } }
+      }
+    };
+  });
   addChart('dailyInOut',()=>({type:'bar',data:{labels:dayLabels,datasets:[{label:s.input,data:inData.map(v=>v/1e6),backgroundColor:`${themeTokens().primary}cc`,borderRadius:5,maxBarThickness:22},{label:s.output,data:outData.map(v=>v/1e6),backgroundColor:`${themeTokens().red}b8`,borderRadius:5,maxBarThickness:22}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:plugins(true),scales:{...scales(false),y:{...scales(false).y,ticks:{...scales(false).y.ticks,callback:v=>`${v}M`}}}}}));
-  addChart('dailyCache',()=>{const ratios=cacheEligiblePromptData.map((v,i)=>v?cacheData[i]/v*100:0);const t=themeTokens();return {type:'bar',data:{labels:dayLabels,datasets:[{label:s.cacheRatio,data:ratios,backgroundColor:ratios.map(v=>v>=70?`${t.green}d9`:v>=50?`${t.orange}d9`:`${t.red}c7`),borderRadius:7,borderSkipped:false,maxBarThickness:30}]},options:{responsive:true,maintainAspectRatio:false,plugins:plugins(false),scales:{...scales(false),y:{...scales(false).y,max:100,ticks:{...scales(false).y.ticks,callback:v=>`${v}%`}}}}};});
+  addChart('dailyCache',()=>{const ratios=cacheEligiblePromptData.map((v,i)=>v?cacheReadData[i]/v*100:0);const t=themeTokens();return {type:'bar',data:{labels:dayLabels,datasets:[{label:s.cacheRatio,data:ratios,backgroundColor:ratios.map(v=>v>=70?`${t.green}d9`:v>=50?`${t.orange}d9`:`${t.red}c7`),borderRadius:7,borderSkipped:false,maxBarThickness:30}]},options:{responsive:true,maintainAspectRatio:false,plugins:plugins(false),scales:{...scales(false),y:{...scales(false).y,max:100,ticks:{...scales(false).y.ticks,callback:v=>`${v}%`}}}}};});
   const palette=['#2864dc','#7656d6','#0f9bb5','#16a46c','#e78324','#dc4c5a','#667085','#8c6bd8','#3e89db','#54a578'];
   const namedModels=models.map((item,index)=>({...item,label:item.provider?`${item.provider} / ${item.model}`:item.model,color:palette[index%palette.length]}));
   const top8=[...namedModels].sort((a,b)=>b.requestCount-a.requestCount).slice(0,8);
   addChart('modelRequests',()=>({type:'bar',data:{labels:top8.map(x=>x.label),datasets:[{label:s.requestCount,data:top8.map(x=>x.requestCount),backgroundColor:top8.map((x,i)=>i===0?themeTokens().primary:`${x.color}b8`),borderRadius:7,borderSkipped:false,maxBarThickness:26}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:plugins(false),scales:scales(true)}}));
   const tokenModels=[...namedModels].filter(x=>x.totalTokens>=1000).sort((a,b)=>b.totalTokens-a.totalTokens);
-  addChart('modelTokens',()=>({type:'bar',data:{labels:tokenModels.map(x=>x.label),datasets:[{label:s.totalTokens,data:tokenModels.map(x=>x.totalTokens/1e6),backgroundColor:tokenModels.map((x,i)=>i===0?themeTokens().purple:`${x.color}b8`),borderRadius:7,borderSkipped:false,maxBarThickness:24}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:plugins(false),scales:{...scales(true),x:{...scales(true).x,ticks:{...scales(true).x.ticks,callback:v=>`${v}M`}}}}}));
+  addChart('modelTokens', () => {
+    const t = themeTokens();
+    const axes = scales(true);
+    return {
+      type: 'bar',
+      data: { labels: tokenModels.map(x => x.label), datasets: [
+        { label: s.totalTokens, data: tokenModels.map(x => x.totalTokens / 1e6), backgroundColor: t.purple, borderRadius: 7, borderSkipped: false, maxBarThickness: 24 },
+        { label: s.cachedTokens, data: tokenModels.map(x => totalCachedTokens(x) / 1e6), backgroundColor: t.cyan, borderRadius: 7, borderSkipped: false, maxBarThickness: 24 }
+      ] },
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: tokenTotalPlugins(),
+        scales: { ...axes, x: { ...axes.x, ticks: { ...axes.x.ticks, callback: v => `${v}M` } } }
+      }
+    };
+  });
   const top10=[...namedModels].filter(x=>x.totalTokens>0).sort((a,b)=>b.totalTokens-a.totalTokens).slice(0,10);
   addChart('modelInOut',()=>({type:'bar',data:{labels:top10.map(x=>x.label),datasets:[{label:s.input,data:top10.map(x=>x.promptTokens/1e6),backgroundColor:`${themeTokens().primary}d6`,borderRadius:5,maxBarThickness:20},{label:s.output,data:top10.map(x=>x.completionTokens/1e6),backgroundColor:`${themeTokens().red}c2`,borderRadius:5,maxBarThickness:20}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:plugins(true),scales:{...scales(true),x:{...scales(true).x,ticks:{...scales(true).x.ticks,callback:v=>`${v}M`}}}}}));
 }

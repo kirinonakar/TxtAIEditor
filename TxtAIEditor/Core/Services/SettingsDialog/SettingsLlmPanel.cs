@@ -717,12 +717,12 @@ namespace TxtAIEditor.Core.Services
                 : 0;
 
             string summary = string.Format(
-                _getString("SettingsLlmTokenUsageStatsSummaryFormat", "누적: 요청 {0:N0}회 · 입력 {1:N0} · 출력 {2:N0}\n전체 {3:N0} · cached {4:N0} ({5:0}%) 토큰"),
+                _getString("SettingsLlmTokenUsageStatsSummaryFormat", "누적: 요청 {0:N0}회 · 입력 {1:N0} · 출력 {2:N0}\n전체 {3:N0} · cached {4:N0} 토큰 · 캐시 적중률 {5:0}%"),
                 stats.RequestCount,
                 stats.PromptTokens,
                 stats.CompletionTokens,
                 stats.TotalTokens,
-                stats.CachedTokens,
+                stats.TotalCachedTokens,
                 cachedPct);
             _tokenUsageSummaryText.Text = summary;
         }
@@ -740,30 +740,37 @@ namespace TxtAIEditor.Core.Services
                 : 0;
 
             string summary = string.Format(
-                _getString("SettingsLlmTokenUsageStatsSummaryFormat", "누적: 요청 {0:N0}회 · 입력 {1:N0} · 출력 {2:N0}\n전체 {3:N0} · cached {4:N0} ({5:0}%) 토큰"),
+                _getString("SettingsLlmTokenUsageStatsSummaryFormat", "누적: 요청 {0:N0}회 · 입력 {1:N0} · 출력 {2:N0}\n전체 {3:N0} · cached {4:N0} 토큰 · 캐시 적중률 {5:0}%"),
                 stats.RequestCount,
                 stats.PromptTokens,
                 stats.CompletionTokens,
                 stats.TotalTokens,
-                stats.CachedTokens,
+                stats.TotalCachedTokens,
                 cachedPct);
 
             var details = new StringBuilder();
             details.AppendLine(summary);
-            if (stats.LastUsage != null)
+            if (stats.LastUsage is { } last)
             {
-                object cachedTokens = stats.LastUsage.CachedTokens.HasValue
-                    ? stats.LastUsage.CachedTokens.Value
-                    : "null";
+                string unknown = _getString("AgentUnknownTokenCount", "unknown");
+                object cached = last.TotalCachedTokens is long count ? count : unknown;
+                object cacheRead = last.CachedTokens is int read ? read : unknown;
+                string lastUsageFormat = last.CacheWriteTokens.HasValue
+                    ? _getString("SettingsLlmTokenUsageStatsLastWithCacheWritesFormat",
+                        "Last: {0} / {1} · {2:N0} request · input {3:N0} · output {4:N0} · total {5:N0} · cache read {7:N0} · cache write {8:N0} · cached {6:N0} tokens")
+                    : _getString("SettingsLlmTokenUsageStatsLastFormat",
+                        "마지막: {0} / {1} · 요청 {2:N0}회 · 입력 {3:N0} · 출력 {4:N0} · 전체 {5:N0} · cached {6:N0} 토큰");
                 details.AppendLine(string.Format(
-                    _getString("SettingsLlmTokenUsageStatsLastFormat", "마지막: {0} / {1} · 요청 {2:N0}회 · 입력 {3:N0} · 출력 {4:N0} · 전체 {5:N0} · cached {6:N0} 토큰"),
-                    string.IsNullOrWhiteSpace(stats.LastUsage.Provider) ? _getString("SettingsLlmTokenUsageUnknownProvider", "알 수 없는 공급자") : stats.LastUsage.Provider,
-                    string.IsNullOrWhiteSpace(stats.LastUsage.Model) ? _getString("SettingsLlmTokenUsageUnknownModel", "알 수 없는 모델") : stats.LastUsage.Model,
+                    lastUsageFormat,
+                    string.IsNullOrWhiteSpace(last.Provider) ? _getString("SettingsLlmTokenUsageUnknownProvider", "알 수 없는 공급자") : last.Provider,
+                    string.IsNullOrWhiteSpace(last.Model) ? _getString("SettingsLlmTokenUsageUnknownModel", "알 수 없는 모델") : last.Model,
                     1,
-                    stats.LastUsage.PromptTokens ?? 0,
-                    stats.LastUsage.CompletionTokens ?? 0,
-                    stats.LastUsage.TotalTokens ?? 0,
-                    cachedTokens));
+                    last.PromptTokens ?? 0,
+                    last.CompletionTokens ?? 0,
+                    last.TotalTokens ?? 0,
+                    cached,
+                    cacheRead,
+                    last.CacheWriteTokens));
             }
 
             details.AppendLine();
@@ -778,7 +785,7 @@ namespace TxtAIEditor.Core.Services
                     bucket.PromptTokens,
                     bucket.CompletionTokens,
                     bucket.TotalTokens,
-                    bucket.CachedTokens));
+                    bucket.TotalCachedTokens));
             }
 
             details.AppendLine();
@@ -792,7 +799,7 @@ namespace TxtAIEditor.Core.Services
                     bucket.PromptTokens,
                     bucket.CompletionTokens,
                     bucket.TotalTokens,
-                    bucket.CachedTokens));
+                    bucket.TotalCachedTokens));
             }
 
             details.AppendLine();
@@ -806,7 +813,7 @@ namespace TxtAIEditor.Core.Services
                     bucket.PromptTokens,
                     bucket.CompletionTokens,
                     bucket.TotalTokens,
-                    bucket.CachedTokens));
+                    bucket.TotalCachedTokens));
             }
 
             return details.ToString().TrimEnd();

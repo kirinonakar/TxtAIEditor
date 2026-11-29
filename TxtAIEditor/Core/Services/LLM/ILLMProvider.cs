@@ -29,12 +29,16 @@ namespace TxtAIEditor.Core.Services.LLM
         public int? CompletionTokens { get; init; }
         public int? TotalTokens { get; init; }
         public int? CachedTokens { get; init; }
+        public int? CacheWriteTokens { get; init; }
+
+        internal long? TotalCachedTokens => (long?)CachedTokens + (CacheWriteTokens ?? 0);
 
         public bool HasAny =>
             PromptTokens.HasValue ||
             CompletionTokens.HasValue ||
             TotalTokens.HasValue ||
-            CachedTokens.HasValue;
+            CachedTokens.HasValue ||
+            CacheWriteTokens.HasValue;
 
         public static LlmTokenUsage? FromJson(JsonElement usage)
         {
@@ -74,13 +78,16 @@ namespace TxtAIEditor.Core.Services.LLM
                 TotalTokens = totalTokens,
                 CachedTokens =
                     openCodeCacheReads ??
+                    GetNestedInt32(usage, "input_tokens_details", "cached_tokens") ??
                     GetNestedInt32(usage, "prompt_tokens_details", "cached_tokens") ??
                     GetNestedInt32(usage, "prompt_token_details", "cached_tokens") ??
-                    GetNestedInt32(usage, "input_tokens_details", "cached_tokens") ??
                     GetInt32(usage, "cached_tokens") ??
                     GetInt32(usage, "prompt_cache_hit_tokens") ??
                     GetInt32(usage, "cache_read_input_tokens") ??
-                    GetInt32(usage, "cachedContentTokenCount")
+                    GetInt32(usage, "cachedContentTokenCount"),
+                CacheWriteTokens =
+                    GetNestedInt32(usage, "input_tokens_details", "cache_write_tokens") ??
+                    GetNestedInt32(usage, "prompt_tokens_details", "cache_write_tokens")
             };
 
             return result.HasAny ? result : null;
@@ -96,7 +103,8 @@ namespace TxtAIEditor.Core.Services.LLM
                 PromptTokens = PromptTokens,
                 CompletionTokens = CompletionTokens,
                 TotalTokens = TotalTokens,
-                CachedTokens = CachedTokens
+                CachedTokens = CachedTokens,
+                CacheWriteTokens = CacheWriteTokens
             };
         }
 
@@ -144,6 +152,9 @@ namespace TxtAIEditor.Core.Services.LLM
         public long CompletionTokens { get; init; }
         public long TotalTokens { get; init; }
         public long CachedTokens { get; init; }
+        public long CacheWriteTokens { get; init; }
+
+        internal long TotalCachedTokens => CachedTokens + CacheWriteTokens;
     }
 
     public sealed class LlmTokenUsagePeriodBucket
@@ -155,6 +166,9 @@ namespace TxtAIEditor.Core.Services.LLM
         public long CompletionTokens { get; init; }
         public long TotalTokens { get; init; }
         public long CachedTokens { get; init; }
+        public long CacheWriteTokens { get; init; }
+
+        internal long TotalCachedTokens => CachedTokens + CacheWriteTokens;
     }
 
     public sealed class LlmTokenUsageStats
@@ -165,17 +179,20 @@ namespace TxtAIEditor.Core.Services.LLM
         public long CompletionTokens { get; init; }
         public long TotalTokens { get; init; }
         public long CachedTokens { get; init; }
+        public long CacheWriteTokens { get; init; }
         public LlmTokenUsage? LastUsage { get; init; }
         public IReadOnlyList<LlmTokenUsageBucket> ByProviderModel { get; init; } = Array.Empty<LlmTokenUsageBucket>();
         public IReadOnlyList<LlmTokenUsagePeriodBucket> ByDay { get; init; } = Array.Empty<LlmTokenUsagePeriodBucket>();
         public IReadOnlyList<LlmTokenUsagePeriodBucket> ByMonth { get; init; } = Array.Empty<LlmTokenUsagePeriodBucket>();
+
+        internal long TotalCachedTokens => CachedTokens + CacheWriteTokens;
 
         public bool HasAny =>
             RequestCount > 0 ||
             PromptTokens > 0 ||
             CompletionTokens > 0 ||
             TotalTokens > 0 ||
-            CachedTokens > 0;
+            TotalCachedTokens > 0;
     }
 
     internal static class LlmUsageReporter

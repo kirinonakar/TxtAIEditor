@@ -660,10 +660,13 @@
     <value>No LLM token usage has been observed yet.</value>
   </data>
   <data name="SettingsLlmTokenUsageStatsSummaryFormat" xml:space="preserve">
-    <value>Total: {0:N0} requests · Prompt {1:N0} · Completion {2:N0}&#10;Total {3:N0} · cached {4:N0} ({5:0}%) tokens</value>
+    <value>Total: {0:N0} requests · Prompt {1:N0} · Completion {2:N0}&#10;Total {3:N0} · cached {4:N0} tokens · Cache hit rate {5:0}%</value>
   </data>
   <data name="SettingsLlmTokenUsageStatsLastFormat" xml:space="preserve">
     <value>Last: {0} / {1} · {2:N0} request · input {3:N0} · output {4:N0} · total {5:N0} · cached {6:N0} tokens</value>
+  </data>
+  <data name="SettingsLlmTokenUsageStatsLastWithCacheWritesFormat" xml:space="preserve">
+    <value>Last: {0} / {1} · {2:N0} request · input {3:N0} · output {4:N0} · total {5:N0} · cache read {7:N0} · cache write {8:N0} · cached {6:N0} tokens</value>
   </data>
   <data name="SettingsLlmTokenUsageStatsBucketLineFormat" xml:space="preserve">
     <value>{0} / {1}: {2:N0} requests · input {3:N0} · output {4:N0} · total {5:N0} · cached {6:N0} tokens</value>
@@ -2728,6 +2731,9 @@ Plan: {0}</value>
   <data name="AgentLlmUsageWithCachedTokensFormat" xml:space="preserve">
     <value>LLM usage: input {0} / output {1} / total {2} / cached {3}</value>
   </data>
+  <data name="AgentLlmUsageWithCacheWritesFormat" xml:space="preserve">
+    <value>LLM usage: input {0} / output {1} / total {2} / cache read {3} / cache write {4} / cached {5}</value>
+  </data>
   <data name="AgentLlmUsageFormat" xml:space="preserve">
     <value>LLM usage: input {0} / output {1} / total {2}</value>
   </data>
@@ -4136,7 +4142,7 @@ Plan: {0}</value>
     <value>en-US</value>
   </data>
   <data name="TokenReportStringsJson" xml:space="preserve">
-    <value>{"title":"Token Usage Overview","subtitle":"A cumulative dashboard for requests, token consumption, and cache efficiency","periodBadge":"Display period","themeToggle":"Switch theme","darkModeSwitch":"Switch to dark mode","lightModeSwitch":"Switch to light mode","summaryAria":"Key statistics","totalRequests":"Total requests","dailyAverageFormat":"Daily average {0}","totalTokens":"Total tokens","averagePerRequestFormat":"Average per request {0}","cachedTokens":"Cached tokens","cachedTokensNote":"Reused input tokens","cacheRatio":"Cache ratio","cacheGood":"Healthy efficiency · Target 70% or higher","cacheNeedsImprovement":"Improvement recommended · Target 70% or higher","dailyHeading":"Daily usage trend","dailyDescription":"Compare request volume and token consumption by date.","dailyInsightsAria":"Key daily insights","peakRequests":"Most requests","peakTokens":"Most tokens","requestCount":"Requests","dailyRequestsDescription":"All model requests made during each day","countUnit":"requests","tokenUsage":"Token usage","dailyTokensDescription":"Daily consumption combining input and output","millionUnit":"million","inputOutput":"Input and output","inputOutputDescription":"Daily composition of input and output tokens","input":"Input","output":"Output","cacheEfficiency":"Cache efficiency","cacheEfficiencyDescription":"Values of 70% or higher indicate stable reuse","modelHeading":"Usage by model","modelDescription":"Compare request frequency and token concentration by model.","modelInsightsAria":"Key model insights","mostUsedModel":"Most used model","requestShare":"Request share","modelRequests":"Requests by model","modelRequestsDescription":"Top 8 models by request count","modelTokens":"Total tokens by model","modelTokensDescription":"Models using at least 1,000 tokens","modelInputOutput":"Input and output by model","modelInputOutputDescription":"Input and output for the top 10 models by token usage","horizontalAxisNote":"Horizontal axis: million tokens","noDataTitle":"No token statistics to display","noDataDescription":"This report updates automatically after LLM requests are recorded.","footerPeriodFormat":"Display period {0} · Cumulative","footerProduct":"TxtAIEditor token statistics · Static dashboard powered by Chart.js","generatedAtFormat":"Generated: {0}","requestsFormat":"{0} requests","tokensFormat":"{0} tokens"}</value>
+    <value>{"title":"Token Usage Overview","subtitle":"A cumulative dashboard for requests, token consumption, and cache efficiency","periodBadge":"Display period","themeToggle":"Switch theme","darkModeSwitch":"Switch to dark mode","lightModeSwitch":"Switch to light mode","summaryAria":"Key statistics","totalRequests":"Total requests","dailyAverageFormat":"Daily average {0}","totalTokens":"Total tokens","averagePerRequestFormat":"Average per request {0}","cachedTokens":"Cached total","cachedTokensNote":"Cache reads and writes combined","cacheRatio":"Cache ratio","cacheGood":"Healthy efficiency · Target 70% or higher","cacheNeedsImprovement":"Improvement recommended · Target 70% or higher","dailyHeading":"Daily usage trend","dailyDescription":"Compare request volume and token consumption by date.","dailyInsightsAria":"Key daily insights","peakRequests":"Most requests","peakTokens":"Most tokens","requestCount":"Requests","dailyRequestsDescription":"All model requests made during each day","countUnit":"requests","tokenUsage":"Token usage","dailyTokensDescription":"Daily input, output, and cached token totals.","millionUnit":"million","inputOutput":"Input and output","inputOutputDescription":"Daily composition of input and output tokens","input":"Input","output":"Output","cacheEfficiency":"Cache efficiency","cacheEfficiencyDescription":"Values of 70% or higher indicate stable reuse","modelHeading":"Usage by model","modelDescription":"Compare request frequency and token concentration by model.","modelInsightsAria":"Key model insights","mostUsedModel":"Most used model","requestShare":"Request share","modelRequests":"Requests by model","modelRequestsDescription":"Top 8 models by request count","modelTokens":"Total tokens by model","modelTokensDescription":"Models using at least 1,000 tokens","modelInputOutput":"Input and output by model","modelInputOutputDescription":"Input and output for the top 10 models by token usage","horizontalAxisNote":"Horizontal axis: million tokens","noDataTitle":"No token statistics to display","noDataDescription":"This report updates automatically after LLM requests are recorded.","footerPeriodFormat":"Display period {0} · Cumulative","footerProduct":"TxtAIEditor token statistics · Static dashboard powered by Chart.js","generatedAtFormat":"Generated: {0}","requestsFormat":"{0} requests","tokensFormat":"{0} tokens"}</value>
   </data>
   <data name="RemoteExplorerTitle" xml:space="preserve"><value>Remote Servers</value></data>
   <data name="RemoteExplorerDescription" xml:space="preserve"><value>WSL, SSH/SFTP, FTPS, WebDAV</value></data>

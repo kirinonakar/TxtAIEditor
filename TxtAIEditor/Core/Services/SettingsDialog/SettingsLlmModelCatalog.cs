@@ -177,10 +177,7 @@ namespace TxtAIEditor.Core.Services
             {
                 return new[]
                 {
-                    "solar-pro4",
-                    "solar-pro3",
-                    "solar-pro2",
-                    "solar-mini"
+                    "solar-pro4"
                 };
             }
 
@@ -189,17 +186,17 @@ namespace TxtAIEditor.Core.Services
                 return new[]
                 {
                     "openrouter/free",
+                    "openrouter/auto",
+                    "openrouter/auto-beta",
+                    "openrouter/auto-code",
                     "nvidia/nemotron-3-ultra-550b-a55b:free",
                     "nvidia/nemotron-3-super-120b-a12b:free",
                     "nvidia/nemotron-3.5-lightning:free",
-                    "cohere/north-mini-code:free",
-                    "poolside/laguna-s-2.1:free",
-                    "poolside/laguna-xs-2.1:free",
-                    "dots-studio/dots-3-note-preview:free",
                     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
                     "nvidia/nemotron-3-nano-30b-a3b:free",
                     "nvidia/nemotron-nano-12b-v2-vl:free",
                     "nvidia/nemotron-nano-9b-v2:free",
+                    "particle-ai/particle-1:free",
                     "google/gemma-4-31b-it:free",
                     "google/gemma-4-26b-a4b-it:free",
                     "z-ai/glm-5.2:free",
@@ -213,7 +210,7 @@ namespace TxtAIEditor.Core.Services
                 {
                     "glm-5.3-flash",
                     "glm-5.3",
-                    "gpt-5.6-luna",
+                    "gpt-6-luna",
                     "kimi-k3",
                     "kimi-k2.7-code",
                     "kimi-k2.6",
@@ -222,7 +219,7 @@ namespace TxtAIEditor.Core.Services
                     "minimax-m3",
                     "qwen3.8-max",
                     "deepseek-v4-pro",
-                    "deepseek-v4.1-flash",
+                    "deepseek-v4.1-flash"
                 };
             }
 
@@ -230,33 +227,14 @@ namespace TxtAIEditor.Core.Services
             {
                 return new[]
                 {
-                    "gpt-5.5",
-                    "gpt-5.5-pro",
                     "claude-fable-5",
                     "claude-opus-4-8",
-                    "claude-opus-4-7",
-                    "claude-opus-4-6",
-                    "claude-sonnet-4-6",
-                    "claude-haiku-4-5",
-                    "claude-3-5-haiku",
-                    "gemini-3.5-flash",
-                    "gemini-3.1-pro",
-                    "gemini-3-flash",
-                    "qwen3.7-max",
-                    "qwen3.7-plus",
-                    "qwen3.6-plus",
-                    "qwen3.5-plus",
                     "deepseek-v4-pro",
-                    "minimax-m2.7",
                     "glm-5.3-flash",
-                    "glm-5.2",
-                    "kimi-k2.5",
-                    "kimi-k2.6",
                     "grok-build-0.1",
                     "big-pickle",
                     "mimo-v2.5-free",
-                    "north-mini-code-free",
-                    "nemotron-3-ultra-free",
+                    "nemotron-3-ultra-free"
                 };
             }
 
@@ -275,8 +253,6 @@ namespace TxtAIEditor.Core.Services
             {
                 return new[]
                 {
-                    "qwen3.5:397b",
-                    "glm-5.2",
                     "nemotron-3-nano:30b",
                     "ministral-3:14b",
                     "gemma3:4b",
