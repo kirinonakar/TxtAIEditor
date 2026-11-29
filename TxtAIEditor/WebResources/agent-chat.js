@@ -1632,3 +1632,70 @@ host.addEventListener('message', ({ data }) => {
 });
 
 host.postMessage({ action: 'ready' });
+
+// Document zoom: the host owns the level so the status bar slider and Ctrl+wheel
+// share one value. The page scales with CSS zoom, and because viewport units do not
+// follow CSS zoom the grid is sized explicitly in layout pixels to avoid clipping.
+let chatZoom = 1;
+
+function syncChatZoomSize() {
+    if (Math.abs(chatZoom - 1) < 0.001) {
+        return;
+    }
+
+    document.body.style.width = `${window.innerWidth / chatZoom}px`;
+    document.body.style.height = `${window.innerHeight / chatZoom}px`;
+}
+
+window.__txtaiApplyDocumentZoom = function (factor) {
+    const next = Number(factor);
+    if (!Number.isFinite(next) || next <= 0) return;
+    const applied = Math.min(3, Math.max(0.5, next));
+    if (Math.abs(applied - chatZoom) < 0.001) return;
+    chatZoom = applied;
+    if (Math.abs(applied - 1) < 0.001) {
+        document.documentElement.style.removeProperty('zoom');
+        document.body.style.removeProperty('width');
+        document.body.style.removeProperty('height');
+        return;
+    }
+
+    document.documentElement.style.zoom = String(applied);
+    syncChatZoomSize();
+};
+
+window.addEventListener('resize', syncChatZoomSize);
+
+function handleChatZoomWheel(event) {
+    if (!event.ctrlKey || !event.deltaY) return;
+    event.preventDefault();
+    try {
+        host.postMessage({ action: 'documentZoom', direction: event.deltaY < 0 ? 1 : -1 });
+    } catch { }
+}
+
+// A non-passive wheel listener blocks compositor scrolling, so it stays bound only
+// while Ctrl is held down.
+let chatZoomWheelBound = false;
+function bindChatZoomWheel() {
+    if (chatZoomWheelBound) return;
+    chatZoomWheelBound = true;
+    document.addEventListener('wheel', handleChatZoomWheel, { passive: false });
+}
+
+function unbindChatZoomWheel() {
+    if (!chatZoomWheelBound) return;
+    chatZoomWheelBound = false;
+    document.removeEventListener('wheel', handleChatZoomWheel);
+}
+
+window.addEventListener('keydown', event => {
+    if (event.key === 'Control') bindChatZoomWheel();
+}, { capture: true });
+window.addEventListener('keyup', event => {
+    if (event.key === 'Control') unbindChatZoomWheel();
+}, { capture: true });
+window.addEventListener('blur', unbindChatZoomWheel);
+window.addEventListener('wheel', event => {
+    if (event.ctrlKey) bindChatZoomWheel();
+}, { capture: true, passive: true });

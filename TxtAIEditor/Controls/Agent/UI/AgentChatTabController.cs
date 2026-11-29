@@ -38,6 +38,7 @@ namespace TxtAIEditor.Controls
         private readonly Func<string, string, string> _getString;
         private readonly Action<string, string> _showError;
         private readonly Action<string> _handleShortcut;
+        private readonly StatusBarController _documentZoom;
         private readonly DispatcherQueueTimer _refreshTimer;
         private AgentController? _agent;
         private IDictionary<string, (WebView2 WebView, CustomEditorBridge Bridge)>? _tabBridges;
@@ -65,7 +66,8 @@ namespace TxtAIEditor.Controls
 
         public AgentChatTabController(AgentPane pane, StatusBarPane statusBar, EditorWorkspacePane workspace, MainWindowViewModel viewModel,
             ITabCloseCommands documents, TabNavigationController navigation, ISettingsService settings,
-            Func<string, string, string> getString, Action<string, string> showError, Action<string> handleShortcut)
+            Func<string, string, string> getString, Action<string, string> showError, Action<string> handleShortcut,
+            StatusBarController documentZoom)
         {
             _pane = pane;
             _statusBar = statusBar;
@@ -77,6 +79,7 @@ namespace TxtAIEditor.Controls
             _getString = getString;
             _showError = showError;
             _handleShortcut = handleShortcut;
+            _documentZoom = documentZoom;
             _refreshTimer = pane.DispatcherQueue.CreateTimer();
             _refreshTimer.Interval = TimeSpan.FromMilliseconds(100);
             _refreshTimer.Tick += (_, _) => Refresh();
@@ -210,6 +213,9 @@ namespace TxtAIEditor.Controls
                     CoreWebView2HostResourceAccessKind.DenyCors);
                 core.Settings.AreBrowserAcceleratorKeysEnabled = false;
                 core.Settings.AreDevToolsEnabled = false;
+                // Ctrl+wheel zoom is driven by the page and the status bar slider so the
+                // chat tab shares the per-tab document zoom level.
+                core.Settings.IsZoomControlEnabled = false;
                 core.NavigationStarting += (_, eventArgs) => eventArgs.Cancel = !IsChatPage(eventArgs.Uri);
                 core.NewWindowRequested += async (_, eventArgs) =>
                 {
@@ -403,6 +409,7 @@ namespace TxtAIEditor.Controls
                         });
                         Refresh();
                         _refreshTimer.Start();
+                        ApplyDocumentZoom(tab.Id, core);
                         break;
                     case "shortcut":
                         if (ReadString(message, "name") is { } shortcut)
@@ -416,6 +423,24 @@ namespace TxtAIEditor.Controls
                             });
                         }
                         break;
+                    case "documentZoom":
+                    {
+                        if (message.TryGetProperty("direction", out var directionValue) &&
+                            directionValue.ValueKind == JsonValueKind.Number &&
+                            directionValue.TryGetInt32(out int direction) &&
+                            direction != 0)
+                        {
+                            _pane.DispatcherQueue.TryEnqueue(() =>
+                            {
+                                if (_tab == tab && _navigation.GetActiveTab() == tab)
+                                {
+                                    _documentZoom.StepDocumentZoom(tab.Id, direction);
+                                }
+                            });
+                        }
+
+                        break;
+                    }
                     case "copy":
                         if (ReadString(message, "copyId") is { } copyId && ReadString(message, "text") is { Length: > 0 } text)
                         {
@@ -583,6 +608,25 @@ namespace TxtAIEditor.Controls
                     Refresh();
                 }
             });
+        }
+
+        private void ApplyDocumentZoom(string tabId, CoreWebView2 core)
+        {
+            _ = ApplyDocumentZoomAsync(tabId, core);
+        }
+
+        private async Task ApplyDocumentZoomAsync(string tabId, CoreWebView2 core)
+        {
+            try
+            {
+                string factor = (_documentZoom.GetDocumentZoomPercent(tabId) / 100.0)
+                    .ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                await core.ExecuteScriptAsync(
+                    $"window.__txtaiApplyDocumentZoom && window.__txtaiApplyDocumentZoom({factor});");
+            }
+            catch
+            {
+            }
         }
 
         private static string? ReadString(JsonElement message, string property) =>
