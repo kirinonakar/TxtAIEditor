@@ -666,7 +666,7 @@
     <value>最後一次：{0} / {1} · 請求 {2:N0} 次 · 輸入 {3:N0} · 輸出 {4:N0} · 總計 {5:N0} · cached {6:N0} tokens</value>
   </data>
   <data name="SettingsLlmTokenUsageStatsLastWithCacheWritesFormat" xml:space="preserve">
-    <value>最近一次請求 · {0} / {1} · 請求 {2:N0} 次 · 輸入 {3:N0} · 輸出 {4:N0} · 總計 {5:N0} · 快取讀取 {7:N0} · 快取寫入 {8:N0} · cached {6:N0} 個詞元</value>
+    <value>最近一次請求 · {0} / {1} · 請求 {2:N0} 次 · 輸入 {3:N0} · 輸出 {4:N0} · 總計 {5:N0} · 快取讀取 {6:N0} · 快取寫入 {7:N0} · cached {6:N0} 個詞元</value>
   </data>
   <data name="SettingsLlmTokenUsageStatsBucketLineFormat" xml:space="preserve">
     <value>{0} / {1}：請求 {2:N0} 次 · 輸入 {3:N0} · 輸出 {4:N0} · 總計 {5:N0} · cached {6:N0} tokens</value>
@@ -2732,7 +2732,7 @@
     <value>LLM 用量：輸入 {0} / 輸出 {1} / 總計 {2} / cached {3}</value>
   </data>
   <data name="AgentLlmUsageWithCacheWritesFormat" xml:space="preserve">
-    <value>LLM 用量：輸入 {0} / 輸出 {1} / 總計 {2} / 快取讀取 {3} / 快取寫入 {4} / cached {5}</value>
+    <value>LLM 用量：輸入 {0} / 輸出 {1} / 總計 {2} / 快取讀取 {3} / 快取寫入 {4} / cached {3}</value>
   </data>
   <data name="AgentLlmUsageFormat" xml:space="preserve">
     <value>LLM 用量：輸入 {0} / 輸出 {1} / 總計 {2}</value>
@@ -4100,7 +4100,7 @@
     <value>zh-TW</value>
   </data>
   <data name="TokenReportStringsJson" xml:space="preserve">
-    <value>{"title":"Token 使用概覽","subtitle":"集中查看請求量、Token 消耗和快取效率的累計儀表板","periodBadge":"顯示期間","themeToggle":"切換主題","darkModeSwitch":"切換至深色模式","lightModeSwitch":"切換至淺色模式","summaryAria":"關鍵統計","totalRequests":"請求總數","dailyAverageFormat":"每日平均 {0}","totalTokens":"Token 總數","averagePerRequestFormat":"每次請求平均 {0}","cachedTokens":"cached 合計","cachedTokensNote":"快取讀取與寫入的總量","cacheRatio":"快取比例","cacheGood":"效率良好 · 目標 70% 以上","cacheNeedsImprovement":"建議改善 · 目標 70% 以上","dailyHeading":"每日使用趨勢","dailyDescription":"依日期比較請求量與 Token 消耗模式。","dailyInsightsAria":"每日關鍵洞察","peakRequests":"請求峰值","peakTokens":"Token 峰值","requestCount":"請求數","dailyRequestsDescription":"每天發生的所有模型請求","countUnit":"次","tokenUsage":"Token 使用量","dailyTokensDescription":"每日輸入與輸出總量及快取總量","millionUnit":"百萬","inputOutput":"輸入與輸出","inputOutputDescription":"輸入與輸出 Token 的每日組成","input":"輸入","output":"輸出","cacheEfficiency":"快取效率","cacheEfficiencyDescription":"70% 以上表示重複使用穩定","modelHeading":"依模型分析使用情況","modelDescription":"比較各模型的請求頻率和 Token 消耗集中度。","modelInsightsAria":"模型關鍵洞察","mostUsedModel":"使用最多的模型","requestShare":"請求占比","modelRequests":"各模型請求數","modelRequestsDescription":"依請求數排名前 8 的模型","modelTokens":"各模型 Token 總數","modelTokensDescription":"使用至少 1,000 Token 的模型","modelInputOutput":"各模型輸入與輸出","modelInputOutputDescription":"Token 使用量前 10 個模型的輸入與輸出組成","horizontalAxisNote":"橫軸：百萬 Token","noDataTitle":"沒有可顯示的 Token 統計","noDataDescription":"記錄 LLM 請求後，此報告會自動更新。","footerPeriodFormat":"顯示期間 {0} · 累計","footerProduct":"TxtAIEditor Token 統計 · 基於 Chart.js 的靜態儀表板","generatedAtFormat":"產生時間：{0}","requestsFormat":"{0} 次","tokensFormat":"{0} Token"}</value>
+    <value>{"title":"Token 使用概覽","subtitle":"集中查看請求量、Token 消耗和快取效率的累計儀表板","periodBadge":"顯示期間","themeToggle":"切換主題","darkModeSwitch":"切換至深色模式","lightModeSwitch":"切換至淺色模式","summaryAria":"關鍵統計","totalRequests":"請求總數","dailyAverageFormat":"每日平均 {0}","totalTokens":"Token 總數","averagePerRequestFormat":"每次請求平均 {0}","cachedTokens":"cached","cachedTokensNote":"重複使用的輸入 Token","cacheRatio":"快取比例","cacheGood":"效率良好 · 目標 70% 以上","cacheNeedsImprovement":"建議改善 · 目標 70% 以上","dailyHeading":"每日使用趨勢","dailyDescription":"依日期比較請求量與 Token 消耗模式。","dailyInsightsAria":"每日關鍵洞察","peakRequests":"請求峰值","peakTokens":"Token 峰值","requestCount":"請求數","dailyRequestsDescription":"每天發生的所有模型請求","countUnit":"次","tokenUsage":"Token 使用量","dailyTokensDescription":"每日 Token 用量與快取讀取量","millionUnit":"百萬","inputOutput":"輸入與輸出","inputOutputDescription":"輸入與輸出 Token 的每日組成","input":"輸入","output":"輸出","cacheEfficiency":"快取效率","cacheEfficiencyDescription":"70% 以上表示重複使用穩定","modelHeading":"依模型分析使用情況","modelDescription":"比較各模型的請求頻率和 Token 消耗集中度。","modelInsightsAria":"模型關鍵洞察","mostUsedModel":"使用最多的模型","requestShare":"請求占比","modelRequests":"各模型請求數","modelRequestsDescription":"依請求數排名前 8 的模型","modelTokens":"各模型 Token 總數","modelTokensDescription":"使用至少 1,000 Token 的模型","modelInputOutput":"各模型輸入與輸出","modelInputOutputDescription":"Token 使用量前 10 個模型的輸入與輸出組成","horizontalAxisNote":"橫軸：百萬 Token","noDataTitle":"沒有可顯示的 Token 統計","noDataDescription":"記錄 LLM 請求後，此報告會自動更新。","footerPeriodFormat":"顯示期間 {0} · 累計","footerProduct":"TxtAIEditor Token 統計 · 基於 Chart.js 的靜態儀表板","generatedAtFormat":"產生時間：{0}","requestsFormat":"{0} 次","tokensFormat":"{0} Token"}</value>
   </data>
   <data name="RemoteExplorerTitle" xml:space="preserve"><value>遠端伺服器</value></data>
   <data name="RemoteExplorerDescription" xml:space="preserve"><value>WSL, SSH/SFTP, FTPS, WebDAV</value></data>

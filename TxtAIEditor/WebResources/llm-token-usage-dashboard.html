@@ -139,7 +139,6 @@ const setText = (id, value) => { document.getElementById(id).textContent = value
 const format = (template, value) => template.replace('{0}', value);
 const number = value => new Intl.NumberFormat(locale).format(value || 0);
 const compact = value => new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
-const totalCachedTokens = usage => usage.cachedTokens + (usage.cacheWriteTokens ?? 0);
 const dateValue = period => new Date(`${period}${period.length === 7 ? '-01' : ''}T00:00:00`);
 const shortDate = period => new Intl.DateTimeFormat(locale, { month: 'numeric', day: period.length > 7 ? 'numeric' : undefined, year: period.length === 7 ? 'numeric' : undefined }).format(dateValue(period));
 const fullDate = period => new Intl.DateTimeFormat(locale, period.length === 7 ? { year: 'numeric', month: 'long' } : { year: 'numeric', month: 'short', day: 'numeric' }).format(dateValue(period));
@@ -153,7 +152,6 @@ const inData = days.map(item => item.promptTokens);
 const outData = days.map(item => item.completionTokens);
 const totalData = days.map(item => item.totalTokens);
 const cacheReadData = days.map(item => item.cachedTokens);
-const cachedTotals = days.map(totalCachedTokens);
 const cacheEligiblePromptData = days.map(item => item.cacheEligiblePromptTokens);
 const cacheRatio = stats.cacheEligiblePromptTokens ? stats.cachedTokens / stats.cacheEligiblePromptTokens * 100 : 0;
 const peakRequestIndex = reqData.length ? reqData.indexOf(Math.max(...reqData)) : -1;
@@ -168,7 +166,7 @@ setText('totalRequestsLabel', s.totalRequests); setText('totalRequests', number(
 setText('requestNote', format(s.dailyAverageFormat, compact(days.length ? Math.round(stats.requestCount / days.length) : stats.requestCount)));
 setText('totalTokensLabel', s.totalTokens); setText('totalTokens', compact(stats.totalTokens));
 setText('tokenNote', format(s.averagePerRequestFormat, compact(stats.requestCount ? Math.round(stats.totalTokens / stats.requestCount) : 0)));
-setText('cachedTokensLabel', s.cachedTokens); setText('cachedTokens', compact(totalCachedTokens(stats))); setText('cachedTokensNote', s.cachedTokensNote);
+setText('cachedTokensLabel', s.cachedTokens); setText('cachedTokens', compact(stats.cachedTokens)); setText('cachedTokensNote', s.cachedTokensNote);
 setText('cacheRatioLabel', s.cacheRatio); setText('cacheRatio', `${cacheRatio.toFixed(1)}%`); setText('cacheNote', cacheRatio >= 70 ? s.cacheGood : s.cacheNeedsImprovement);
 setText('emptyTitle', s.noDataTitle); setText('emptyDescription', s.noDataDescription);
 setText('dailyHeading', s.dailyHeading); setText('dailyDescription', s.dailyDescription);
@@ -238,7 +236,7 @@ if (window.Chart) {
       type: 'line',
       data: { labels: dayLabels, datasets: [
         { label: s.totalTokens, data: totalData.map(v => v / 1e6), borderColor: t.purple, backgroundColor: `${t.purple}18`, fill: true, tension: .36, borderWidth: 2.2, pointRadius: 3.5, pointBackgroundColor: t.surface },
-        { label: s.cachedTokens, data: cachedTotals.map(v => v / 1e6), borderColor: t.cyan, backgroundColor: t.cyan, tension: .36, borderWidth: 2.2, pointRadius: 3.5, pointBackgroundColor: t.surface }
+        { label: s.cachedTokens, data: cacheReadData.map(v => v / 1e6), borderColor: t.cyan, backgroundColor: t.cyan, tension: .36, borderWidth: 2.2, pointRadius: 3.5, pointBackgroundColor: t.surface }
       ] },
       options: {
         responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
@@ -261,7 +259,7 @@ if (window.Chart) {
       type: 'bar',
       data: { labels: tokenModels.map(x => x.label), datasets: [
         { label: s.totalTokens, data: tokenModels.map(x => x.totalTokens / 1e6), backgroundColor: t.purple, borderRadius: 7, borderSkipped: false, maxBarThickness: 24 },
-        { label: s.cachedTokens, data: tokenModels.map(x => totalCachedTokens(x) / 1e6), backgroundColor: t.cyan, borderRadius: 7, borderSkipped: false, maxBarThickness: 24 }
+        { label: s.cachedTokens, data: tokenModels.map(x => x.cachedTokens / 1e6), backgroundColor: t.cyan, borderRadius: 7, borderSkipped: false, maxBarThickness: 24 }
       ] },
       options: {
         indexAxis: 'y', responsive: true, maintainAspectRatio: false,

@@ -666,7 +666,7 @@
     <value>最後: {0} / {1} · リクエスト {2:N0}回 · 入力 {3:N0} · 出力 {4:N0} · 合計 {5:N0} · cached {6:N0}トークン</value>
   </data>
   <data name="SettingsLlmTokenUsageStatsLastWithCacheWritesFormat" xml:space="preserve">
-    <value>最終リクエスト · {0} / {1} · リクエスト {2:N0}回 · 入力 {3:N0} · 出力 {4:N0} · 合計 {5:N0} · キャッシュ読み取り {7:N0} · キャッシュ書き込み {8:N0} · cached {6:N0}トークン</value>
+    <value>最終リクエスト · {0} / {1} · リクエスト {2:N0}回 · 入力 {3:N0} · 出力 {4:N0} · 合計 {5:N0} · キャッシュ読み取り {6:N0} · キャッシュ書き込み {7:N0} · cached {6:N0}トークン</value>
   </data>
   <data name="SettingsLlmTokenUsageStatsBucketLineFormat" xml:space="preserve">
     <value>{0} / {1}: リクエスト {2:N0}回 · 入力 {3:N0} · 出力 {4:N0} · 合計 {5:N0} · cached {6:N0}トークン</value>
@@ -2732,7 +2732,7 @@
     <value>LLM使用量: 入力 {0} / 出力 {1} / 合計 {2} / cached {3}</value>
   </data>
   <data name="AgentLlmUsageWithCacheWritesFormat" xml:space="preserve">
-    <value>LLM使用量: 入力 {0} / 出力 {1} / 合計 {2} / キャッシュ読み取り {3} / キャッシュ書き込み {4} / cached {5}</value>
+    <value>LLM使用量: 入力 {0} / 出力 {1} / 合計 {2} / キャッシュ読み取り {3} / キャッシュ書き込み {4} / cached {3}</value>
   </data>
   <data name="AgentLlmUsageFormat" xml:space="preserve">
     <value>LLM使用量: 入力 {0} / 出力 {1} / 合計 {2}</value>
@@ -4100,7 +4100,7 @@
     <value>ja-JP</value>
   </data>
   <data name="TokenReportStringsJson" xml:space="preserve">
-    <value>{"title":"Token 使用状況","subtitle":"リクエスト数、Token 消費量、キャッシュ効率を一覧できる累積ダッシュボード","periodBadge":"表示期間","themeToggle":"テーマを切り替え","darkModeSwitch":"ダークモードに切り替え","lightModeSwitch":"ライトモードに切り替え","summaryAria":"主要統計","totalRequests":"総リクエスト","dailyAverageFormat":"1日平均 {0}","totalTokens":"総 Token 数","averagePerRequestFormat":"1リクエスト平均 {0}","cachedTokens":"cached 合計","cachedTokensNote":"キャッシュ読み取りと書き込みの合計","cacheRatio":"キャッシュ率","cacheGood":"良好 · 目標70%以上","cacheNeedsImprovement":"改善推奨 · 目標70%以上","dailyHeading":"日別使用推移","dailyDescription":"日付ごとのリクエスト数と Token 消費傾向を比較します。","dailyInsightsAria":"日別の主要インサイト","peakRequests":"最多リクエスト","peakTokens":"最多 Token","requestCount":"リクエスト数","dailyRequestsDescription":"1日に発生した全モデルのリクエスト","countUnit":"回","tokenUsage":"Token 使用量","dailyTokensDescription":"入力・出力の合計とキャッシュ量の日別推移","millionUnit":"百万","inputOutput":"入力と出力","inputOutputDescription":"入力 Token と出力 Token の日別構成","input":"入力","output":"出力","cacheEfficiency":"キャッシュ効率","cacheEfficiencyDescription":"70%以上を安定した再利用区間として表示","modelHeading":"モデル別使用分析","modelDescription":"モデル別のリクエスト頻度と Token 消費の偏りを比較します。","modelInsightsAria":"モデル別の主要インサイト","mostUsedModel":"最も使用したモデル","requestShare":"リクエスト比率","modelRequests":"モデル別リクエスト数","modelRequestsDescription":"リクエスト数上位8モデル","modelTokens":"モデル別総 Token 数","modelTokensDescription":"1,000 Token 以上使用したモデル","modelInputOutput":"モデル別の入力と出力","modelInputOutputDescription":"Token 使用量上位10モデルの入力・出力構成","horizontalAxisNote":"横軸: 百万 Token","noDataTitle":"表示する Token 統計がありません","noDataDescription":"LLMリクエストが記録されると、このレポートに自動反映されます。","footerPeriodFormat":"表示期間 {0} · 累積","footerProduct":"TxtAIEditor Token 統計 · Chart.js 静的ダッシュボード","generatedAtFormat":"生成: {0}","requestsFormat":"{0}回","tokensFormat":"{0} Token"}</value>
+    <value>{"title":"Token 使用状況","subtitle":"リクエスト数、Token 消費量、キャッシュ効率を一覧できる累積ダッシュボード","periodBadge":"表示期間","themeToggle":"テーマを切り替え","darkModeSwitch":"ダークモードに切り替え","lightModeSwitch":"ライトモードに切り替え","summaryAria":"主要統計","totalRequests":"総リクエスト","dailyAverageFormat":"1日平均 {0}","totalTokens":"総 Token 数","averagePerRequestFormat":"1リクエスト平均 {0}","cachedTokens":"cached","cachedTokensNote":"再利用した入力トークン","cacheRatio":"キャッシュ率","cacheGood":"良好 · 目標70%以上","cacheNeedsImprovement":"改善推奨 · 目標70%以上","dailyHeading":"日別使用推移","dailyDescription":"日付ごとのリクエスト数と Token 消費傾向を比較します。","dailyInsightsAria":"日別の主要インサイト","peakRequests":"最多リクエスト","peakTokens":"最多 Token","requestCount":"リクエスト数","dailyRequestsDescription":"1日に発生した全モデルのリクエスト","countUnit":"回","tokenUsage":"Token 使用量","dailyTokensDescription":"日別のトークン使用量とキャッシュ読み取り量","millionUnit":"百万","inputOutput":"入力と出力","inputOutputDescription":"入力 Token と出力 Token の日別構成","input":"入力","output":"出力","cacheEfficiency":"キャッシュ効率","cacheEfficiencyDescription":"70%以上を安定した再利用区間として表示","modelHeading":"モデル別使用分析","modelDescription":"モデル別のリクエスト頻度と Token 消費の偏りを比較します。","modelInsightsAria":"モデル別の主要インサイト","mostUsedModel":"最も使用したモデル","requestShare":"リクエスト比率","modelRequests":"モデル別リクエスト数","modelRequestsDescription":"リクエスト数上位8モデル","modelTokens":"モデル別総 Token 数","modelTokensDescription":"1,000 Token 以上使用したモデル","modelInputOutput":"モデル別の入力と出力","modelInputOutputDescription":"Token 使用量上位10モデルの入力・出力構成","horizontalAxisNote":"横軸: 百万 Token","noDataTitle":"表示する Token 統計がありません","noDataDescription":"LLMリクエストが記録されると、このレポートに自動反映されます。","footerPeriodFormat":"表示期間 {0} · 累積","footerProduct":"TxtAIEditor Token 統計 · Chart.js 静的ダッシュボード","generatedAtFormat":"生成: {0}","requestsFormat":"{0}回","tokensFormat":"{0} Token"}</value>
   </data>
   <data name="RemoteExplorerTitle" xml:space="preserve"><value>リモート サーバー</value></data>
   <data name="RemoteExplorerDescription" xml:space="preserve"><value>WSL, SSH/SFTP, FTPS, WebDAV</value></data>

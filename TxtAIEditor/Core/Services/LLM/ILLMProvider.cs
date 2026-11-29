@@ -31,8 +31,6 @@ namespace TxtAIEditor.Core.Services.LLM
         public int? CachedTokens { get; init; }
         public int? CacheWriteTokens { get; init; }
 
-        internal long? TotalCachedTokens => (long?)CachedTokens + (CacheWriteTokens ?? 0);
-
         public bool HasAny =>
             PromptTokens.HasValue ||
             CompletionTokens.HasValue ||
@@ -152,9 +150,6 @@ namespace TxtAIEditor.Core.Services.LLM
         public long CompletionTokens { get; init; }
         public long TotalTokens { get; init; }
         public long CachedTokens { get; init; }
-        public long CacheWriteTokens { get; init; }
-
-        internal long TotalCachedTokens => CachedTokens + CacheWriteTokens;
     }
 
     public sealed class LlmTokenUsagePeriodBucket
@@ -166,9 +161,6 @@ namespace TxtAIEditor.Core.Services.LLM
         public long CompletionTokens { get; init; }
         public long TotalTokens { get; init; }
         public long CachedTokens { get; init; }
-        public long CacheWriteTokens { get; init; }
-
-        internal long TotalCachedTokens => CachedTokens + CacheWriteTokens;
     }
 
     public sealed class LlmTokenUsageStats
@@ -179,20 +171,17 @@ namespace TxtAIEditor.Core.Services.LLM
         public long CompletionTokens { get; init; }
         public long TotalTokens { get; init; }
         public long CachedTokens { get; init; }
-        public long CacheWriteTokens { get; init; }
         public LlmTokenUsage? LastUsage { get; init; }
         public IReadOnlyList<LlmTokenUsageBucket> ByProviderModel { get; init; } = Array.Empty<LlmTokenUsageBucket>();
         public IReadOnlyList<LlmTokenUsagePeriodBucket> ByDay { get; init; } = Array.Empty<LlmTokenUsagePeriodBucket>();
         public IReadOnlyList<LlmTokenUsagePeriodBucket> ByMonth { get; init; } = Array.Empty<LlmTokenUsagePeriodBucket>();
-
-        internal long TotalCachedTokens => CachedTokens + CacheWriteTokens;
 
         public bool HasAny =>
             RequestCount > 0 ||
             PromptTokens > 0 ||
             CompletionTokens > 0 ||
             TotalTokens > 0 ||
-            TotalCachedTokens > 0;
+            CachedTokens > 0;
     }
 
     internal static class LlmUsageReporter

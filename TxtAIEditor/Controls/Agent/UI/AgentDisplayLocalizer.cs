@@ -79,7 +79,7 @@ namespace TxtAIEditor.Controls
         public string ActivityIdle =>
             GetString("AgentActivityIdle", "Idle");
 
-        public string FormatInlineTokenCount(long tokenCount)
+        public string FormatInlineTokenCount(int tokenCount)
         {
             return string.Format(
                 GetString("AgentInlineTokenCountFormat", "{0:N0} tokens"),
@@ -127,13 +127,12 @@ namespace TxtAIEditor.Controls
             if (usage.CacheWriteTokens.HasValue)
             {
                 return string.Format(
-                    GetString("AgentLlmUsageWithCacheWritesFormat", "LLM usage: input {0} / output {1} / total {2} / cache read {3} / cache write {4} / cached {5}"),
+                    GetString("AgentLlmUsageWithCacheWritesFormat", "LLM usage: input {0} / output {1} / total {2} / cache read {3} / cache write {4} / cached {3}"),
                     prompt,
                     completion,
                     total,
                     FormatTokenValue(usage.CachedTokens),
-                    FormatTokenValue(usage.CacheWriteTokens),
-                    FormatTokenValue(usage.TotalCachedTokens));
+                    FormatTokenValue(usage.CacheWriteTokens));
             }
 
             if (usage.CachedTokens.HasValue)
@@ -153,7 +152,7 @@ namespace TxtAIEditor.Controls
                 total);
         }
 
-        private string FormatTokenValue(long? tokenCount)
+        private string FormatTokenValue(int? tokenCount)
         {
             return tokenCount.HasValue
                 ? FormatInlineTokenCount(tokenCount.Value)
