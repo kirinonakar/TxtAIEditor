@@ -4487,8 +4487,7 @@ Approximately {0} hours until the next reset.</value></data>
   <data name="AgentScheduleWeekly" xml:space="preserve"><value>Weekly</value></data>
   <data name="AgentScheduleMonthly" xml:space="preserve"><value>Monthly</value></data>
   <data name="AgentScheduleItems" xml:space="preserve"><value>Items to activate</value></data>
-  <data name="AgentSchedulePlugins" xml:space="preserve"><value>Plugins</value></data>
-  <data name="AgentScheduleMcp" xml:space="preserve"><value>MCP</value></data>
+  <data name="AgentSchedulePluginsAndMcp" xml:space="preserve"><value>Plugins and MCP</value></data>
   <data name="AgentScheduleSkills" xml:space="preserve"><value>Skills</value></data>
   <data name="AgentSchedulePresets" xml:space="preserve"><value>Presets</value></data>
   <data name="AgentScheduleNoItems" xml:space="preserve"><value>No items available.</value></data>

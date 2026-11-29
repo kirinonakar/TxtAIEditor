@@ -4487,8 +4487,7 @@ Exa 무료 MCP 요청 한도에 도달했습니다.
   <data name="AgentScheduleWeekly" xml:space="preserve"><value>매주</value></data>
   <data name="AgentScheduleMonthly" xml:space="preserve"><value>매월</value></data>
   <data name="AgentScheduleItems" xml:space="preserve"><value>활성화할 항목</value></data>
-  <data name="AgentSchedulePlugins" xml:space="preserve"><value>플러그인</value></data>
-  <data name="AgentScheduleMcp" xml:space="preserve"><value>MCP</value></data>
+  <data name="AgentSchedulePluginsAndMcp" xml:space="preserve"><value>플러그인 및 MCP</value></data>
   <data name="AgentScheduleSkills" xml:space="preserve"><value>스킬</value></data>
   <data name="AgentSchedulePresets" xml:space="preserve"><value>프리셋</value></data>
   <data name="AgentScheduleNoItems" xml:space="preserve"><value>사용 가능한 항목이 없습니다.</value></data>

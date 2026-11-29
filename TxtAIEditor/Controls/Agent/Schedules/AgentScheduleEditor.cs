@@ -165,8 +165,8 @@ namespace TxtAIEditor.Controls
                 });
             }
 
-            AddChoices(getString("AgentSchedulePlugins", "플러그인"), items.Where(item => item.Category == "plugin"));
-            AddChoices(getString("AgentScheduleMcp", "MCP"), items.Where(item => item.Category == "mcp"));
+            AddChoices(getString("AgentSchedulePluginsAndMcp", "플러그인 및 MCP"),
+                items.Where(item => item.Category is "plugin" or "mcp"));
             AddChoices(getString("AgentScheduleSkills", "스킬"), items.Where(item => item.Category == "skill"));
             AddChoices(getString("AgentSchedulePresets", "프리셋"), items.Where(item => item.Category == "preset"));
             var unavailable = selectedIds.Where(id => !checks.ContainsKey(id)).ToArray();

@@ -4445,8 +4445,7 @@ Exa の無料 MCP 上限に達しました。
   <data name="AgentScheduleWeekly" xml:space="preserve"><value>毎週</value></data>
   <data name="AgentScheduleMonthly" xml:space="preserve"><value>毎月</value></data>
   <data name="AgentScheduleItems" xml:space="preserve"><value>有効にする項目</value></data>
-  <data name="AgentSchedulePlugins" xml:space="preserve"><value>プラグイン</value></data>
-  <data name="AgentScheduleMcp" xml:space="preserve"><value>MCP</value></data>
+  <data name="AgentSchedulePluginsAndMcp" xml:space="preserve"><value>プラグインとMCP</value></data>
   <data name="AgentScheduleSkills" xml:space="preserve"><value>スキル</value></data>
   <data name="AgentSchedulePresets" xml:space="preserve"><value>プリセット</value></data>
   <data name="AgentScheduleNoItems" xml:space="preserve"><value>利用できる項目はありません。</value></data>

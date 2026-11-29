@@ -4445,8 +4445,7 @@
   <data name="AgentScheduleWeekly" xml:space="preserve"><value>每週</value></data>
   <data name="AgentScheduleMonthly" xml:space="preserve"><value>每月</value></data>
   <data name="AgentScheduleItems" xml:space="preserve"><value>要啟用的項目</value></data>
-  <data name="AgentSchedulePlugins" xml:space="preserve"><value>外掛程式</value></data>
-  <data name="AgentScheduleMcp" xml:space="preserve"><value>MCP</value></data>
+  <data name="AgentSchedulePluginsAndMcp" xml:space="preserve"><value>外掛程式與 MCP</value></data>
   <data name="AgentScheduleSkills" xml:space="preserve"><value>技能</value></data>
   <data name="AgentSchedulePresets" xml:space="preserve"><value>預設</value></data>
   <data name="AgentScheduleNoItems" xml:space="preserve"><value>沒有可用項目。</value></data>
