@@ -264,6 +264,7 @@ namespace TxtAIEditor.Controls
             {
                 session.SessionHistoryText = runContext.SessionHistory.ToString();
                 session.ModelSessionHistoryText = runContext.ModelSessionHistory.ToString();
+                session.ReasoningTurns = runContext.ReasoningTurns;
                 session.SessionHistoryTokenCount = runContext.SessionHistoryTokenCount;
                 session.CurrentRunTranscriptTokens = runContext.CurrentRunTranscriptTokens;
                 session.Attachments = runContext.Attachments.ToList();
@@ -332,6 +333,7 @@ namespace TxtAIEditor.Controls
             session.ActivityText = _getString("AgentHistoryLoadedActivity", "세션 히스토리 로드됨");
             session.SessionHistoryText = item.SessionHistoryText;
             session.ModelSessionHistoryText = item.ModelSessionHistoryText;
+            session.ReasoningTurns = item.ReasoningTurns;
             session.LastAnswerText = string.IsNullOrWhiteSpace(item.LastAnswerText)
                 ? AgentHistoryController.ExtractLastAgentResponse(item.SessionHistoryText)
                 : item.LastAnswerText;
@@ -406,6 +408,7 @@ namespace TxtAIEditor.Controls
                 {
                     session.SessionHistoryText = runContext.SessionHistory.ToString();
                     session.ModelSessionHistoryText = runContext.ModelSessionHistory.ToString();
+                    session.ReasoningTurns = runContext.ReasoningTurns;
                     session.SessionHistoryTokenCount = runContext.SessionHistoryTokenCount;
                     session.CurrentRunTranscriptTokens = runContext.CurrentRunTranscriptTokens;
                     session.Attachments = runContext.Attachments.ToList();
@@ -633,6 +636,7 @@ namespace TxtAIEditor.Controls
             branch.ChatHiddenOutput = source.ChatHiddenOutput.ToList();
             branch.SessionHistoryText = source.SessionHistoryText;
             branch.ModelSessionHistoryText = source.ModelSessionHistoryText;
+            branch.ReasoningTurns = source.ReasoningTurns;
             branch.LastAnswerText = source.LastAnswerText;
             branch.SessionHistoryTokenCount = source.SessionHistoryTokenCount;
             branch.CurrentRunTranscriptTokens = source.CurrentRunTranscriptTokens;
@@ -647,6 +651,7 @@ namespace TxtAIEditor.Controls
             branch.ChatHiddenOutput = snapshot.ChatHiddenOutput.ToList();
             branch.SessionHistoryText = snapshot.SessionHistoryText;
             branch.ModelSessionHistoryText = snapshot.ModelSessionHistoryText;
+            branch.ReasoningTurns = snapshot.ReasoningTurns;
             branch.LastAnswerText = snapshot.LastAnswerText;
             branch.SessionHistoryTokenCount = snapshot.SessionHistoryTokenCount;
             branch.CurrentRunTranscriptTokens = snapshot.CurrentRunTranscriptTokens;
@@ -679,6 +684,7 @@ namespace TxtAIEditor.Controls
             branch.SessionHistoryText = TruncateHistoryForBranch(source.SessionHistoryText, source.ChatPrompts, prompts.Count);
             // Historical sessions have no rewind snapshots; rebuild the model history from the truncated transcript.
             branch.ModelSessionHistoryText = string.Empty;
+            branch.ReasoningTurns = [];
             branch.LastAnswerText = AgentHistoryController.ExtractLastAgentResponse(branch.SessionHistoryText);
             branch.SessionHistoryTokenCount = AgentTokenEstimator.Estimate(branch.SessionHistoryText);
             branch.CurrentRunTranscriptTokens = 0;
@@ -1779,6 +1785,7 @@ namespace TxtAIEditor.Controls
                 LlmMaxContextLength = settings.LlmMaxContextLength,
                 LlmModelGemini = settings.LlmModelGemini,
                 LlmModelOpenAI = settings.LlmModelOpenAI,
+                LlmModelOpenAIOAuth = settings.LlmModelOpenAIOAuth,
                 LlmModelOpenRouter = settings.LlmModelOpenRouter,
                 LlmModelExaone = settings.LlmModelExaone,
                 LlmModelLmStudio = settings.LlmModelLmStudio,

@@ -248,7 +248,7 @@ namespace TxtAIEditor.Controls
             return builder.ToString();
         }
 
-        public (string Text, double Tokens) BuildToolTurn(
+        public (string Text, double Tokens, int ResponseEnd) BuildToolTurn(
             AgentToolTurn turn, IReadOnlyList<AgentToolCallResult> results)
         {
             var builder = new StringBuilder();
@@ -263,6 +263,7 @@ namespace TxtAIEditor.Controls
                 ? "[assistant: tool call] (native function)"
                 : "[assistant: tool call] (text)");
             builder.AppendLine(turn.ResponseForTranscript);
+            int responseEnd = builder.Length;
 
             foreach (var result in results)
             {
@@ -275,7 +276,7 @@ namespace TxtAIEditor.Controls
             }
 
             string text = builder.ToString();
-            return (text, AgentTokenEstimator.Estimate(text));
+            return (text, AgentTokenEstimator.Estimate(text), responseEnd);
         }
 
         public string AddToolTimingNote(

@@ -20,15 +20,19 @@ namespace TxtAIEditor.Core.Services.LLM
         private readonly string _providerName;
         private readonly string _openCodeSessionId;
 
-        public GoProvider(ILocalizationService localizationService, string thinkingLevel = "", string providerName = "OpenCode Go", string? sessionId = null)
+        public GoProvider(ILocalizationService localizationService, string thinkingLevel = "", string providerName = "OpenCode Go",
+            string? sessionId = null, bool verbose = false)
         {
             _localizationService = localizationService;
             _thinkingLevel = thinkingLevel ?? "";
             _providerName = providerName ?? "OpenCode Go";
+            _verbose = verbose;
             _openCodeSessionId = string.IsNullOrWhiteSpace(sessionId)
                 ? Guid.NewGuid().ToString("N")
                 : sessionId.Trim();
         }
+
+        private readonly bool _verbose;
 
         private void ConfigureOpenCodeRequest(HttpRequestMessage request)
         {
@@ -98,17 +102,27 @@ namespace TxtAIEditor.Core.Services.LLM
             };
         }
 
-        private static readonly HashSet<string> _anthropicModels = new(StringComparer.OrdinalIgnoreCase)
-        {
-            // union-alpha is only served through the Anthropic Messages API (/messages).
-            "union-alpha",
-            "claude-fable-5",
-            "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5", "claude-opus-4-1",
-            "claude-sonnet-4-6", "claude-sonnet-4-5", "claude-sonnet-4",
-            "claude-haiku-4-5", "claude-3-5-haiku",
-        };
+        private static bool IsAnthropicModel(string model) =>
+            model.StartsWith("claude-", StringComparison.OrdinalIgnoreCase) ||
+            model.Equals("union-alpha", StringComparison.OrdinalIgnoreCase);
 
-        private static bool IsAnthropicModel(string model) => _anthropicModels.Contains(model);
+        private static bool IsNativeGeminiModel(string model) =>
+            model.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase) &&
+            GeminiProvider.SupportsFunctionCalling(model) &&
+            !model.StartsWith("gemini-decision-", StringComparison.OrdinalIgnoreCase);
+
+        private bool TryUseGemini(LlmCompletionRequest completion, out string endpoint)
+        {
+            endpoint = OpenCodeInferenceEndpoint.Resolve(completion.Endpoint, "google", "v1beta");
+            return IsNativeGeminiModel(completion.Model) &&
+                !LlmRequestTuning.ForcesChatCompletions && !LlmRequestTuning.ForcesResponses && !LlmRequestTuning.ForcesMessages;
+        }
+
+        private GeminiProvider CreateGeminiProvider() => new(_localizationService, _verbose, _thinkingLevel, _providerName)
+        {
+            ConfigureRequest = ConfigureOpenCodeRequest,
+            UseBearerAuthentication = true
+        };
 
         public override async Task<string> GenerateCompletionAsync(LlmCompletionRequest completion)
         {
@@ -127,10 +141,15 @@ namespace TxtAIEditor.Core.Services.LLM
             if (string.IsNullOrEmpty(apiKey))
                 throw new ArgumentException(_localizationService.GetString("LlmErrorInvalidApiKey", "API Key가 유효하지 않습니다. 설정을 먼저 확인해 주십시오."));
 
-            if (IsAnthropicModel(model) || LlmRequestTuning.ForcesMessages)
+            if (TryUseGemini(completion, out string geminiEndpoint))
+            {
+                return await CreateGeminiProvider().GenerateCompletionAsync(completion with { Endpoint = geminiEndpoint });
+            }
+
+            if (IsAnthropicModel(model) || LlmRequestTuning.ForcesMessages || IsDirectAnthropicEndpoint(endpoint))
             {
                 await LlmApiTypeReporter.ReportAsync(onApiType, LlmApiTypes.AnthropicMessages);
-                return await GenerateAnthropicCompletionAsync(endpoint, apiKey, model, systemPrompt, userContent, cancellationToken, attachments, tools, onUsage, onNativeToolCall);
+                return await GenerateAnthropicCompletionAsync(completion);
             }
 
             var (contextLimit, outputLimit) = await GetTokenLimitsAsync(model, cancellationToken);
@@ -147,7 +166,7 @@ namespace TxtAIEditor.Core.Services.LLM
             {
                 await LlmApiTypeReporter.ReportAsync(onApiType, LlmApiTypes.Responses);
                 return await LlmResponsesApiClient.GenerateCompletionAsync(
-                    _httpClient, completion, new LlmResponsesOptions
+                    _httpClient, completion with { Endpoint = OpenCodeInferenceEndpoint.Resolve(endpoint, "openai", "v1") }, new LlmResponsesOptions
                     {
                         OutputLimit = outputLimit,
                         ReasoningEffort = GetResponsesReasoningEffort(model),
@@ -158,7 +177,7 @@ namespace TxtAIEditor.Core.Services.LLM
             }
 
             await LlmApiTypeReporter.ReportAsync(onApiType, LlmApiTypes.ChatCompletions);
-            string requestUrl = endpoint.TrimEnd('/') + "/chat/completions";
+            string requestUrl = OpenCodeInferenceEndpoint.Resolve(endpoint, "openai", "v1", keepLegacy: true) + "/chat/completions";
 
             var payloadDict = new Dictionary<string, object>
             {
@@ -314,10 +333,16 @@ namespace TxtAIEditor.Core.Services.LLM
             if (string.IsNullOrEmpty(apiKey))
                 throw new ArgumentException(_localizationService.GetString("LlmErrorInvalidApiKey", "API Key가 유효하지 않습니다. 설정을 먼저 확인해 주십시오."));
 
-            if (IsAnthropicModel(model) || LlmRequestTuning.ForcesMessages)
+            if (TryUseGemini(completion, out string geminiEndpoint))
+            {
+                await CreateGeminiProvider().GenerateCompletionStreamAsync(completion with { Endpoint = geminiEndpoint });
+                return;
+            }
+
+            if (IsAnthropicModel(model) || LlmRequestTuning.ForcesMessages || IsDirectAnthropicEndpoint(endpoint))
             {
                 await LlmApiTypeReporter.ReportAsync(onApiType, LlmApiTypes.AnthropicMessages);
-                await GenerateAnthropicCompletionStreamAsync(endpoint, apiKey, model, systemPrompt, userContent, onChunk, cancellationToken, attachments, onReasoning, tools, onUsage, onNativeToolCall);
+                await GenerateAnthropicCompletionStreamAsync(completion);
                 return;
             }
 
@@ -335,7 +360,7 @@ namespace TxtAIEditor.Core.Services.LLM
             {
                 await LlmApiTypeReporter.ReportAsync(onApiType, LlmApiTypes.Responses);
                 await LlmResponsesApiClient.GenerateCompletionStreamAsync(
-                    _httpClient, completion, new LlmResponsesOptions
+                    _httpClient, completion with { Endpoint = OpenCodeInferenceEndpoint.Resolve(endpoint, "openai", "v1") }, new LlmResponsesOptions
                     {
                         OutputLimit = outputLimit,
                         ReasoningEffort = GetResponsesReasoningEffort(model),
@@ -346,7 +371,7 @@ namespace TxtAIEditor.Core.Services.LLM
             }
 
             await LlmApiTypeReporter.ReportAsync(onApiType, LlmApiTypes.ChatCompletions);
-            string requestUrl = endpoint.TrimEnd('/') + "/chat/completions";
+            string requestUrl = OpenCodeInferenceEndpoint.Resolve(endpoint, "openai", "v1", keepLegacy: true) + "/chat/completions";
 
             var payloadDict = new Dictionary<string, object>
             {
@@ -569,360 +594,382 @@ namespace TxtAIEditor.Core.Services.LLM
             }
         }
 
-        private async Task<string> GenerateAnthropicCompletionAsync(string endpoint, string apiKey, string model, string systemPrompt, string userContent, CancellationToken cancellationToken, IReadOnlyList<LlmMessageAttachment>? attachments, IReadOnlyList<LlmTool>? tools = null, Func<LlmTokenUsage, Task>? onUsage = null, Func<Task>? onNativeToolCall = null)
+        private async Task<string> GenerateAnthropicCompletionAsync(LlmCompletionRequest completion)
         {
-            string requestUrl = endpoint.TrimEnd('/') + "/messages";
-
-            var (contextLimit, outputLimit) = await GetTokenLimitsAsync(model, cancellationToken);
-            if (outputLimit <= 0) outputLimit = 8192;
-            outputLimit = LlmTokenBudget.GetSafeMaxOutputTokens(
-                contextLimit,
-                outputLimit,
-                systemPrompt,
-                userContent,
-                attachments);
-
-            var messagesList = new List<object>();
-            var userMsg = new Dictionary<string, object>
+            var (requestUrl, payloadDict) = await BuildAnthropicPayloadAsync(completion, stream: false);
+            var cancellationToken = completion.CancellationToken;
+            var onUsage = completion.OnUsage;
+            var onNativeToolCall = completion.OnNativeToolCall;
+            using var response = await SendAnthropicAsync(completion, requestUrl, payloadDict);
+            string responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
             {
-                ["role"] = "user",
-                ["content"] = userContent
-            };
-            messagesList.Add(userMsg);
-
-            var payloadDict = new Dictionary<string, object>
-            {
-                ["model"] = model,
-                ["max_tokens"] = outputLimit,
-                ["messages"] = messagesList
-            };
-
-            if (tools != null && tools.Count > 0)
-            {
-                payloadDict["tools"] = BuildAnthropicTools(tools);
+                throw new LlmHttpException(response, string.Format(_localizationService.GetString("GoErrorAnthropicApiCallFailed", "Anthropic API 호출 실패 ({0}): {1}"), response.StatusCode, responseBody));
             }
 
-            if (!string.IsNullOrEmpty(systemPrompt))
+            using (var doc = JsonDocument.Parse(responseBody))
             {
-                payloadDict["system"] = BuildAnthropicCachedSystemPrompt(systemPrompt);
-            }
-
-            if (HasThinking)
-            {
-                int budget = GetThinkingBudget(_thinkingLevel);
-                if (budget > 0)
+                var root = doc.RootElement;
+                await LlmUsageReporter.TryReportUsageAsync(root, onUsage);
+                if (root.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array && content.GetArrayLength() > 0)
                 {
-                    if (budget >= outputLimit) budget = outputLimit - 1024;
-                    if (budget >= 1024)
+                    LlmNativeTurn? native = CaptureAnthropicTurn(completion, content.EnumerateArray().ToArray());
+                    if (native is { Calls.Count: > 0 })
                     {
-                        payloadDict["thinking"] = new Dictionary<string, object>
+                        if (onNativeToolCall != null) await onNativeToolCall();
+                        string text = string.Concat(content.EnumerateArray()
+                            .Where(block => LlmNativeCall.ReadString(block, "type") == "text")
+                            .Select(block => LlmNativeCall.ReadString(block, "text")));
+                        return text + "\n\n" + LlmNativeTurn.FormatCalls(native.Calls);
+                    }
+                    string? textResult = null;
+                    string? toolCallText = null;
+                    foreach (var block in content.EnumerateArray())
+                    {
+                        if (!block.TryGetProperty("type", out var blockType) ||
+                            blockType.ValueKind != JsonValueKind.String)
                         {
-                            ["type"] = "enabled",
-                            ["budget_tokens"] = budget
-                        };
+                            continue;
+                        }
+
+                        string? blockTypeName = blockType.GetString();
+                        if (blockTypeName == "text" && block.TryGetProperty("text", out var text))
+                        {
+                            string? textValue = text.GetString();
+                            if (textResult == null && !string.IsNullOrEmpty(textValue))
+                            {
+                                textResult = textValue;
+                            }
+                        }
+                        else if (blockTypeName == "tool_use" && toolCallText == null)
+                        {
+                            string toolName = block.TryGetProperty("name", out var nameProperty) &&
+                                              nameProperty.ValueKind == JsonValueKind.String
+                                ? nameProperty.GetString() ?? string.Empty
+                                : string.Empty;
+                            string inputJson = block.TryGetProperty("input", out var inputProperty) &&
+                                               inputProperty.ValueKind != JsonValueKind.Null &&
+                                               inputProperty.ValueKind != JsonValueKind.Undefined
+                                ? inputProperty.GetRawText()
+                                : "{}";
+                            toolCallText = LlmToolCallTextFormatter.FormatFunctionToolCall(toolName, inputJson);
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(toolCallText))
+                    {
+                        if (onNativeToolCall != null)
+                        {
+                            await onNativeToolCall();
+                        }
+
+                        if (string.IsNullOrWhiteSpace(textResult))
+                        {
+                            return toolCallText;
+                        }
+
+                        return textResult.TrimEnd() + Environment.NewLine + Environment.NewLine + toolCallText;
+                    }
+
+                    if (!string.IsNullOrEmpty(textResult))
+                    {
+                        return textResult;
+                    }
+
+                    var firstBlock = content[0];
+                    if (firstBlock.TryGetProperty("text", out var fallbackText))
+                    {
+                        return fallbackText.GetString() ?? string.Empty;
                     }
                 }
             }
 
-            string jsonPayload = JsonSerializer.Serialize(payloadDict);
-            using (var request = new HttpRequestMessage(HttpMethod.Post, requestUrl))
-            {
-                // OpenCode Go/Zen's Anthropic-compatible /messages endpoint authenticates
-                // via x-api-key only; a Bearer token yields 401 "Missing API key."
-                request.Headers.Add("x-api-key", apiKey);
-                request.Headers.Add("anthropic-version", "2023-06-01");
-                ConfigureOpenCodeRequest(request);
-                request.Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
+            return _localizationService.GetString("LlmErrorEmptyResponse", "AI로부터 빈 응답을 수신했습니다.");
+        }
 
-                using (var response = await _httpClient.SendAsync(request, cancellationToken))
+        private async Task GenerateAnthropicCompletionStreamAsync(LlmCompletionRequest completion)
+        {
+            var (requestUrl, payloadDict) = await BuildAnthropicPayloadAsync(completion, stream: true);
+            var cancellationToken = completion.CancellationToken;
+            var onUsage = completion.OnUsage;
+            var onNativeToolCall = completion.OnNativeToolCall;
+            var onChunk = completion.OnChunk!;
+            var onReasoning = completion.OnReasoning;
+            using var response = await SendAnthropicAsync(completion, requestUrl, payloadDict);
+            if (!response.IsSuccessStatusCode)
+            {
+                string errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+                throw new LlmHttpException(response, string.Format(_localizationService.GetString("GoErrorAnthropicStreamCallFailed", "Anthropic API 스트리밍 호출 실패 ({0}): {1}"), response.StatusCode, errorBody));
+            }
+
+            using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken))
+            using (var reader = new LlmSseReader(stream))
+            {
+                string? currentEvent = null;
+                bool hasNativeToolCall = false;
+                int? toolUseBlockIndex = null;
+                bool toolArgumentsEmitted = false;
+                var blocks = new AnthropicStreamContent();
+                while (true)
                 {
-                    string responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-                    if (!response.IsSuccessStatusCode)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string? line = await reader.ReadLineAsync(cancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
+                    if (line == null) break;
+
+                    if (line.StartsWith("event: "))
                     {
-                        throw new LlmHttpException(response, string.Format(_localizationService.GetString("GoErrorAnthropicApiCallFailed", "Anthropic API 호출 실패 ({0}): {1}"), response.StatusCode, responseBody));
+                        currentEvent = line.Substring(7);
+                        continue;
                     }
 
-                    using (var doc = JsonDocument.Parse(responseBody))
+                    if (line.StartsWith("data: "))
                     {
-                        var root = doc.RootElement;
-                        await LlmUsageReporter.TryReportUsageAsync(root, onUsage);
-                        if (root.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array && content.GetArrayLength() > 0)
+                        string data = line.Substring(6);
+                        if (string.IsNullOrEmpty(data)) continue;
+
+                        try
                         {
-                            string? textResult = null;
-                            string? toolCallText = null;
-                            foreach (var block in content.EnumerateArray())
+                            using (var doc = JsonDocument.Parse(data))
                             {
-                                if (!block.TryGetProperty("type", out var blockType) ||
-                                    blockType.ValueKind != JsonValueKind.String)
+                                var root = doc.RootElement;
+                                await LlmUsageReporter.TryReportUsageAsync(root, onUsage);
+
+                                string? eventName = currentEvent;
+                                if (eventName == null &&
+                                    root.TryGetProperty("type", out var eventTypeProperty) &&
+                                    eventTypeProperty.ValueKind == JsonValueKind.String)
                                 {
-                                    continue;
+                                    eventName = eventTypeProperty.GetString();
                                 }
 
-                                string? blockTypeName = blockType.GetString();
-                                if (blockTypeName == "text" && block.TryGetProperty("text", out var text))
+                                if (completion.Reasoning != null)
                                 {
-                                    string? textValue = text.GetString();
-                                    if (textResult == null && !string.IsNullOrEmpty(textValue))
+                                    blocks.Append(eventName, root);
+                                    if (eventName == "content_block_start" &&
+                                        root.TryGetProperty("content_block", out var startedBlock) &&
+                                        LlmNativeCall.ReadString(startedBlock, "type") == "tool_use" &&
+                                        !hasNativeToolCall)
                                     {
-                                        textResult = textValue;
+                                        hasNativeToolCall = true;
+                                        if (onNativeToolCall != null) await onNativeToolCall();
+                                    }
+                                    if (eventName == "content_block_delta" && completion.OnBufferedNativeToolCall is { } buffered &&
+                                        root.TryGetProperty("delta", out var argsDelta) &&
+                                        LlmNativeCall.ReadString(argsDelta, "partial_json") is { Length: > 0 } partial)
+                                    {
+                                        await buffered(partial);
                                     }
                                 }
-                                else if (blockTypeName == "tool_use" && toolCallText == null)
+
+                                if (completion.Reasoning == null && eventName == "content_block_start" &&
+                                    root.TryGetProperty("content_block", out var contentBlock) &&
+                                    contentBlock.TryGetProperty("type", out var contentBlockType) &&
+                                    contentBlockType.ValueKind == JsonValueKind.String &&
+                                    contentBlockType.GetString() == "tool_use")
                                 {
-                                    string toolName = block.TryGetProperty("name", out var nameProperty) &&
-                                                      nameProperty.ValueKind == JsonValueKind.String
-                                        ? nameProperty.GetString() ?? string.Empty
+                                    toolUseBlockIndex = root.TryGetProperty("index", out var startIndex) && startIndex.ValueKind == JsonValueKind.Number
+                                        ? startIndex.GetInt32()
+                                        : (int?)null;
+                                    toolArgumentsEmitted = false;
+
+                                    string toolName = contentBlock.TryGetProperty("name", out var toolNameProperty) &&
+                                                      toolNameProperty.ValueKind == JsonValueKind.String
+                                        ? toolNameProperty.GetString() ?? string.Empty
                                         : string.Empty;
-                                    string inputJson = block.TryGetProperty("input", out var inputProperty) &&
-                                                       inputProperty.ValueKind != JsonValueKind.Null &&
-                                                       inputProperty.ValueKind != JsonValueKind.Undefined
-                                        ? inputProperty.GetRawText()
-                                        : "{}";
-                                    toolCallText = LlmToolCallTextFormatter.FormatFunctionToolCall(toolName, inputJson);
-                                }
-                            }
 
-                            if (!string.IsNullOrEmpty(toolCallText))
-                            {
-                                if (onNativeToolCall != null)
+                                    if (!hasNativeToolCall)
+                                    {
+                                        hasNativeToolCall = true;
+                                        if (onNativeToolCall != null)
+                                        {
+                                            await onNativeToolCall();
+                                        }
+                                    }
+
+                                    await onChunk($"<tool_call>{{\"name\":{JsonSerializer.Serialize(toolName)},\"arguments\":");
+                                }
+                                else if (eventName == "content_block_delta" &&
+                                    root.TryGetProperty("delta", out var delta))
                                 {
-                                    await onNativeToolCall();
-                                }
+                                    string? deltaType = delta.TryGetProperty("type", out var dt) && dt.ValueKind == JsonValueKind.String
+                                        ? dt.GetString()
+                                        : null;
 
-                                if (string.IsNullOrWhiteSpace(textResult))
+                                    if (completion.Reasoning == null && deltaType == "input_json_delta" &&
+                                        delta.TryGetProperty("partial_json", out var partialJson))
+                                    {
+                                        string? argsChunk = partialJson.GetString();
+                                        if (!string.IsNullOrEmpty(argsChunk))
+                                        {
+                                            cancellationToken.ThrowIfCancellationRequested();
+                                            toolArgumentsEmitted = true;
+                                            await onChunk(argsChunk);
+                                        }
+                                    }
+                                    else if (deltaType == "text_delta" &&
+                                        delta.TryGetProperty("text", out var text))
+                                    {
+                                        string? chunk = text.GetString();
+                                        if (!string.IsNullOrEmpty(chunk))
+                                        {
+                                            cancellationToken.ThrowIfCancellationRequested();
+                                            await onChunk(chunk);
+                                        }
+                                    }
+                                    else if (deltaType == "thinking_delta" &&
+                                             delta.TryGetProperty("thinking", out var thinking) &&
+                                             onReasoning != null)
+                                    {
+                                        string? chunk = thinking.GetString();
+                                        if (!string.IsNullOrEmpty(chunk))
+                                        {
+                                            cancellationToken.ThrowIfCancellationRequested();
+                                            await onReasoning(chunk);
+                                        }
+                                    }
+                                    else if (deltaType == null &&
+                                             delta.TryGetProperty("text", out var fallbackText))
+                                    {
+                                        string? chunk = fallbackText.GetString();
+                                        if (!string.IsNullOrEmpty(chunk))
+                                        {
+                                            cancellationToken.ThrowIfCancellationRequested();
+                                            await onChunk(chunk);
+                                        }
+                                    }
+                                }
+                                else if (eventName == "content_block_stop" &&
+                                    toolUseBlockIndex.HasValue &&
+                                    (!root.TryGetProperty("index", out var stopIndex) ||
+                                     (stopIndex.ValueKind == JsonValueKind.Number &&
+                                      stopIndex.GetInt32() == toolUseBlockIndex.Value)))
                                 {
-                                    return toolCallText;
+                                    if (!toolArgumentsEmitted)
+                                    {
+                                        await onChunk("{}");
+                                    }
+
+                                    await onChunk("}</tool_call>");
+                                    toolUseBlockIndex = null;
                                 }
-
-                                return textResult.TrimEnd() + Environment.NewLine + Environment.NewLine + toolCallText;
-                            }
-
-                            if (!string.IsNullOrEmpty(textResult))
-                            {
-                                return textResult;
-                            }
-
-                            var firstBlock = content[0];
-                            if (firstBlock.TryGetProperty("text", out var fallbackText))
-                            {
-                                return fallbackText.GetString() ?? string.Empty;
                             }
                         }
+                        catch (JsonException) { }
+                        continue;
                     }
+                }
 
-                    return _localizationService.GetString("LlmErrorEmptyResponse", "AI로부터 빈 응답을 수신했습니다.");
+                if (completion.Reasoning != null &&
+                    CaptureAnthropicTurn(completion, blocks.Build()) is { Calls.Count: > 0 } turn)
+                {
+                    await onChunk("\n\n" + LlmNativeTurn.FormatCalls(turn.Calls));
                 }
             }
         }
 
-        private async Task GenerateAnthropicCompletionStreamAsync(string endpoint, string apiKey, string model, string systemPrompt, string userContent, Func<string, Task> onChunk, CancellationToken cancellationToken, IReadOnlyList<LlmMessageAttachment>? attachments, Func<string, Task>? onReasoning, IReadOnlyList<LlmTool>? tools = null, Func<LlmTokenUsage, Task>? onUsage = null, Func<Task>? onNativeToolCall = null)
+        internal static bool IsDirectAnthropicEndpoint(string? endpoint) =>
+            Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) &&
+            uri.Host.Equals("api.anthropic.com", StringComparison.OrdinalIgnoreCase);
+
+        private async Task<(string Url, Dictionary<string, object> Payload)> BuildAnthropicPayloadAsync(
+            LlmCompletionRequest completion, bool stream)
         {
-            string requestUrl = endpoint.TrimEnd('/') + "/messages";
-
-            var (contextLimit, outputLimit) = await GetTokenLimitsAsync(model, cancellationToken);
+            string endpoint = OpenCodeInferenceEndpoint.Resolve(completion.Endpoint, "anthropic", "v1");
+            if (IsDirectAnthropicEndpoint(endpoint) && new Uri(endpoint).AbsolutePath == "/")
+            {
+                endpoint += "/v1";
+            }
+            string requestUrl = endpoint.EndsWith("/messages", StringComparison.OrdinalIgnoreCase)
+                ? endpoint : endpoint + "/messages";
+            var (contextLimit, outputLimit) = await GetTokenLimitsAsync(completion.Model, completion.CancellationToken);
             if (outputLimit <= 0) outputLimit = 8192;
-            outputLimit = LlmTokenBudget.GetSafeMaxOutputTokens(
-                contextLimit,
-                outputLimit,
-                systemPrompt,
-                userContent,
-                attachments);
+            outputLimit = LlmTokenBudget.GetSafeMaxOutputTokens(contextLimit, outputLimit,
+                completion.SystemPrompt, completion.UserContent, completion.Attachments, completion.Tools);
 
-            var messagesList = new List<object>();
-            messagesList.Add(new { role = "user", content = userContent });
-
-            var payloadDict = new Dictionary<string, object>
+            var payload = new Dictionary<string, object>
             {
-                ["model"] = model,
+                ["model"] = completion.Model,
                 ["max_tokens"] = outputLimit,
-                ["messages"] = messagesList,
-                ["stream"] = true
+                ["messages"] = new[] { new { role = "user", content = completion.UserContent } }
             };
+            if (stream) payload["stream"] = true;
+            if (completion.Tools is { Count: > 0 } tools) payload["tools"] = BuildAnthropicTools(tools);
+            if (!string.IsNullOrEmpty(completion.SystemPrompt))
+                payload["system"] = BuildAnthropicCachedSystemPrompt(completion.SystemPrompt);
 
-            if (tools != null && tools.Count > 0)
+            if (HasThinking && SupportsAdaptiveThinking(completion.Model))
             {
-                payloadDict["tools"] = BuildAnthropicTools(tools);
-            }
-
-            if (!string.IsNullOrEmpty(systemPrompt))
-            {
-                payloadDict["system"] = BuildAnthropicCachedSystemPrompt(systemPrompt);
-            }
-
-            if (HasThinking)
-            {
-                int budget = GetThinkingBudget(_thinkingLevel);
-                if (budget > 0)
+                payload["thinking"] = new { type = "adaptive" };
+                payload["output_config"] = new
                 {
-                    if (budget >= outputLimit) budget = outputLimit - 1024;
-                    if (budget >= 1024)
+                    effort = _thinkingLevel.ToLowerInvariant() switch
                     {
-                        payloadDict["thinking"] = new Dictionary<string, object>
-                        {
-                            ["type"] = "enabled",
-                            ["budget_tokens"] = budget
-                        };
+                        "low" => "low",
+                        "medium" => "medium",
+                        _ => "high"
                     }
+                };
+            }
+            else if (HasThinking)
+            {
+                int budget = Math.Min(GetThinkingBudget(_thinkingLevel), outputLimit - 1024);
+                if (budget >= 1024)
+                {
+                    payload["thinking"] = new { type = "enabled", budget_tokens = budget };
                 }
             }
+            return (requestUrl, payload);
+        }
 
-            string jsonPayload = JsonSerializer.Serialize(payloadDict);
-            using (var request = new HttpRequestMessage(HttpMethod.Post, requestUrl))
+        private static bool SupportsAdaptiveThinking(string model)
+        {
+            string[] parts = model.ToLowerInvariant().Replace('.', '-').Split('-');
+            return parts.Length >= 3 && parts[0] == "claude" &&
+                int.TryParse(parts[2], out int major) &&
+                (major >= 5 || (major == 4 && parts[1] is "opus" or "sonnet" &&
+                    parts.Length >= 4 && int.TryParse(parts[3], out int minor) && minor >= 6));
+        }
+
+        private Task<HttpResponseMessage> SendAnthropicAsync(LlmCompletionRequest completion, string requestUrl,
+            Dictionary<string, object> payload)
+        {
+            async Task<HttpResponseMessage> SendAsync()
             {
-                // OpenCode Go/Zen's Anthropic-compatible /messages endpoint authenticates
-                // via x-api-key only; a Bearer token yields 401 "Missing API key."
-                request.Headers.Add("x-api-key", apiKey);
+                using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+                if (OpenCodeInferenceEndpoint.IsInferenceUrl(requestUrl))
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", completion.ApiKey);
+                else
+                    request.Headers.Add("x-api-key", completion.ApiKey);
                 request.Headers.Add("anthropic-version", "2023-06-01");
-                ConfigureOpenCodeRequest(request);
-                request.Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
+                if (!IsDirectAnthropicEndpoint(requestUrl)) ConfigureOpenCodeRequest(request);
+                request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+                return await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, completion.CancellationToken);
+            }
 
-                using (var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+            return completion.Reasoning is not { } reasoning ? SendAsync() :
+                reasoning.SendAsync(completion, requestUrl, LlmApiTypes.AnthropicMessages,
+                    (text, _) => [JsonSerializer.SerializeToElement(new { role = "user", content = text })],
+                    (exchange, _) =>
+                    {
+                        payload["messages"] = exchange.Input;
+                        return SendAsync();
+                    });
+        }
+
+        private static LlmNativeTurn? CaptureAnthropicTurn(LlmCompletionRequest completion, JsonElement[] blocks)
+        {
+            if (completion.Reasoning is not { } reasoning || blocks.Length == 0) return null;
+            var calls = new List<LlmNativeCall>();
+            foreach (JsonElement block in blocks)
+            {
+                if (LlmNativeCall.ReadString(block, "type") == "tool_use")
                 {
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        string errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
-                        throw new LlmHttpException(response, string.Format(_localizationService.GetString("GoErrorAnthropicStreamCallFailed", "Anthropic API 스트리밍 호출 실패 ({0}): {1}"), response.StatusCode, errorBody));
-                    }
-
-                    using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken))
-                    using (var reader = new LlmSseReader(stream))
-                    {
-                        string? currentEvent = null;
-                        bool hasNativeToolCall = false;
-                        int? toolUseBlockIndex = null;
-                        bool toolArgumentsEmitted = false;
-                        while (true)
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            string? line = await reader.ReadLineAsync(cancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
-                            if (line == null) break;
-
-                            if (line.StartsWith("event: "))
-                            {
-                                currentEvent = line.Substring(7);
-                                continue;
-                            }
-
-                            if (line.StartsWith("data: "))
-                            {
-                                string data = line.Substring(6);
-                                if (string.IsNullOrEmpty(data)) continue;
-
-                                try
-                                {
-                                    using (var doc = JsonDocument.Parse(data))
-                                    {
-                                        var root = doc.RootElement;
-                                        await LlmUsageReporter.TryReportUsageAsync(root, onUsage);
-
-                                        string? eventName = currentEvent;
-                                        if (eventName == null &&
-                                            root.TryGetProperty("type", out var eventTypeProperty) &&
-                                            eventTypeProperty.ValueKind == JsonValueKind.String)
-                                        {
-                                            eventName = eventTypeProperty.GetString();
-                                        }
-
-                                        if (eventName == "content_block_start" &&
-                                            root.TryGetProperty("content_block", out var contentBlock) &&
-                                            contentBlock.TryGetProperty("type", out var contentBlockType) &&
-                                            contentBlockType.ValueKind == JsonValueKind.String &&
-                                            contentBlockType.GetString() == "tool_use")
-                                        {
-                                            toolUseBlockIndex = root.TryGetProperty("index", out var startIndex) && startIndex.ValueKind == JsonValueKind.Number
-                                                ? startIndex.GetInt32()
-                                                : (int?)null;
-                                            toolArgumentsEmitted = false;
-
-                                            string toolName = contentBlock.TryGetProperty("name", out var toolNameProperty) &&
-                                                              toolNameProperty.ValueKind == JsonValueKind.String
-                                                ? toolNameProperty.GetString() ?? string.Empty
-                                                : string.Empty;
-
-                                            if (!hasNativeToolCall)
-                                            {
-                                                hasNativeToolCall = true;
-                                                if (onNativeToolCall != null)
-                                                {
-                                                    await onNativeToolCall();
-                                                }
-                                            }
-
-                                            await onChunk($"<tool_call>{{\"name\":{JsonSerializer.Serialize(toolName)},\"arguments\":");
-                                        }
-                                        else if (eventName == "content_block_delta" &&
-                                            root.TryGetProperty("delta", out var delta))
-                                        {
-                                            string? deltaType = delta.TryGetProperty("type", out var dt) && dt.ValueKind == JsonValueKind.String
-                                                ? dt.GetString()
-                                                : null;
-
-                                            if (deltaType == "input_json_delta" &&
-                                                delta.TryGetProperty("partial_json", out var partialJson))
-                                            {
-                                                string? argsChunk = partialJson.GetString();
-                                                if (!string.IsNullOrEmpty(argsChunk))
-                                                {
-                                                    cancellationToken.ThrowIfCancellationRequested();
-                                                    toolArgumentsEmitted = true;
-                                                    await onChunk(argsChunk);
-                                                }
-                                            }
-                                            else if (deltaType == "text_delta" &&
-                                                delta.TryGetProperty("text", out var text))
-                                            {
-                                                string? chunk = text.GetString();
-                                                if (!string.IsNullOrEmpty(chunk))
-                                                {
-                                                    cancellationToken.ThrowIfCancellationRequested();
-                                                    await onChunk(chunk);
-                                                }
-                                            }
-                                            else if (deltaType == "thinking_delta" &&
-                                                     delta.TryGetProperty("thinking", out var thinking) &&
-                                                     onReasoning != null)
-                                            {
-                                                string? chunk = thinking.GetString();
-                                                if (!string.IsNullOrEmpty(chunk))
-                                                {
-                                                    cancellationToken.ThrowIfCancellationRequested();
-                                                    await onReasoning(chunk);
-                                                }
-                                            }
-                                            else if (deltaType == null &&
-                                                     delta.TryGetProperty("text", out var fallbackText))
-                                            {
-                                                string? chunk = fallbackText.GetString();
-                                                if (!string.IsNullOrEmpty(chunk))
-                                                {
-                                                    cancellationToken.ThrowIfCancellationRequested();
-                                                    await onChunk(chunk);
-                                                }
-                                            }
-                                        }
-                                        else if (eventName == "content_block_stop" &&
-                                            toolUseBlockIndex.HasValue &&
-                                            (!root.TryGetProperty("index", out var stopIndex) ||
-                                             (stopIndex.ValueKind == JsonValueKind.Number &&
-                                              stopIndex.GetInt32() == toolUseBlockIndex.Value)))
-                                        {
-                                            if (!toolArgumentsEmitted)
-                                            {
-                                                await onChunk("{}");
-                                            }
-
-                                            await onChunk("}</tool_call>");
-                                            toolUseBlockIndex = null;
-                                        }
-                                    }
-                                }
-                                catch (JsonException) { }
-                                continue;
-                            }
-                        }
-                    }
+                    var call = LlmNativeCall.Read(completion.Tools, block, "id", "input");
+                    if (call == null) return null;
+                    calls.Add(call);
                 }
             }
+            return reasoning.Capture([JsonSerializer.SerializeToElement(new { role = "assistant", content = blocks })], calls);
         }
 
         private static bool IsKimiModel(string model)

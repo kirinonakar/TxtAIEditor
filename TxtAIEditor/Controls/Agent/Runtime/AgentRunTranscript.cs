@@ -6,9 +6,7 @@ namespace TxtAIEditor.Controls
     {
         public string DisplayText { get; set; } = string.Empty;
         public string ModelText { get; set; } = string.Empty;
-        public GeminiToolConversation? GeminiTools { get; } =
-            GeminiProvider.IsGeminiProvider(context.LlmSettings.LlmProvider) &&
-            GeminiProvider.SupportsFunctionCalling(context.LlmSettings.LlmModel) ? new GeminiToolConversation() : null;
+        public LlmReasoningConversation Reasoning { get; } = new(context.ReasoningTurns);
 
         public void Append(string text)
         {

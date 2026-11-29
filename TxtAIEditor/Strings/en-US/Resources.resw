@@ -470,8 +470,101 @@
   <data name="SettingsLlmLoadOpenAIOAuthModels" xml:space="preserve">
     <value>Load OpenAI OAuth Models</value>
   </data>
-  <data name="SettingsLlmOpenAIOAuthInfo" xml:space="preserve">
-    <value>OpenAI OAuth loads the list of models from the specified endpoint.</value>
+  <data name="ChatGptOAuthContinue" xml:space="preserve">
+    <value>Continue with ChatGPT</value>
+  </data>
+  <data name="ChatGptOAuthAccount" xml:space="preserve">
+    <value>ChatGPT account</value>
+  </data>
+  <data name="ChatGptOAuthSignOut" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+  <data name="ChatGptOAuthDisconnected" xml:space="preserve">
+    <value>No ChatGPT account is connected.</value>
+  </data>
+  <data name="ChatGptOAuthConnected" xml:space="preserve">
+    <value>Using ChatGPT plan · {0}</value>
+  </data>
+  <data name="ChatGptOAuthConnectedWithoutPlan" xml:space="preserve">
+    <value>ChatGPT plan usage is disabled · {0}</value>
+  </data>
+  <data name="ChatGptOAuthReadFailed" xml:space="preserve">
+    <value>Could not read the saved ChatGPT connection.</value>
+  </data>
+  <data name="ChatGptOAuthManageUsage" xml:space="preserve">
+    <value>Manage ChatGPT usage</value>
+  </data>
+  <data name="ChatGptOAuthCancel" xml:space="preserve">
+    <value>Cancel sign-in</value>
+  </data>
+  <data name="ChatGptOAuthWaiting" xml:space="preserve">
+    <value>Finish signing in through your browser.</value>
+  </data>
+  <data name="ChatGptOAuthActionFailed" xml:space="preserve">
+    <value>ChatGPT connection error · {0}</value>
+  </data>
+  <data name="ChatGptOAuthEnablePlan" xml:space="preserve">
+    <value>Enable ChatGPT plan usage</value>
+  </data>
+  <data name="ChatGptOAuthUseAccount" xml:space="preserve">
+    <value>Use account</value>
+  </data>
+  <data name="ChatGptOAuthSignInAgain" xml:space="preserve">
+    <value>Sign in again</value>
+  </data>
+  <data name="ChatGptOAuthRevokeUnconfirmed" xml:space="preserve">
+    <value>Signed out on this device. Manage usage in ChatGPT to disconnect the app there.</value>
+  </data>
+  <data name="ChatGptOAuthInvalidCallback" xml:space="preserve">
+    <value>Invalid sign-in callback.</value>
+  </data>
+  <data name="ChatGptOAuthBrowserComplete" xml:space="preserve">
+    <value>Sign-in complete. Return to TxtAIEditor.</value>
+  </data>
+  <data name="ChatGptOAuthBrowserFailed" xml:space="preserve">
+    <value>Sign-in did not complete. Return to TxtAIEditor for details.</value>
+  </data>
+  <data name="ChatGptOAuthBrowserFailedToOpen" xml:space="preserve">
+    <value>The default browser could not be opened for ChatGPT sign-in.</value>
+  </data>
+  <data name="ChatGptOAuthInvalidIdentity" xml:space="preserve">
+    <value>OpenAI did not return a valid ID token.</value>
+  </data>
+  <data name="ChatGptOAuthTokenFailed" xml:space="preserve">
+    <value>OpenAI could not issue ChatGPT credentials (HTTP {0}).</value>
+  </data>
+  <data name="ChatGptOAuthTimedOut" xml:space="preserve">
+    <value>ChatGPT sign-in timed out. Try again.</value>
+  </data>
+  <data name="ChatGptOAuthDeclined" xml:space="preserve">
+    <value>ChatGPT sign-in was declined or could not be authorized.</value>
+  </data>
+  <data name="ChatGptOAuthDifferentAccount" xml:space="preserve">
+    <value>The signed-in ChatGPT account does not match this saved registration.</value>
+  </data>
+  <data name="ChatGptOAuthInvalidModels" xml:space="preserve">
+    <value>OpenAI returned an invalid ChatGPT model catalog.</value>
+  </data>
+  <data name="ChatGptOAuthUsageLimit" xml:space="preserve">
+    <value>ChatGPT usage limit reached. Manage your usage at {0}.</value>
+  </data>
+  <data name="ChatGptOAuthInvalidTokens" xml:space="preserve">
+    <value>OpenAI returned an incomplete ChatGPT token response.</value>
+  </data>
+  <data name="ChatGptOAuthPlanDisabled" xml:space="preserve">
+    <value>Enable ChatGPT plan usage in the OpenAI OAuth settings to use this account.</value>
+  </data>
+  <data name="ChatGptOAuthSignInRequired" xml:space="preserve">
+    <value>Connect a ChatGPT account in the OpenAI OAuth settings.</value>
+  </data>
+  <data name="ChatGptOAuthModelRequired" xml:space="preserve">
+    <value>Select an available ChatGPT model in settings.</value>
+  </data>
+  <data name="ChatGptOAuthInterrupted" xml:space="preserve">
+    <value>The ChatGPT response stream ended before completion.</value>
+  </data>
+  <data name="ChatGptOAuthStreamFailed" xml:space="preserve">
+    <value>ChatGPT response did not complete ({0}).</value>
   </data>
   <data name="SettingsLlmThinkingLevel" xml:space="preserve">
     <value>Thinking Level</value>

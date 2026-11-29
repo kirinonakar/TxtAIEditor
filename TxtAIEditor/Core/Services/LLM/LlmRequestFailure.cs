@@ -10,6 +10,7 @@ namespace TxtAIEditor.Core.Services.LLM
     internal sealed class LlmHttpException : HttpRequestException
     {
         public TimeSpan? RetryAfter { get; }
+        public bool IsImageInputError { get; init; }
 
         public LlmHttpException(HttpResponseMessage response, string message)
             : base(message, null, response.StatusCode)

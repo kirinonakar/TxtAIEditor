@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -156,8 +157,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 stream: false,
                 allowExplicitPromptCaching: allowExplicitPromptCaching);
 
-            using var request = CreateRequest(requestUrl, apiKey, payload, configureRequest);
-            using var response = await httpClient.SendAsync(request, cancellationToken);
+            using var response = await SendCompletionAsync(httpClient, completion, requestUrl, payload, configureRequest);
             string responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
@@ -223,6 +223,15 @@ namespace TxtAIEditor.Core.Services.LLM
                 contentText = outputTextFallback;
             }
 
+            LlmNativeTurn? nativeTurn = root.TryGetProperty("output", out var items) && items.ValueKind == JsonValueKind.Array
+                ? CaptureTurn(completion, items.EnumerateArray()) : null;
+            if (nativeTurn is { Calls.Count: > 0 })
+            {
+                if (onNativeToolCall != null) await onNativeToolCall();
+                string calls = LlmNativeTurn.FormatCalls(nativeTurn.Calls);
+                return string.IsNullOrEmpty(contentText) ? calls : contentText.TrimEnd() + "\n\n" + calls;
+            }
+
             if (functionCall.HasValue)
             {
                 if (onNativeToolCall != null)
@@ -280,6 +289,7 @@ namespace TxtAIEditor.Core.Services.LLM
             var configureRequest = options.ConfigureRequest;
             var allowExplicitPromptCaching = options.AllowExplicitPromptCaching;
             var onChunk = completion.OnChunk ?? throw new ArgumentException("A streaming callback is required.", nameof(completion));
+            bool usesChatGptPlan = options.UsesChatGptPlan;
             cancellationToken.ThrowIfCancellationRequested();
 
             string requestUrl = BuildRequestUrl(endpoint);
@@ -294,13 +304,17 @@ namespace TxtAIEditor.Core.Services.LLM
                 stream: true,
                 allowExplicitPromptCaching: allowExplicitPromptCaching);
 
-            using var request = CreateRequest(requestUrl, apiKey, payload, configureRequest);
-            using var response = await httpClient.SendAsync(
-                request,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
+            if (usesChatGptPlan)
+            {
+                payload["store"] = false;
+            }
+
+            using var response = await SendCompletionAsync(httpClient, completion, requestUrl, payload, configureRequest, usesChatGptPlan);
             if (!response.IsSuccessStatusCode)
             {
+                if (usesChatGptPlan)
+                    throw await OpenAIChatGptSession.CreateInferenceErrorAsync(response, cancellationToken);
+
                 string errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
                 throw new LlmHttpException(response, string.Format(
                     errorMessageTemplate,
@@ -309,11 +323,16 @@ namespace TxtAIEditor.Core.Services.LLM
             }
 
             using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var reader = new LlmSseReader(stream);
+            // SIWC failures need their structured codes and request ID before they are translated.
+            using StreamReader reader = usesChatGptPlan ? new StreamReader(stream) : new LlmSseReader(stream);
             var toolAccumulator = new StreamToolCallAccumulator();
             bool hasToolCalls = false;
+            var completedItems = new SortedDictionary<int, JsonElement>();
+            JsonElement[]? finalItems = null;
+            bool canCapture = true;
+            bool receivedCompletion = false;
 
-            while (true)
+            while (!usesChatGptPlan || !receivedCompletion)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string? line = await reader.ReadLineAsync(cancellationToken).AsTask().WaitAsync(
@@ -390,6 +409,8 @@ namespace TxtAIEditor.Core.Services.LLM
                                     }
                                 }
 
+                                if (completion.Reasoning != null || usesChatGptPlan) break;
+
                                 string name = item.TryGetProperty("name", out var nameProperty)
                                     ? nameProperty.GetString() ?? string.Empty
                                     : string.Empty;
@@ -409,7 +430,47 @@ namespace TxtAIEditor.Core.Services.LLM
                             }
                             break;
 
+                        case "response.output_item.done":
+                            if ((completion.Reasoning != null || usesChatGptPlan) &&
+                                root.TryGetProperty("output_index", out var outputIndex) && outputIndex.TryGetInt32(out int index) &&
+                                root.TryGetProperty("item", out var completedItem))
+                            {
+                                completedItems[index] = completedItem.Clone();
+                            }
+                            break;
+
+                        case "response.completed":
+                            receivedCompletion = true;
+                            if ((completion.Reasoning != null || usesChatGptPlan) && root.TryGetProperty("response", out var completed) &&
+                                completed.TryGetProperty("output", out var finalOutput) && finalOutput.ValueKind == JsonValueKind.Array)
+                            {
+                                finalItems = finalOutput.EnumerateArray().Select(item => item.Clone()).ToArray();
+                            }
+                            await ReportUsageIfPresentAsync(root, onUsage);
+                            break;
+
+                        case "response.failed":
+                        case "response.incomplete":
+                            canCapture = false;
+                            await ReportUsageIfPresentAsync(root, onUsage);
+                            ThrowIfResponseTruncated(root);
+                            if (usesChatGptPlan)
+                                throw ChatGptStreamError(root, eventType, response);
+                            break;
+
+                        case "error" when usesChatGptPlan:
+                            throw ChatGptStreamError(root, eventType, response);
+
                         case "response.function_call_arguments.delta":
+                            if (completion.Reasoning != null || usesChatGptPlan)
+                            {
+                                if (completion.OnBufferedNativeToolCall is { } buffered &&
+                                    root.TryGetProperty("delta", out var argumentChunk) && argumentChunk.ValueKind == JsonValueKind.String)
+                                {
+                                    await buffered(argumentChunk.GetString()!);
+                                }
+                                break;
+                            }
                             if (root.TryGetProperty("delta", out var argumentsDelta) &&
                                 argumentsDelta.ValueKind == JsonValueKind.String)
                             {
@@ -445,6 +506,36 @@ namespace TxtAIEditor.Core.Services.LLM
                 }
             }
 
+            if (usesChatGptPlan && !receivedCompletion)
+                throw OpenAIChatGptOAuth.Error("ChatGptOAuthInterrupted", "The ChatGPT response stream ended before completion.");
+
+            if (completion.Reasoning != null)
+            {
+                LlmNativeTurn? turn = canCapture
+                    ? CaptureTurn(completion, ResolveOutput(finalItems, completedItems)) : null;
+                if (turn is { Calls.Count: > 0 })
+                {
+                    if (!hasToolCalls && onNativeToolCall != null) await onNativeToolCall();
+                    await onChunk("\n\n" + LlmNativeTurn.FormatCalls(turn.Calls));
+                }
+                return;
+            }
+
+            if (usesChatGptPlan)
+            {
+                var calls = (finalItems ?? completedItems.Values.ToArray())
+                    .Where(item => LlmNativeCall.ReadString(item, "type") == "function_call")
+                    .Select(item => LlmNativeCall.Read(completion.Tools, item, "call_id", "arguments"))
+                    .OfType<LlmNativeCall>();
+                string toolCalls = LlmNativeTurn.FormatCalls(calls);
+                if (toolCalls.Length > 0)
+                {
+                    if (!hasToolCalls && onNativeToolCall != null) await onNativeToolCall();
+                    await onChunk("\n\n" + toolCalls);
+                }
+                return;
+            }
+
             if (hasToolCalls)
             {
                 if (!toolAccumulator.SentStartTag)
@@ -478,6 +569,195 @@ namespace TxtAIEditor.Core.Services.LLM
                 "disabled" or "none" or "low" or "medium" or "high" => level,
                 _ => null
             };
+        }
+
+        private static Task<HttpResponseMessage> SendCompletionAsync(HttpClient client, LlmCompletionRequest completion,
+            string requestUrl, Dictionary<string, object> payload, Action<HttpRequestMessage>? configureRequest, bool usesChatGptPlan = false)
+        {
+            JsonElement? planTools = null;
+            string snapshotHeader = string.Empty;
+            string snapshot = string.Empty;
+            string currentTime = string.Empty;
+            bool explicitCache = usesChatGptPlan && SupportsExplicitPromptCaching(completion.Model);
+            string history = completion.UserContent;
+            if (usesChatGptPlan)
+            {
+                if (payload.Remove("tools", out var tools))
+                    planTools = JsonSerializer.SerializeToElement(new { type = "additional_tools", role = "developer", tools });
+                payload.Remove("instructions");
+                if (completion.AgentPromptBoundaries is { } boundaries)
+                {
+                    history = completion.UserContent[..boundaries.SnapshotStart];
+                    snapshotHeader = completion.UserContent[boundaries.SnapshotStart..boundaries.SnapshotContentStart];
+                    snapshot = completion.UserContent[boundaries.SnapshotContentStart..boundaries.TimeStart];
+                    currentTime = completion.UserContent[boundaries.TimeStart..];
+                }
+                payload["input"] = BuildInputArray(history, completion.Attachments);
+                payload["prompt_cache_key"] = BuildChatGptCacheKey(completion);
+                if (explicitCache)
+                    payload["prompt_cache_options"] = new { mode = "explicit" };
+            }
+
+            async Task<HttpResponseMessage> SendAsync()
+            {
+                var requestPayload = payload;
+                if (usesChatGptPlan)
+                {
+                    requestPayload = new(payload)
+                    {
+                        ["input"] = BuildChatGptInput(completion, (JsonElement[])payload["input"], planTools,
+                            snapshotHeader, snapshot, currentTime, explicitCache)
+                    };
+                }
+                using var request = CreateRequest(requestUrl, completion.ApiKey, requestPayload, configureRequest);
+                return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, completion.CancellationToken);
+            }
+
+            if (completion.Reasoning is not { } reasoning) return SendAsync();
+
+            JsonElement[]? cachedInput = !usesChatGptPlan && payload.ContainsKey("prompt_cache_options")
+                ? JsonSerializer.SerializeToElement(payload["input"]).EnumerateArray().ToArray() : null;
+            // Current workspace state and time are attached after replaying the history.
+            return reasoning.SendAsync(completion with { UserContent = history }, requestUrl, LlmApiTypes.Responses,
+                (text, images) => cachedInput != null && text == completion.UserContent
+                    ? cachedInput : BuildInputArray(text, images ? completion.Attachments : null),
+                (exchange, include) =>
+                {
+                    payload["input"] = exchange.Input;
+                    if (include)
+                    {
+                        payload["include"] = new[] { "reasoning.encrypted_content" };
+                    }
+                    else
+                    {
+                        payload.Remove("include");
+                    }
+                    return SendAsync();
+                }, requestEncryptedContent: true);
+        }
+
+        private static JsonElement[] BuildInputArray(string text, IReadOnlyList<LlmMessageAttachment>? attachments)
+        {
+            var input = BuildInput(text, attachments);
+            return input is string plain
+                ? [JsonSerializer.SerializeToElement(new { role = "user", content = plain })]
+                : JsonSerializer.SerializeToElement(input).EnumerateArray().ToArray();
+        }
+
+        private static string BuildChatGptCacheKey(LlmCompletionRequest completion)
+        {
+            string scope = completion.SessionId ?? completion.SystemPrompt;
+            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{completion.CredentialScope}\n{completion.Model}\n{scope}"));
+            return "txtaieditor:" + Convert.ToHexString(hash.AsSpan(0, 16)).ToLowerInvariant();
+        }
+
+        private static List<JsonElement> BuildChatGptInput(LlmCompletionRequest completion, JsonElement[] history,
+            JsonElement? tools, string snapshotHeader, string snapshot, string currentTime, bool explicitCache)
+        {
+            var input = new List<JsonElement>(history.Length + 3);
+            if (!string.IsNullOrWhiteSpace(completion.SystemPrompt))
+                input.Add(BuildChatGptMessage("developer", (object[])[BuildPromptCachingTextBlock(completion.SystemPrompt, explicitCache)]));
+            if (tools is { } declaration) input.Add(declaration);
+
+            foreach (JsonElement item in history)
+            {
+                if (explicitCache && completion.AgentPromptBoundaries is { } boundaries &&
+                    LlmNativeCall.ReadString(item, "role") == "user" && item.TryGetProperty("content", out var content))
+                {
+                    var textPart = content.ValueKind == JsonValueKind.Array ? content.EnumerateArray().FirstOrDefault() : content;
+                    string? text = textPart.ValueKind == JsonValueKind.String ? textPart.GetString() : LlmNativeCall.ReadString(textPart, "text");
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        var blocks = new List<object>();
+                        if (text.StartsWith("[Fixed prompt context]", StringComparison.Ordinal) && boundaries.HistoryStart <= text.Length)
+                        {
+                            blocks.Add(BuildPromptCachingTextBlock(text[..boundaries.HistoryStart], addBreakpoint: true));
+                            text = text[boundaries.HistoryStart..];
+                        }
+                        var conversation = SplitConversationBlocks(text);
+                        for (int index = 0; index < conversation.Count; index++)
+                            blocks.Add(BuildPromptCachingTextBlock(conversation[index], addBreakpoint: index == 0 || index >= conversation.Count - 48));
+                        if (content.ValueKind == JsonValueKind.Array)
+                            blocks.AddRange(content.EnumerateArray().Skip(1).Select(part => (object)part));
+                        input.Add(BuildChatGptMessage("user", blocks));
+                        continue;
+                    }
+                }
+                input.Add(item);
+            }
+
+            if (currentTime.Length > 0)
+                input.Add(BuildChatGptMessage("user", (object[])[BuildPromptCachingTextBlock(snapshotHeader, explicitCache),
+                    BuildPromptCachingTextBlock(snapshot, explicitCache),
+                    BuildPromptCachingTextBlock(currentTime, addBreakpoint: false)]));
+            return input;
+        }
+
+        private static JsonElement BuildChatGptMessage(string role, IReadOnlyList<object> blocks) =>
+            JsonSerializer.SerializeToElement(new { type = "message", role, content = blocks });
+
+        private static LlmRequestException ChatGptStreamError(JsonElement root, string eventType, HttpResponseMessage response)
+        {
+            JsonElement details = root.TryGetProperty("response", out var nested) && nested.ValueKind == JsonValueKind.Object ? nested : root;
+            JsonElement error = details.TryGetProperty("error", out var nestedError) ? nestedError : details;
+            string? code = LlmNativeCall.ReadString(error, "code");
+            string? message = LlmNativeCall.ReadString(error, "message");
+            if (code == "subscription_sharing_usage_limit_exceeded")
+                message = OpenAIChatGptSession.UsageLimitMessage();
+            if (message == null && details.TryGetProperty("incomplete_details", out var incomplete))
+                message = LlmNativeCall.ReadString(incomplete, "reason");
+            string label = string.Format(LocalizedServiceMessages.Get("ChatGptOAuthStreamFailed", "ChatGPT response did not complete ({0})."), code ?? eventType);
+            string requestId = response.Headers.TryGetValues("x-request-id", out var ids) ? ids.FirstOrDefault() ?? string.Empty : string.Empty;
+            string diagnostic = string.IsNullOrEmpty(requestId) ? string.Empty : $" [request ID: {requestId}]";
+            return new LlmRequestException($"{label} {message}{diagnostic}".TrimEnd());
+        }
+
+        private static IEnumerable<JsonElement> ResolveOutput(JsonElement[]? finalItems,
+            SortedDictionary<int, JsonElement> completedItems)
+        {
+            if (finalItems is not { Length: > 0 }) return completedItems.Values;
+
+            // Some compatible streams include the encrypted field only on the item event.
+            for (int index = 0; index < finalItems.Length; index++)
+            {
+                JsonElement item = finalItems[index];
+                if (LlmNativeCall.ReadString(item, "type") == "reasoning" &&
+                    string.IsNullOrEmpty(LlmNativeCall.ReadString(item, "encrypted_content")) &&
+                    completedItems.TryGetValue(index, out var completed) &&
+                    LlmNativeCall.ReadString(item, "id") == LlmNativeCall.ReadString(completed, "id") &&
+                    !string.IsNullOrEmpty(LlmNativeCall.ReadString(completed, "encrypted_content")))
+                {
+                    finalItems[index] = completed;
+                }
+            }
+            return finalItems;
+        }
+
+        private static LlmNativeTurn? CaptureTurn(LlmCompletionRequest completion, IEnumerable<JsonElement> items)
+        {
+            if (completion.Reasoning is not { } reasoning) return null;
+
+            var output = new List<JsonElement>();
+            var calls = new List<LlmNativeCall>();
+            foreach (JsonElement item in items)
+            {
+                if (item.TryGetProperty("type", out var type))
+                {
+                    if (type.ValueEquals("reasoning") &&
+                        string.IsNullOrEmpty(LlmNativeCall.ReadString(item, "encrypted_content")))
+                    {
+                        continue;
+                    }
+                    if (type.ValueEquals("function_call"))
+                    {
+                        var call = LlmNativeCall.Read(completion.Tools, item, "call_id", "arguments");
+                        if (call == null) return null;
+                        calls.Add(call);
+                    }
+                }
+                output.Add(item.Clone());
+            }
+            return reasoning.Capture(output.ToArray(), calls);
         }
 
         private static HttpRequestMessage CreateRequest(

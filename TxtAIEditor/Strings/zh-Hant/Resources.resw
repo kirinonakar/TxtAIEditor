@@ -470,8 +470,101 @@
   <data name="SettingsLlmLoadOpenAIOAuthModels" xml:space="preserve">
     <value>載入 OpenAI OAuth 模型</value>
   </data>
-  <data name="SettingsLlmOpenAIOAuthInfo" xml:space="preserve">
-    <value>OpenAI OAuth 從指定的 endpoint 載入模型列表</value>
+  <data name="ChatGptOAuthContinue" xml:space="preserve">
+    <value>使用 ChatGPT 繼續</value>
+  </data>
+  <data name="ChatGptOAuthAccount" xml:space="preserve">
+    <value>ChatGPT 帳號</value>
+  </data>
+  <data name="ChatGptOAuthSignOut" xml:space="preserve">
+    <value>登出</value>
+  </data>
+  <data name="ChatGptOAuthDisconnected" xml:space="preserve">
+    <value>尚未連結 ChatGPT 帳號。</value>
+  </data>
+  <data name="ChatGptOAuthConnected" xml:space="preserve">
+    <value>正在使用 ChatGPT 方案 · {0}</value>
+  </data>
+  <data name="ChatGptOAuthConnectedWithoutPlan" xml:space="preserve">
+    <value>ChatGPT 方案用量權限已關閉 · {0}</value>
+  </data>
+  <data name="ChatGptOAuthReadFailed" xml:space="preserve">
+    <value>無法讀取已儲存的 ChatGPT 連線。</value>
+  </data>
+  <data name="ChatGptOAuthManageUsage" xml:space="preserve">
+    <value>管理 ChatGPT 用量</value>
+  </data>
+  <data name="ChatGptOAuthCancel" xml:space="preserve">
+    <value>取消登入</value>
+  </data>
+  <data name="ChatGptOAuthWaiting" xml:space="preserve">
+    <value>請在瀏覽器中完成登入。</value>
+  </data>
+  <data name="ChatGptOAuthActionFailed" xml:space="preserve">
+    <value>ChatGPT 連線錯誤 · {0}</value>
+  </data>
+  <data name="ChatGptOAuthEnablePlan" xml:space="preserve">
+    <value>允許使用 ChatGPT 方案</value>
+  </data>
+  <data name="ChatGptOAuthUseAccount" xml:space="preserve">
+    <value>使用此帳號</value>
+  </data>
+  <data name="ChatGptOAuthSignInAgain" xml:space="preserve">
+    <value>重新登入</value>
+  </data>
+  <data name="ChatGptOAuthRevokeUnconfirmed" xml:space="preserve">
+    <value>已從此裝置登出。可在 ChatGPT 用量設定中解除應用程式連結。</value>
+  </data>
+  <data name="ChatGptOAuthInvalidCallback" xml:space="preserve">
+    <value>登入回呼無效。</value>
+  </data>
+  <data name="ChatGptOAuthBrowserComplete" xml:space="preserve">
+    <value>登入完成。請返回 TxtAIEditor。</value>
+  </data>
+  <data name="ChatGptOAuthBrowserFailed" xml:space="preserve">
+    <value>登入未完成。請返回 TxtAIEditor 查看詳細資料。</value>
+  </data>
+  <data name="ChatGptOAuthBrowserFailedToOpen" xml:space="preserve">
+    <value>無法開啟預設瀏覽器以登入 ChatGPT。</value>
+  </data>
+  <data name="ChatGptOAuthInvalidIdentity" xml:space="preserve">
+    <value>OpenAI 未傳回有效的 ID 權杖。</value>
+  </data>
+  <data name="ChatGptOAuthTokenFailed" xml:space="preserve">
+    <value>OpenAI 無法簽發 ChatGPT 認證資訊（HTTP {0}）。</value>
+  </data>
+  <data name="ChatGptOAuthTimedOut" xml:space="preserve">
+    <value>ChatGPT 登入逾時。請重試。</value>
+  </data>
+  <data name="ChatGptOAuthDeclined" xml:space="preserve">
+    <value>ChatGPT 登入遭拒或未獲授權。</value>
+  </data>
+  <data name="ChatGptOAuthDifferentAccount" xml:space="preserve">
+    <value>登入的 ChatGPT 帳號與已儲存的註冊資料不符。</value>
+  </data>
+  <data name="ChatGptOAuthInvalidModels" xml:space="preserve">
+    <value>OpenAI 傳回的 ChatGPT 模型清單無效。</value>
+  </data>
+  <data name="ChatGptOAuthUsageLimit" xml:space="preserve">
+    <value>已達 ChatGPT 用量上限。請前往 {0} 管理用量。</value>
+  </data>
+  <data name="ChatGptOAuthInvalidTokens" xml:space="preserve">
+    <value>OpenAI 的 ChatGPT 權杖回應缺少必要資訊。</value>
+  </data>
+  <data name="ChatGptOAuthPlanDisabled" xml:space="preserve">
+    <value>請在 OpenAI OAuth 設定中允許此帳號使用 ChatGPT 方案。</value>
+  </data>
+  <data name="ChatGptOAuthSignInRequired" xml:space="preserve">
+    <value>請在 OpenAI OAuth 設定中連結 ChatGPT 帳號。</value>
+  </data>
+  <data name="ChatGptOAuthModelRequired" xml:space="preserve">
+    <value>請在設定中選取可用的 ChatGPT 模型。</value>
+  </data>
+  <data name="ChatGptOAuthInterrupted" xml:space="preserve">
+    <value>ChatGPT 回應完成前串流已結束。</value>
+  </data>
+  <data name="ChatGptOAuthStreamFailed" xml:space="preserve">
+    <value>ChatGPT 回應未完成（{0}）。</value>
   </data>
   <data name="SettingsLlmThinkingLevel" xml:space="preserve">
     <value>思考級別 (Thinking Level)</value>

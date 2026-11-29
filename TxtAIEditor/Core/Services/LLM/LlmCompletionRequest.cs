@@ -21,9 +21,15 @@ namespace TxtAIEditor.Core.Services.LLM
         public Func<Task>? OnNativeToolCall { get; init; }
         internal Func<string, Task>? OnBufferedNativeToolCall { get; init; }
         public Func<string, Task>? OnApiType { get; init; }
-        internal GeminiToolRequest? GeminiTools { get; init; }
+        internal string Provider { get; init; } = string.Empty;
+        internal string? CredentialScope { get; init; }
+        internal string? SessionId { get; init; }
+        internal LlmAgentPromptBoundaries? AgentPromptBoundaries { get; init; }
+        internal LlmReasoningRequest? Reasoning { get; init; }
 
         // The generated record formatter would otherwise expose credentials/prompts.
         public override string ToString() => nameof(LlmCompletionRequest);
     }
+
+    internal readonly record struct LlmAgentPromptBoundaries(int HistoryStart, int SnapshotStart, int SnapshotContentStart, int TimeStart);
 }

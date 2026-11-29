@@ -104,7 +104,7 @@ namespace TxtAIEditor.Core.Services.LLM
             string openTabsContext,
             string languageCode = "en-US") =>
             BuildUserContent(fixedContext, conversationTranscript, workspaceContext, selectedText,
-                openTabsContext, languageCode, out _, out _);
+                openTabsContext, languageCode, out _, out _, out _);
 
         internal static string BuildUserContent(
             string fixedContext,
@@ -114,7 +114,8 @@ namespace TxtAIEditor.Core.Services.LLM
             string openTabsContext,
             string languageCode,
             out int transcriptStart,
-            out int transcriptLength)
+            out int transcriptLength,
+            out LlmAgentPromptBoundaries boundaries)
         {
             SplitConversationTranscript(
                 conversationTranscript,
@@ -133,9 +134,11 @@ namespace TxtAIEditor.Core.Services.LLM
             transcriptStart = builder.Length;
             transcriptLength = appendOnlyTranscript.Length;
             builder.AppendLine(appendOnlyTranscript);
+            int snapshotStart = builder.Length;
 
             builder.AppendLine();
             builder.AppendLine("[Transient suffix]");
+            int snapshotContentStart = builder.Length;
 
             if (!string.IsNullOrWhiteSpace(editLedger))
             {
@@ -175,6 +178,7 @@ namespace TxtAIEditor.Core.Services.LLM
             string timeZoneId = System.TimeZoneInfo.Local.Id;
 
             builder.AppendLine();
+            boundaries = new(transcriptStart, snapshotStart, snapshotContentStart, builder.Length);
             builder.AppendLine("[Current time]");
             builder.AppendLine($"{dateTimeStr} ({dayOfWeek}, {timeZoneId})");
 

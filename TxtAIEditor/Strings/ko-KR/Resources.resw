@@ -470,8 +470,101 @@
   <data name="SettingsLlmLoadOpenAIOAuthModels" xml:space="preserve">
     <value>OpenAI OAuth 모델 불러오기</value>
   </data>
-  <data name="SettingsLlmOpenAIOAuthInfo" xml:space="preserve">
-    <value>OpenAI OAuth는 지정된 endpoint에서 모델 목록을 불러옵니다.</value>
+  <data name="ChatGptOAuthContinue" xml:space="preserve">
+    <value>ChatGPT로 계속</value>
+  </data>
+  <data name="ChatGptOAuthAccount" xml:space="preserve">
+    <value>ChatGPT 계정</value>
+  </data>
+  <data name="ChatGptOAuthSignOut" xml:space="preserve">
+    <value>로그아웃</value>
+  </data>
+  <data name="ChatGptOAuthDisconnected" xml:space="preserve">
+    <value>연결된 ChatGPT 계정이 없습니다.</value>
+  </data>
+  <data name="ChatGptOAuthConnected" xml:space="preserve">
+    <value>ChatGPT 구독 사용 중 · {0}</value>
+  </data>
+  <data name="ChatGptOAuthConnectedWithoutPlan" xml:space="preserve">
+    <value>ChatGPT 구독 사용 권한이 꺼져 있습니다 · {0}</value>
+  </data>
+  <data name="ChatGptOAuthReadFailed" xml:space="preserve">
+    <value>저장된 ChatGPT 연결 정보를 읽을 수 없습니다.</value>
+  </data>
+  <data name="ChatGptOAuthManageUsage" xml:space="preserve">
+    <value>ChatGPT 사용량 관리</value>
+  </data>
+  <data name="ChatGptOAuthCancel" xml:space="preserve">
+    <value>로그인 취소</value>
+  </data>
+  <data name="ChatGptOAuthWaiting" xml:space="preserve">
+    <value>브라우저에서 로그인을 완료해 주세요.</value>
+  </data>
+  <data name="ChatGptOAuthActionFailed" xml:space="preserve">
+    <value>ChatGPT 연결 오류 · {0}</value>
+  </data>
+  <data name="ChatGptOAuthEnablePlan" xml:space="preserve">
+    <value>ChatGPT 구독 사용 허용</value>
+  </data>
+  <data name="ChatGptOAuthUseAccount" xml:space="preserve">
+    <value>이 계정 사용</value>
+  </data>
+  <data name="ChatGptOAuthSignInAgain" xml:space="preserve">
+    <value>다시 로그인</value>
+  </data>
+  <data name="ChatGptOAuthRevokeUnconfirmed" xml:space="preserve">
+    <value>이 기기에서 로그아웃했습니다. ChatGPT 사용량 설정에서 앱 연결을 해제할 수 있습니다.</value>
+  </data>
+  <data name="ChatGptOAuthInvalidCallback" xml:space="preserve">
+    <value>로그인 콜백이 올바르지 않습니다.</value>
+  </data>
+  <data name="ChatGptOAuthBrowserComplete" xml:space="preserve">
+    <value>로그인이 완료되었습니다. TxtAIEditor로 돌아가세요.</value>
+  </data>
+  <data name="ChatGptOAuthBrowserFailed" xml:space="preserve">
+    <value>로그인이 완료되지 않았습니다. TxtAIEditor에서 자세한 내용을 확인하세요.</value>
+  </data>
+  <data name="ChatGptOAuthBrowserFailedToOpen" xml:space="preserve">
+    <value>ChatGPT 로그인을 위해 기본 브라우저를 열 수 없습니다.</value>
+  </data>
+  <data name="ChatGptOAuthInvalidIdentity" xml:space="preserve">
+    <value>OpenAI에서 유효한 ID 토큰을 반환하지 않았습니다.</value>
+  </data>
+  <data name="ChatGptOAuthTokenFailed" xml:space="preserve">
+    <value>OpenAI에서 ChatGPT 자격 증명을 발급하지 못했습니다 (HTTP {0}).</value>
+  </data>
+  <data name="ChatGptOAuthTimedOut" xml:space="preserve">
+    <value>ChatGPT 로그인 시간이 초과되었습니다. 다시 시도하세요.</value>
+  </data>
+  <data name="ChatGptOAuthDeclined" xml:space="preserve">
+    <value>ChatGPT 로그인이 거부되었거나 승인을 완료하지 못했습니다.</value>
+  </data>
+  <data name="ChatGptOAuthDifferentAccount" xml:space="preserve">
+    <value>로그인한 ChatGPT 계정이 저장된 등록 정보와 일치하지 않습니다.</value>
+  </data>
+  <data name="ChatGptOAuthInvalidModels" xml:space="preserve">
+    <value>OpenAI에서 올바르지 않은 ChatGPT 모델 목록을 반환했습니다.</value>
+  </data>
+  <data name="ChatGptOAuthUsageLimit" xml:space="preserve">
+    <value>ChatGPT 사용량 한도에 도달했습니다. {0}에서 사용량을 관리하세요.</value>
+  </data>
+  <data name="ChatGptOAuthInvalidTokens" xml:space="preserve">
+    <value>OpenAI의 ChatGPT 토큰 응답에 필수 정보가 누락되었습니다.</value>
+  </data>
+  <data name="ChatGptOAuthPlanDisabled" xml:space="preserve">
+    <value>OpenAI OAuth 설정에서 ChatGPT 구독 사용을 허용해 주세요.</value>
+  </data>
+  <data name="ChatGptOAuthSignInRequired" xml:space="preserve">
+    <value>OpenAI OAuth 설정에서 ChatGPT 계정을 연결해 주세요.</value>
+  </data>
+  <data name="ChatGptOAuthModelRequired" xml:space="preserve">
+    <value>설정에서 사용 가능한 ChatGPT 모델을 선택해 주세요.</value>
+  </data>
+  <data name="ChatGptOAuthInterrupted" xml:space="preserve">
+    <value>ChatGPT 응답이 완료되기 전에 스트림이 종료되었습니다.</value>
+  </data>
+  <data name="ChatGptOAuthStreamFailed" xml:space="preserve">
+    <value>ChatGPT 응답이 완료되지 않았습니다 ({0}).</value>
   </data>
   <data name="SettingsLlmThinkingLevel" xml:space="preserve">
     <value>Thinking Level</value>

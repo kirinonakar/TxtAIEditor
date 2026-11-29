@@ -22,8 +22,9 @@ namespace TxtAIEditor.Core.Services.LLM
 
         public async Task<string> RunAgentAsync(string instruction, string workspaceContext, string selectedText, string mode, Func<string, Task>? onChunk = null, CancellationToken cancellationToken = default, IReadOnlyList<LlmMessageAttachment>? attachments = null, bool isPlanningMode = false, Func<string, Task>? onReasoning = null, IReadOnlyList<LlmTool>? tools = null, bool hasEnabledSkills = false, bool hasEnabledMcp = false, Func<LlmTokenUsage, Task>? onUsage = null, bool allowVisionFallback = false, Func<string, Task<bool>>? onVisionFallbackResult = null, string fixedContext = "", Func<Task>? onNativeToolCall = null, Func<string, Task>? onApiType = null, string? sessionId = null)
         {
-            string langCode = LlmLanguageResolver.Resolve(_settingsService.CurrentSettings);
-            string targetLanguage = _settingsService.CurrentSettings?.LlmTargetLanguage ?? "Default";
+            EditorSettings settings = _settingsService.CurrentSettings;
+            string langCode = LlmLanguageResolver.Resolve(settings);
+            string targetLanguage = settings.LlmTargetLanguage ?? "Default";
             if (string.IsNullOrEmpty(targetLanguage) || targetLanguage.Equals("Default", StringComparison.OrdinalIgnoreCase))
             {
                 targetLanguage = langCode switch
@@ -36,11 +37,14 @@ namespace TxtAIEditor.Core.Services.LLM
                 };
             }
             string systemPrompt = AgentPromptBuilder.BuildSystemPrompt(langCode, isPlanningMode, targetLanguage, hasEnabledSkills, hasEnabledMcp);
-            string userContent = AgentPromptBuilder.BuildUserContent(fixedContext, instruction, workspaceContext, selectedText, string.Empty, langCode);
-            return await _requestExecutor.ExecuteAsync(systemPrompt, userContent, onChunk, cancellationToken, attachments, onReasoning, tools, onUsage, allowVisionFallback, onVisionFallbackResult, onNativeToolCall, onApiType, sessionId);
+            string userContent = AgentPromptBuilder.BuildUserContent(fixedContext, instruction, workspaceContext, selectedText,
+                string.Empty, langCode, out _, out _, out var boundaries);
+            return await _requestExecutor.ExecuteAsync(settings, systemPrompt, userContent, onChunk,
+                cancellationToken, attachments, onReasoning, tools, onUsage, allowVisionFallback, onVisionFallbackResult,
+                onNativeToolCall, onApiType, sessionId, agentPromptBoundaries: boundaries);
         }
 
-        public async Task<string> RunAgentAsync(EditorSettings settings, string instruction, string workspaceContext, string selectedText, string mode, Func<string, Task>? onChunk = null, CancellationToken cancellationToken = default, IReadOnlyList<LlmMessageAttachment>? attachments = null, bool isPlanningMode = false, Func<string, Task>? onReasoning = null, IReadOnlyList<LlmTool>? tools = null, bool hasEnabledSkills = false, bool hasEnabledMcp = false, Func<LlmTokenUsage, Task>? onUsage = null, bool allowVisionFallback = false, Func<string, Task<bool>>? onVisionFallbackResult = null, string fixedContext = "", Func<Task>? onNativeToolCall = null, Func<string, Task>? onApiType = null, string? sessionId = null, GeminiToolConversation? geminiConversation = null, Func<string, Task>? onBufferedNativeToolCall = null)
+        public async Task<string> RunAgentAsync(EditorSettings settings, string instruction, string workspaceContext, string selectedText, string mode, Func<string, Task>? onChunk = null, CancellationToken cancellationToken = default, IReadOnlyList<LlmMessageAttachment>? attachments = null, bool isPlanningMode = false, Func<string, Task>? onReasoning = null, IReadOnlyList<LlmTool>? tools = null, bool hasEnabledSkills = false, bool hasEnabledMcp = false, Func<LlmTokenUsage, Task>? onUsage = null, bool allowVisionFallback = false, Func<string, Task<bool>>? onVisionFallbackResult = null, string fixedContext = "", Func<Task>? onNativeToolCall = null, Func<string, Task>? onApiType = null, string? sessionId = null, LlmReasoningConversation? reasoningConversation = null, Func<string, Task>? onBufferedNativeToolCall = null)
         {
             string langCode = LlmLanguageResolver.Resolve(settings);
             string targetLanguage = settings.LlmTargetLanguage ?? "Default";
@@ -57,10 +61,12 @@ namespace TxtAIEditor.Core.Services.LLM
             }
             string systemPrompt = AgentPromptBuilder.BuildSystemPrompt(langCode, isPlanningMode, targetLanguage, hasEnabledSkills, hasEnabledMcp);
             string userContent = AgentPromptBuilder.BuildUserContent(fixedContext, instruction, workspaceContext, selectedText,
-                string.Empty, langCode, out int transcriptStart, out int transcriptLength);
-            GeminiToolRequest? geminiTools = geminiConversation == null ? null :
-                new GeminiToolRequest(geminiConversation, transcriptStart, transcriptLength);
-            return await _requestExecutor.ExecuteAsync(settings, systemPrompt, userContent, onChunk, cancellationToken, attachments, onReasoning, tools, onUsage, allowVisionFallback, onVisionFallbackResult, onNativeToolCall, onApiType, sessionId, geminiTools, onBufferedNativeToolCall);
+                string.Empty, langCode, out int transcriptStart, out int transcriptLength, out var boundaries);
+            LlmReasoningRequest? reasoningRequest = reasoningConversation == null ? null :
+                new LlmReasoningRequest(reasoningConversation, transcriptStart, transcriptLength);
+            return await _requestExecutor.ExecuteAsync(settings, systemPrompt, userContent, onChunk, cancellationToken, attachments,
+                onReasoning, tools, onUsage, allowVisionFallback, onVisionFallbackResult, onNativeToolCall, onApiType,
+                sessionId, reasoningRequest, onBufferedNativeToolCall, boundaries);
         }
 
     }

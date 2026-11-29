@@ -328,6 +328,7 @@ namespace TxtAIEditor.Controls
                 modelSessionHistory = _promptContextService.PrepareSessionHistoryForPrompt(session.SessionHistoryText);
             }
             context.ModelSessionHistory.Append(modelSessionHistory);
+            context.ReasoningTurns = session.ReasoningTurns;
             return context;
         }
 
@@ -398,7 +399,8 @@ namespace TxtAIEditor.Controls
             bool responseStreamInProgress = false;
             bool sessionClosed = false;
             AgentSubagentCoordinator? orchestration = null;
-            void FinishRun(string? responseLine, AgentRunStatus status = AgentRunStatus.Completed)
+            void FinishRun(string? responseLine, AgentRunStatus status = AgentRunStatus.Completed,
+                LlmNativeTurn? nativeAnswer = null)
             {
                 if (string.IsNullOrEmpty(transcript.DisplayText))
                 {
@@ -406,9 +408,16 @@ namespace TxtAIEditor.Controls
                     transcript.ModelText = runContext.ModelSessionHistory.ToString().TrimEnd() +
                         Environment.NewLine + transcript.DisplayText;
                 }
+                int responseStart = transcript.ModelText.TrimEnd().Length;
                 AgentRunTranscriptRecorder.AppendPromptTranscriptAndResponse(
                     runContext, conversationTurn, transcript.DisplayText,
                     initialTranscript, responseLine, transcript.ModelText);
+                if (nativeAnswer is { Calls.Count: 0 })
+                {
+                    transcript.Reasoning.AddTurn(responseStart, runContext.ModelSessionHistory.ToString().TrimEnd().Length,
+                        nativeAnswer, []);
+                }
+                runContext.ReasoningTurns = transcript.Reasoning.Snapshot();
                 historyReady = true;
                 runContext.Status = status;
             }
@@ -493,8 +502,8 @@ namespace TxtAIEditor.Controls
                 runContext.PlanWorkspaceContext = currentWorkspaceContext;
                 runContext.PlanSelectionContext = runSelectionContext;
                 var initialTranscriptBuilder = new StringBuilder();
-                string sessionHistoryForPrompt = _promptContextService.PrepareSessionHistoryForPrompt(
-                    runContext.ModelSessionHistory.ToString());
+                string sessionHistoryForPrompt = transcript.Reasoning.PrepareTranscript(
+                    runContext.ModelSessionHistory.ToString(), _promptContextService.PrepareSessionHistoryForPrompt);
                 if (!string.IsNullOrWhiteSpace(sessionHistoryForPrompt))
                 {
                     initialTranscriptBuilder.Append(sessionHistoryForPrompt.TrimEnd());
@@ -581,7 +590,7 @@ namespace TxtAIEditor.Controls
                         request.Tools,
                         request.ImageAttachments,
                         cancellationToken,
-                        transcript.GeminiTools,
+                        transcript.Reasoning,
                         deferAnswer: deferAnswer);
                     responseStreamInProgress = false;
                     runContext.ToolCancellationToken.ThrowIfCancellationRequested();
@@ -606,7 +615,7 @@ namespace TxtAIEditor.Controls
                         runContext, streamResult, transcript, retries, orchestration, followUpRequested, isSubagent, deferAnswer);
                     if (stepResponse is AgentFinalAnswer finalAnswer)
                     {
-                        FinishRun(finalAnswer.TranscriptLog);
+                        FinishRun(finalAnswer.TranscriptLog, nativeAnswer: streamResult.NativeTurn);
                         runContext.CurrentRunTranscriptTokens += AgentTokenEstimator.Estimate(finalAnswer.TranscriptLog);
                         completed = true;
                         break;
@@ -639,12 +648,16 @@ namespace TxtAIEditor.Controls
                     {
                         transcript.DisplayText += orchestration.DrainProgressLog();
                     }
-                    if (streamResult.GeminiTurn is { } geminiTurn)
+                    if (streamResult.NativeTurn is { } nativeTurn)
                     {
-                        transcript.GeminiTools?.AddTurn(transcript.ModelText.Length, transcriptUpdate.Text, geminiTurn,
-                            toolCallResults.Where(result => result.NativeCallIndex.HasValue).ToDictionary(
-                                result => result.NativeCallIndex!.Value,
-                                result => (result.ResultForTranscript, IsSuccessfulToolResult(result.Result))));
+                        var results = toolCallResults.Where(result => result.NativeCallIndex.HasValue).ToDictionary(
+                            result => result.NativeCallIndex!.Value,
+                            result => (result.ResultForTranscript, IsSuccessfulToolResult(result.Result)));
+                        int coveredLength = nativeTurn.Calls.Count > 0 ? transcriptUpdate.Text.TrimEnd().Length
+                            : transcriptUpdate.Text.AsSpan(0, transcriptUpdate.ResponseEnd).TrimEnd().Length;
+                        transcript.Reasoning.AddTurn(transcript.ModelText.Length,
+                            transcript.ModelText.Length + coveredLength,
+                            nativeTurn, nativeTurn.BuildResults(results));
                     }
                     transcript.ModelText += transcriptUpdate.Text;
                     runContext.CurrentRunTranscriptTokens += transcriptUpdate.Tokens;
@@ -796,6 +809,7 @@ namespace TxtAIEditor.Controls
                 AgentRunTranscriptRecorder.AppendFailedRun(
                     runContext, conversationTurn, transcript.DisplayText, initialTranscript,
                     transcript.ModelText, responseStreamInProgress, failureMessage);
+                runContext.ReasoningTurns = transcript.Reasoning.Snapshot();
                 historyReady = true;
             }
             finally
@@ -836,6 +850,7 @@ namespace TxtAIEditor.Controls
 
                 activeOpenSession.SessionHistoryText = runContext.SessionHistory.ToString();
                 activeOpenSession.ModelSessionHistoryText = runContext.ModelSessionHistory.ToString();
+                activeOpenSession.ReasoningTurns = runContext.ReasoningTurns;
                 activeOpenSession.SessionHistoryTokenCount = runContext.SessionHistoryTokenCount;
                 activeOpenSession.CurrentRunTranscriptTokens = runContext.CurrentRunTranscriptTokens;
                 activeOpenSession.SessionEdits = runContext.SessionEdits.ToList();
@@ -988,6 +1003,7 @@ namespace TxtAIEditor.Controls
                 session.ActivityText = _displayText.ActivityIdle;
                 session.SessionHistoryText = string.Empty;
                 session.ModelSessionHistoryText = string.Empty;
+                session.ReasoningTurns = [];
                 session.LastAnswerText = string.Empty;
                 session.SessionHistoryTokenCount = 0;
                 session.CurrentRunTranscriptTokens = 0;

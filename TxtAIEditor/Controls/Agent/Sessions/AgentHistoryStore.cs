@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using TxtAIEditor.Core.Services.LLM;
 
 namespace TxtAIEditor.Controls
 {
@@ -23,7 +24,7 @@ namespace TxtAIEditor.Controls
     {
         private sealed record HistoryIndex(List<AgentHistoryEntry> Entries);
         private sealed record Transcript(string SessionHistoryText, string ModelSessionHistoryText,
-            string LastAnswerText, double SessionHistoryTokenCount);
+            string LastAnswerText, double SessionHistoryTokenCount, LlmReasoningTurn[]? ReasoningTurns);
 
         public sealed class OpenHistorySession(AgentHistoryEntry entry, Stream transcript, Stream? edits) : IDisposable
         {
@@ -44,6 +45,7 @@ namespace TxtAIEditor.Controls
                     WorkspaceRoot = Entry.WorkspaceRoot,
                     SessionHistoryText = body.SessionHistoryText,
                     ModelSessionHistoryText = body.ModelSessionHistoryText,
+                    ReasoningTurns = body.ReasoningTurns ?? [],
                     LastAnswerText = body.LastAnswerText,
                     SessionHistoryTokenCount = body.SessionHistoryTokenCount,
                     SessionEdits = sessionEdits
@@ -281,7 +283,7 @@ namespace TxtAIEditor.Controls
         private AgentHistoryEntry WriteSession(AgentHistoryItem item, List<Guid> staged) => new(
             item.Id, item.Timestamp, item.Title, item.Role, item.OrchestratorSessionId, item.WorkspaceRoot,
             WriteItem(new Transcript(item.SessionHistoryText, item.ModelSessionHistoryText, item.LastAnswerText,
-                item.SessionHistoryTokenCount), staged), WriteEdits(item.SessionEdits, staged), item.Selections?.Copy());
+                item.SessionHistoryTokenCount, item.ReasoningTurns), staged), WriteEdits(item.SessionEdits, staged), item.Selections?.Copy());
 
         private Guid? WriteEdits(List<AgentFileEditPreview> edits, List<Guid> staged) =>
             edits.Count > 0 ? WriteItem(edits, staged) : null;

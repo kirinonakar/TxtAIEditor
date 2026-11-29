@@ -76,25 +76,47 @@ namespace TxtAIEditor.Core.Services.LLM
 
             var catalog = new GeminiFunctionCatalog(tools);
             payload["tools"] = catalog.GetTools();
-            if (completion.GeminiTools is { } request)
-            {
-                payload["contents"] = request.Conversation.BuildContents(completion.UserContent,
-                    request.TranscriptStart, request.TranscriptLength, text => BuildUserParts(text, completion.Attachments));
-            }
             return catalog;
         }
 
-        private static async Task NotifyFunctionTurnAsync(LlmCompletionRequest completion, GeminiFunctionTurn turn)
+        private static void CaptureTurn(LlmCompletionRequest completion, IReadOnlyList<JsonElement> parts,
+            IReadOnlyList<LlmNativeCall> calls)
         {
-            completion.CancellationToken.ThrowIfCancellationRequested();
-            if (completion.GeminiTools is { } request)
+            if (completion.Reasoning == null ||
+                (calls.Count == 0 && parts.Any(part => part.TryGetProperty("functionCall", out _))))
             {
-                request.Conversation.PendingTurn = turn;
+                return;
             }
-            if (completion.OnNativeToolCall != null)
+            completion.Reasoning.Capture(
+                [JsonSerializer.SerializeToElement(new { role = "model", parts })], calls);
+        }
+
+        internal Action<HttpRequestMessage>? ConfigureRequest { get; init; }
+        internal bool UseBearerAuthentication { get; init; }
+
+        private Task<HttpResponseMessage> SendCompletionAsync(LlmCompletionRequest completion, string baseUrl,
+            string requestUrl, Dictionary<string, object> payload)
+        {
+            async Task<HttpResponseMessage> SendAsync()
             {
-                await completion.OnNativeToolCall();
+                using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+                if (UseBearerAuthentication)
+                    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", completion.ApiKey);
+                else
+                    request.Headers.Add("x-goog-api-key", completion.ApiKey);
+                ConfigureRequest?.Invoke(request);
+                request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+                return await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, completion.CancellationToken);
             }
+
+            return completion.Reasoning is not { } reasoning ? SendAsync() :
+                reasoning.SendAsync(completion, baseUrl, LlmApiTypes.GeminiGenerateContent,
+                    (text, images) => [JsonSerializer.SerializeToElement(new { role = "user", parts = BuildUserParts(text, images ? completion.Attachments : null) })],
+                    (exchange, _) =>
+                    {
+                        payload["contents"] = exchange.Input;
+                        return SendAsync();
+                    });
         }
 
         private static bool IsTruncated(JsonElement candidate) =>
@@ -406,13 +428,8 @@ namespace TxtAIEditor.Core.Services.LLM
             string requestUrl = BuildGeminiUrl(baseUrl, model, false);
             var (payload, functionCatalog) = await BuildPayloadAsync(completion);
 
-            using (var request = new HttpRequestMessage(HttpMethod.Post, requestUrl))
             {
-                request.Headers.Add("x-goog-api-key", apiKey);
-                string jsonPayload = JsonSerializer.Serialize(payload);
-                request.Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-
-                using (var response = await _httpClient.SendAsync(request, cancellationToken))
+                using (var response = await SendCompletionAsync(completion, baseUrl, requestUrl, payload))
                 {
                     string responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
                     if (!response.IsSuccessStatusCode)
@@ -434,12 +451,18 @@ namespace TxtAIEditor.Core.Services.LLM
                             if (firstCandidate.TryGetProperty("content", out var candidateContent) &&
                                 candidateContent.TryGetProperty("parts", out var parts) && parts.GetArrayLength() > 0)
                             {
-                                if (functionCatalog?.ReadTurn(parts.EnumerateArray().Select(part => part.Clone()).ToArray()) is { } turn)
+                                JsonElement[] modelParts = parts.EnumerateArray().ToArray();
+                                IReadOnlyList<LlmNativeCall> nativeCalls = functionCatalog?.ReadCalls(modelParts) ?? [];
+                                if (!IsTruncated(firstCandidate))
                                 {
-                                    await NotifyFunctionTurnAsync(completion, turn);
-                                    string text = string.Concat(turn.ModelParts.Where(part => !IsThought(part) &&
+                                    CaptureTurn(completion, modelParts, nativeCalls);
+                                }
+                                if (nativeCalls.Count > 0)
+                                {
+                                    if (completion.OnNativeToolCall is { } notify) await notify();
+                                    string text = string.Concat(modelParts.Where(part => !IsThought(part) &&
                                         part.TryGetProperty("text", out _)).Select(part => part.GetProperty("text").GetString()));
-                                    string calls = GeminiFunctionCatalog.FormatCalls(turn);
+                                    string calls = LlmNativeTurn.FormatCalls(nativeCalls);
                                     return string.IsNullOrWhiteSpace(text) ? calls : text.TrimEnd() + "\n\n" + calls;
                                 }
 
@@ -525,13 +548,8 @@ namespace TxtAIEditor.Core.Services.LLM
 
             var (payload, functionCatalog) = await BuildPayloadAsync(completion);
 
-            using (var request = new HttpRequestMessage(HttpMethod.Post, requestUrl))
             {
-                request.Headers.Add("x-goog-api-key", apiKey);
-                string jsonPayload = JsonSerializer.Serialize(payload);
-                request.Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-
-                using (var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+                using (var response = await SendCompletionAsync(completion, baseUrl, requestUrl, payload))
                 {
                     if (!response.IsSuccessStatusCode)
                     {
@@ -547,7 +565,7 @@ namespace TxtAIEditor.Core.Services.LLM
                         _inThought = false;
                         _thoughtBuffer = string.Empty;
                         bool usedThoughtAwareProcessing = false;
-                        var modelParts = functionCatalog == null ? null : new List<JsonElement>();
+                        var modelParts = functionCatalog != null || completion.Reasoning != null ? new List<JsonElement>() : null;
                         bool hasAnswerText = false;
                         async Task EmitTextAsync(string text)
                         {
@@ -573,6 +591,10 @@ namespace TxtAIEditor.Core.Services.LLM
                                     if (root.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
                                     {
                                         var firstCandidate = candidates[0];
+                                        if (modelParts != null && IsTruncated(firstCandidate))
+                                        {
+                                            throw new ResponseTruncatedException();
+                                        }
                                         if (firstCandidate.TryGetProperty("content", out var candidateContent) &&
                                             candidateContent.TryGetProperty("parts", out var parts) && parts.GetArrayLength() > 0)
                                         {
@@ -632,10 +654,15 @@ namespace TxtAIEditor.Core.Services.LLM
                             cancellationToken.ThrowIfCancellationRequested();
                             await FlushGemma4StreamAsync(EmitTextAsync, onReasoning);
                         }
-                        if (modelParts != null && functionCatalog?.ReadTurn(modelParts) is { } turn)
+                        if (modelParts is { Count: > 0 })
                         {
-                            await NotifyFunctionTurnAsync(completion, turn);
-                            await onChunk((hasAnswerText ? "\n\n" : string.Empty) + GeminiFunctionCatalog.FormatCalls(turn));
+                            IReadOnlyList<LlmNativeCall> calls = functionCatalog?.ReadCalls(modelParts) ?? [];
+                            CaptureTurn(completion, modelParts, calls);
+                            if (calls.Count > 0)
+                            {
+                                if (completion.OnNativeToolCall is { } notify) await notify();
+                                await onChunk((hasAnswerText ? "\n\n" : string.Empty) + LlmNativeTurn.FormatCalls(calls));
+                            }
                         }
                     }
                 }

@@ -50,12 +50,12 @@ namespace TxtAIEditor.Controls
             IReadOnlyList<LlmTool> agentToolsList,
             IReadOnlyList<LlmMessageAttachment> imageAttachments,
             CancellationToken cancellationToken,
-            GeminiToolConversation? geminiConversation,
+            LlmReasoningConversation? reasoningConversation,
             bool deferAnswer = false)
         {
-            if (geminiConversation != null)
+            if (reasoningConversation != null)
             {
-                geminiConversation.PendingTurn = null;
+                reasoningConversation.PendingTurn = null;
             }
             string thinkingLabel = _getString("AgentActivityThinking", "생각중");
             var requestThinking = new ThinkingProgress(_displayText);
@@ -507,7 +507,7 @@ namespace TxtAIEditor.Controls
                         return Task.CompletedTask;
                     },
                     sessionId: runContext.SessionId,
-                    geminiConversation: geminiConversation,
+                    reasoningConversation: reasoningConversation,
                     onBufferedNativeToolCall: async call =>
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -674,7 +674,7 @@ namespace TxtAIEditor.Controls
                 HeldPotentialToolCallText = heldPotentialToolCallText,
                 VisibleTextFlushed = visibleTextFlushed,
                 UsedNativeFunctionToolCall = nativeFunctionToolCallDetected,
-                GeminiTurn = geminiConversation?.PendingTurn
+                NativeTurn = reasoningConversation?.PendingTurn
             };
         }
 
@@ -705,6 +705,6 @@ namespace TxtAIEditor.Controls
         public bool HeldPotentialToolCallText { get; init; }
         public bool VisibleTextFlushed { get; init; }
         public bool UsedNativeFunctionToolCall { get; init; }
-        public GeminiFunctionTurn? GeminiTurn { get; init; }
+        public LlmNativeTurn? NativeTurn { get; init; }
     }
 }

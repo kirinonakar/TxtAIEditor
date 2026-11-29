@@ -28,7 +28,7 @@ namespace TxtAIEditor.Controls
         private sealed record SessionBody(string PromptText, string OutputText, string ActivityText,
             string SessionHistoryText, string ModelSessionHistoryText, string LastAnswerText,
             List<AgentAttachmentState> Attachments, List<AgentChatPrompt> ChatPrompts,
-            List<AgentChatOutputRange> ChatHiddenOutput);
+            List<AgentChatOutputRange> ChatHiddenOutput, LlmReasoningTurn[] ReasoningTurns);
 
         private AgentSessionSpill<SessionBody>? _storedBody;
 
@@ -48,6 +48,7 @@ namespace TxtAIEditor.Controls
         public string ActivityText { get; set; } = string.Empty;
         public string SessionHistoryText { get; set; } = string.Empty;
         public string ModelSessionHistoryText { get; set; } = string.Empty;
+        public LlmReasoningTurn[] ReasoningTurns { get; set; } = [];
         public string LastAnswerText { get; set; } = string.Empty;
         public string WorkspaceRoot { get; set; } = string.Empty;
         public string? ApprovedPlanWorkspacePin { get; set; }
@@ -76,7 +77,7 @@ namespace TxtAIEditor.Controls
         {
             var body = new SessionBody(PromptText, OutputText, ActivityText,
                 SessionHistoryText, ModelSessionHistoryText, LastAnswerText, Attachments.ToList(),
-                ChatPrompts.ToList(), ChatHiddenOutput.ToList());
+                ChatPrompts.ToList(), ChatHiddenOutput.ToList(), ReasoningTurns);
             var stored = await Task.Run(() => AgentSessionSpill<SessionBody>.Write(body));
             if (!canPark())
             {
@@ -92,6 +93,7 @@ namespace TxtAIEditor.Controls
             ActivityText = string.Empty;
             SessionHistoryText = string.Empty;
             ModelSessionHistoryText = string.Empty;
+            ReasoningTurns = [];
             LastAnswerText = string.Empty;
             Attachments = new();
             SessionEdits = new();
@@ -112,6 +114,7 @@ namespace TxtAIEditor.Controls
             ActivityText = body.ActivityText;
             SessionHistoryText = body.SessionHistoryText;
             ModelSessionHistoryText = body.ModelSessionHistoryText;
+            ReasoningTurns = body.ReasoningTurns;
             LastAnswerText = body.LastAnswerText;
             Attachments = body.Attachments;
             DiscardStoredBody();
@@ -146,6 +149,7 @@ namespace TxtAIEditor.Controls
             ParentCancellationToken.IsCancellationRequested ? ParentCancellationToken : CancellationToken;
         public StringBuilder SessionHistory { get; } = new();
         public StringBuilder ModelSessionHistory { get; } = new();
+        public LlmReasoningTurn[] ReasoningTurns { get; set; } = [];
         public StringBuilder RetryDebugHistory { get; } = new();
         public double SessionHistoryTokenCount { get; set; }
         public double CurrentRunTranscriptTokens { get; set; }
@@ -269,6 +273,7 @@ namespace TxtAIEditor.Controls
         public string ActivityText { get; set; } = string.Empty;
         public string SessionHistoryText { get; set; } = string.Empty;
         public string ModelSessionHistoryText { get; set; } = string.Empty;
+        public LlmReasoningTurn[] ReasoningTurns { get; set; } = [];
         public string LastAnswerText { get; set; } = string.Empty;
         public string WorkspaceRoot { get; set; } = string.Empty;
         public string PendingPlanPath { get; set; } = string.Empty;
@@ -289,6 +294,7 @@ namespace TxtAIEditor.Controls
                 ActivityText = session.ActivityText,
                 SessionHistoryText = session.SessionHistoryText,
                 ModelSessionHistoryText = session.ModelSessionHistoryText,
+                ReasoningTurns = session.ReasoningTurns,
                 LastAnswerText = session.LastAnswerText,
                 WorkspaceRoot = session.WorkspaceRoot,
                 PendingPlanPath = session.PendingPlanPath,

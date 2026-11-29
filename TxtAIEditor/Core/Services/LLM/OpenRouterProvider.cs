@@ -146,14 +146,8 @@ namespace TxtAIEditor.Core.Services.LLM
                 };
             }
 
-            string jsonPayload = JsonSerializer.Serialize(payloadDict);
-            using (var request = new HttpRequestMessage(HttpMethod.Post, requestUrl))
             {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-                ConfigureOpenRouterRequest(request);
-                request.Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-
-                using (var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+                using (var response = await SendChatAsync(completion, requestUrl, payloadDict))
                 {
                     if (!response.IsSuccessStatusCode)
                     {
@@ -163,6 +157,7 @@ namespace TxtAIEditor.Core.Services.LLM
 
                     var toolAccumulator = new StreamToolCallAccumulator();
                     bool hasToolCalls = false;
+                    var native = completion.Reasoning == null ? null : new OpenRouterStreamMessage();
 
                     using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken))
                     using (var reader = new LlmSseReader(stream))
@@ -196,6 +191,29 @@ namespace TxtAIEditor.Core.Services.LLM
                                             {
                                                 cancellationToken.ThrowIfCancellationRequested();
                                                 await onReasoning(reasoningText);
+                                            }
+
+                                            if (native != null)
+                                            {
+                                                native.Append(delta, LlmNativeCall.ReadString(firstChoice, "finish_reason"));
+                                                if (LlmNativeCall.ReadString(delta, "content") is { Length: > 0 } answer)
+                                                {
+                                                    await onChunk(answer);
+                                                }
+                                                if (delta.TryGetProperty("tool_calls", out var nativeCalls) &&
+                                                    nativeCalls.ValueKind == JsonValueKind.Array && nativeCalls.GetArrayLength() > 0)
+                                                {
+                                                    if (!hasToolCalls)
+                                                    {
+                                                        hasToolCalls = true;
+                                                        if (onNativeToolCall != null) await onNativeToolCall();
+                                                    }
+                                                    if (completion.OnBufferedNativeToolCall is { } buffered)
+                                                    {
+                                                        await buffered(nativeCalls.GetRawText());
+                                                    }
+                                                }
+                                                continue;
                                             }
 
                                             if (delta.TryGetProperty("tool_calls", out var toolCalls) && toolCalls.ValueKind == JsonValueKind.Array && toolCalls.GetArrayLength() > 0)
@@ -268,7 +286,14 @@ namespace TxtAIEditor.Core.Services.LLM
                             }
                         }
 
-                        if (hasToolCalls)
+                        if (native != null)
+                        {
+                            if (native.Capture(completion) is { Calls.Count: > 0 } turn)
+                            {
+                                await onChunk("\n\n" + LlmNativeTurn.FormatCalls(turn.Calls));
+                            }
+                        }
+                        else if (hasToolCalls)
                         {
                             if (!toolAccumulator.SentStartTag)
                             {
@@ -283,6 +308,29 @@ namespace TxtAIEditor.Core.Services.LLM
                     }
                 }
             }
+        }
+
+        private Task<HttpResponseMessage> SendChatAsync(LlmCompletionRequest completion, string requestUrl,
+            Dictionary<string, object> payload)
+        {
+            async Task<HttpResponseMessage> SendAsync()
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", completion.ApiKey);
+                ConfigureOpenRouterRequest(request);
+                request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+                return await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, completion.CancellationToken);
+            }
+
+            return completion.Reasoning is not { } reasoning ? SendAsync() :
+                reasoning.SendAsync(completion, requestUrl, LlmApiTypes.ChatCompletions,
+                    (text, images) => [JsonSerializer.SerializeToElement(new { role = "user", content = BuildUserContent(text, images ? completion.Attachments : null) })],
+                    (exchange, _) =>
+                    {
+                        payload["messages"] = exchange.Input.Prepend(
+                            JsonSerializer.SerializeToElement(new { role = "system", content = completion.SystemPrompt })).ToArray();
+                        return SendAsync();
+                    });
         }
 
         private static bool IsKimiModel(string model)

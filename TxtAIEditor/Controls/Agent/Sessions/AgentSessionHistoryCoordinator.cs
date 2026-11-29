@@ -56,6 +56,7 @@ namespace TxtAIEditor.Controls
             historyText = AgentRunTranscriptService.ConvertUserRequestMarkersForHistory(historyText);
             openSession.SessionHistoryText = historyText;
             openSession.ModelSessionHistoryText = context.ModelSessionHistory.ToString();
+            openSession.ReasoningTurns = context.ReasoningTurns;
             openSession.LastAnswerText = context.LastAnswerText;
             openSession.SessionHistoryTokenCount = context.SessionHistoryTokenCount;
             openSession.CurrentRunTranscriptTokens = context.CurrentRunTranscriptTokens;
@@ -95,6 +96,7 @@ namespace TxtAIEditor.Controls
                 WorkspaceRoot = context.WorkspaceRoot
             };
             checkpoint.SessionHistory.Append(context.SessionHistory);
+            checkpoint.ReasoningTurns = transcript.Reasoning.Snapshot();
             AgentRunTranscriptRecorder.AppendPromptTranscript(checkpoint, conversationTurn,
                 transcript.DisplayText, initialTranscript, transcript.ModelText);
             return CreateHistoryItem(session, checkpoint, checkpoint.SessionHistory.ToString());
@@ -111,6 +113,7 @@ namespace TxtAIEditor.Controls
                 OrchestratorSessionId = session.OrchestratorSessionId,
                 SessionHistoryText = historyText,
                 ModelSessionHistoryText = context.ModelSessionHistory.ToString(),
+                ReasoningTurns = context.ReasoningTurns,
                 LastAnswerText = context.LastAnswerText,
                 SessionHistoryTokenCount = context.SessionHistoryTokenCount,
                 SessionEdits = context.SessionEdits.ToList(),

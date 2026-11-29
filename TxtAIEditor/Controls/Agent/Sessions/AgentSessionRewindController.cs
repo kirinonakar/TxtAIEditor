@@ -181,6 +181,7 @@ namespace TxtAIEditor.Controls
                 : snapshot.ActivityText;
             session.SessionHistoryText = snapshot.SessionHistoryText;
             session.ModelSessionHistoryText = snapshot.ModelSessionHistoryText;
+            session.ReasoningTurns = snapshot.ReasoningTurns;
             session.LastAnswerText = snapshot.LastAnswerText;
             session.SessionHistoryTokenCount = snapshot.SessionHistoryTokenCount;
             session.CurrentRunTranscriptTokens = snapshot.CurrentRunTranscriptTokens;
@@ -215,6 +216,7 @@ namespace TxtAIEditor.Controls
                 OrchestratorSessionId = session.OrchestratorSessionId,
                 SessionHistoryText = session.SessionHistoryText,
                 ModelSessionHistoryText = session.ModelSessionHistoryText,
+                ReasoningTurns = session.ReasoningTurns,
                 LastAnswerText = session.LastAnswerText,
                 SessionHistoryTokenCount = session.SessionHistoryTokenCount,
                 SessionEdits = AgentSessionRewindSnapshot.CloneEdits(session.SessionEdits),

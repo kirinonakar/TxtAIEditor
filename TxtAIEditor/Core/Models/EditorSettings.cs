@@ -81,6 +81,7 @@ namespace TxtAIEditor.Core.Models
         public string LlmModel { get; set; } = "gpt-5.5";
         public string LlmModelGemini { get; set; } = "gemini-flash-lite-latest";
         public string LlmModelOpenAI { get; set; } = "gpt-5.5";
+        public string LlmModelOpenAIOAuth { get; set; } = "";
         public string LlmModelCerebras { get; set; } = "gemma-4-31b";
         public string LlmModelUpstage { get; set; } = "solar-pro4";
         public string LlmModelExaone { get; set; } = Services.SettingsLlmModelCatalog.ExaoneDefaultModel;

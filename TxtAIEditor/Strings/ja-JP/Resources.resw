@@ -470,8 +470,101 @@
   <data name="SettingsLlmLoadOpenAIOAuthModels" xml:space="preserve">
     <value>OpenAI OAuthモデルを取得</value>
   </data>
-  <data name="SettingsLlmOpenAIOAuthInfo" xml:space="preserve">
-    <value>OpenAI OAuthは指定されたendpointからモデルリストを取得します。</value>
+  <data name="ChatGptOAuthContinue" xml:space="preserve">
+    <value>ChatGPTで続行</value>
+  </data>
+  <data name="ChatGptOAuthAccount" xml:space="preserve">
+    <value>ChatGPTアカウント</value>
+  </data>
+  <data name="ChatGptOAuthSignOut" xml:space="preserve">
+    <value>サインアウト</value>
+  </data>
+  <data name="ChatGptOAuthDisconnected" xml:space="preserve">
+    <value>ChatGPTアカウントが接続されていません。</value>
+  </data>
+  <data name="ChatGptOAuthConnected" xml:space="preserve">
+    <value>ChatGPTプランを使用中 · {0}</value>
+  </data>
+  <data name="ChatGptOAuthConnectedWithoutPlan" xml:space="preserve">
+    <value>ChatGPTプランの使用が無効です · {0}</value>
+  </data>
+  <data name="ChatGptOAuthReadFailed" xml:space="preserve">
+    <value>保存したChatGPT接続を読み込めませんでした。</value>
+  </data>
+  <data name="ChatGptOAuthManageUsage" xml:space="preserve">
+    <value>ChatGPTの使用量を管理</value>
+  </data>
+  <data name="ChatGptOAuthCancel" xml:space="preserve">
+    <value>サインインをキャンセル</value>
+  </data>
+  <data name="ChatGptOAuthWaiting" xml:space="preserve">
+    <value>ブラウザーでサインインを完了してください。</value>
+  </data>
+  <data name="ChatGptOAuthActionFailed" xml:space="preserve">
+    <value>ChatGPT接続エラー · {0}</value>
+  </data>
+  <data name="ChatGptOAuthEnablePlan" xml:space="preserve">
+    <value>ChatGPTプランの使用を許可</value>
+  </data>
+  <data name="ChatGptOAuthUseAccount" xml:space="preserve">
+    <value>このアカウントを使用</value>
+  </data>
+  <data name="ChatGptOAuthSignInAgain" xml:space="preserve">
+    <value>再度サインイン</value>
+  </data>
+  <data name="ChatGptOAuthRevokeUnconfirmed" xml:space="preserve">
+    <value>このデバイスでサインアウトしました。ChatGPTの使用量設定からアプリの接続を解除できます。</value>
+  </data>
+  <data name="ChatGptOAuthInvalidCallback" xml:space="preserve">
+    <value>サインインのコールバックが無効です。</value>
+  </data>
+  <data name="ChatGptOAuthBrowserComplete" xml:space="preserve">
+    <value>サインインが完了しました。TxtAIEditorに戻ってください。</value>
+  </data>
+  <data name="ChatGptOAuthBrowserFailed" xml:space="preserve">
+    <value>サインインが完了しませんでした。TxtAIEditorで詳細を確認してください。</value>
+  </data>
+  <data name="ChatGptOAuthBrowserFailedToOpen" xml:space="preserve">
+    <value>ChatGPTにサインインするための既定のブラウザーを開けませんでした。</value>
+  </data>
+  <data name="ChatGptOAuthInvalidIdentity" xml:space="preserve">
+    <value>OpenAIが有効なIDトークンを返しませんでした。</value>
+  </data>
+  <data name="ChatGptOAuthTokenFailed" xml:space="preserve">
+    <value>OpenAIがChatGPTの認証情報を発行できませんでした (HTTP {0})。</value>
+  </data>
+  <data name="ChatGptOAuthTimedOut" xml:space="preserve">
+    <value>ChatGPTへのサインインがタイムアウトしました。再試行してください。</value>
+  </data>
+  <data name="ChatGptOAuthDeclined" xml:space="preserve">
+    <value>ChatGPTへのサインインが拒否されたか、承認できませんでした。</value>
+  </data>
+  <data name="ChatGptOAuthDifferentAccount" xml:space="preserve">
+    <value>サインインしたChatGPTアカウントが保存された登録情報と一致しません。</value>
+  </data>
+  <data name="ChatGptOAuthInvalidModels" xml:space="preserve">
+    <value>OpenAIから無効なChatGPTモデル一覧が返されました。</value>
+  </data>
+  <data name="ChatGptOAuthUsageLimit" xml:space="preserve">
+    <value>ChatGPTの使用上限に達しました。{0}で使用量を管理できます。</value>
+  </data>
+  <data name="ChatGptOAuthInvalidTokens" xml:space="preserve">
+    <value>OpenAIからのChatGPTトークン応答に必要な情報がありません。</value>
+  </data>
+  <data name="ChatGptOAuthPlanDisabled" xml:space="preserve">
+    <value>OpenAI OAuthの設定でChatGPTプランの使用を許可してください。</value>
+  </data>
+  <data name="ChatGptOAuthSignInRequired" xml:space="preserve">
+    <value>OpenAI OAuthの設定でChatGPTアカウントを接続してください。</value>
+  </data>
+  <data name="ChatGptOAuthModelRequired" xml:space="preserve">
+    <value>設定で利用可能なChatGPTモデルを選択してください。</value>
+  </data>
+  <data name="ChatGptOAuthInterrupted" xml:space="preserve">
+    <value>ChatGPTの応答が完了する前にストリームが終了しました。</value>
+  </data>
+  <data name="ChatGptOAuthStreamFailed" xml:space="preserve">
+    <value>ChatGPTの応答が完了しませんでした ({0})。</value>
   </data>
   <data name="SettingsLlmThinkingLevel" xml:space="preserve">
     <value>Thinking Level</value>

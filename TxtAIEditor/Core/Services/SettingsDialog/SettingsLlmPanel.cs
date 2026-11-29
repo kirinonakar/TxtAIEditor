@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -24,6 +25,10 @@ namespace TxtAIEditor.Core.Services
         private readonly ComboBox _visionFallbackModelCombo;
         private readonly ComboBox _visionFallbackThinkingLevelCombo;
         private readonly PasswordBox _llmApiKeyBox;
+        private readonly StackPanel _llmCredentialSettings = new() { Spacing = 6 };
+        private readonly StackPanel _llmApiFormatSettings = new() { Spacing = 6 };
+        private readonly SettingsChatGptAccountPanel _chatGptAccountPanel;
+        private Task? _chatGptModelsLoad;
         private readonly ComboBox _webSearchProviderCombo;
         private readonly PasswordBox _exaApiKeyBox;
         private readonly PasswordBox _keenableApiKeyBox;
@@ -65,6 +70,7 @@ namespace TxtAIEditor.Core.Services
 
             _llmProviderCombo = CreateProviderCombo(settings);
             _lastSelectedProviderName = GetSelectedProviderName();
+            _chatGptAccountPanel = new SettingsChatGptAccountPanel(getString, ReloadChatGptModelsAsync);
             string initialLlmEndpoint = settings.LlmProvider.Equals("Custom", StringComparison.OrdinalIgnoreCase)
                 ? (settings.LlmEndpointCustom ?? string.Empty)
                 : settings.LlmEndpoint;
@@ -72,6 +78,8 @@ namespace TxtAIEditor.Core.Services
             {
                 initialLlmEndpoint = SettingsLlmModelCatalog.ExaoneEndpoint;
             }
+            if (OpenAIChatGptOAuth.IsProvider(_lastSelectedProviderName))
+                initialLlmEndpoint = OpenAIChatGptOAuth.Resource;
             _llmEndpointBox = new TextBox { PlaceholderText = getString("SettingsLlmEndpointPlaceholder", "예: http://localhost:1234/v1"), Text = initialLlmEndpoint, HorizontalAlignment = HorizontalAlignment.Stretch };
             _llmModelCombo = new ComboBox { PlaceholderText = getString("SettingsLlmSelectModel", "모델 선택"), HorizontalAlignment = HorizontalAlignment.Stretch, IsEditable = true, Tag = "LlmModelCombo" };
             _llmModelCombo.Loaded += (_, __) => SettingsDialogStyler.ApplyEditableComboBoxVisualStyles(_llmModelCombo);
@@ -208,6 +216,7 @@ namespace TxtAIEditor.Core.Services
             RefreshTokenUsageStatsDisplay();
             AddEventHandlers();
             Content = CreateSection();
+            UpdateChatGptVisibility();
         }
 
         public event Action<string, string>? OpenTextInEditorRequested;
@@ -240,10 +249,11 @@ namespace TxtAIEditor.Core.Services
                 settings.LlmEndpointCustom = settings.LlmEndpoint;
             }
             string selectedModelText = _llmModelCombo.Text?.Trim() ?? string.Empty;
-            settings.LlmModel = (!string.IsNullOrEmpty(selectedModelText) ? selectedModelText : (_llmModelCombo.SelectedItem as string ?? settings.LlmModel)).Trim();
+            settings.LlmModel = !_llmModelCombo.IsEditable ? GetChatGptModelSlug(_llmModelCombo) :
+                (!string.IsNullOrEmpty(selectedModelText) ? selectedModelText : (_llmModelCombo.SelectedItem as string ?? settings.LlmModel)).Trim();
             settings.LlmVisionFallbackProvider = GetSelectedVisionFallbackProviderName();
             string selectedVisionFallbackModelText = _visionFallbackModelCombo.Text?.Trim() ?? string.Empty;
-            settings.LlmVisionFallbackModel = (!string.IsNullOrEmpty(selectedVisionFallbackModelText)
+            settings.LlmVisionFallbackModel = !_visionFallbackModelCombo.IsEditable ? GetChatGptModelSlug(_visionFallbackModelCombo) : (!string.IsNullOrEmpty(selectedVisionFallbackModelText)
                 ? selectedVisionFallbackModelText
                 : (_visionFallbackModelCombo.SelectedItem as string ?? settings.LlmVisionFallbackModel)).Trim();
             settings.LlmVisionFallbackThinkingLevel = GetThinkingLevel(_visionFallbackThinkingLevelCombo);
@@ -260,7 +270,7 @@ namespace TxtAIEditor.Core.Services
                 settings.LlmMaxSubagents = Math.Clamp((int)_maxSubagentsBox.Value, 1, EditorSettings.MaxSubagentLimit);
             }
             settings.LlmSubagentProvider = _subagentProviderCombo.SelectedIndex == 0 ? string.Empty : GetEffectiveSubagentProvider();
-            settings.LlmSubagentModel = _subagentModelCombo.Text?.Trim() ?? string.Empty;
+            settings.LlmSubagentModel = !_subagentModelCombo.IsEditable ? GetChatGptModelSlug(_subagentModelCombo) : _subagentModelCombo.Text?.Trim() ?? string.Empty;
             settings.LlmSubagentThinkingLevel = GetThinkingLevel(_subagentThinkingLevelCombo);
             settings.LlmThinkingLevel = GetThinkingLevel(_llmThinkingLevelCombo);
             settings.LlmApiFormat = _llmApiFormatCombo.SelectedIndex switch
@@ -309,22 +319,21 @@ namespace TxtAIEditor.Core.Services
             }
 
             await EnsureSecretsLoadedAsync();
-            await _llmService.SaveApiKeyAsync(settings.LlmProvider, _llmApiKeyBox.Password.Trim());
+            if (!OpenAIChatGptOAuth.IsProvider(settings.LlmProvider))
+                await _llmService.SaveApiKeyAsync(settings.LlmProvider, _llmApiKeyBox.Password.Trim());
             await _llmService.SaveApiKeyAsync("Exa", _exaApiKeyBox.Password.Trim());
             await _llmService.SaveApiKeyAsync("Keenable", _keenableApiKeyBox.Password.Trim());
         }
 
         public string CreateApiKeyStatusMessage(EditorSettings settings)
         {
-            if (!_secretsLoadRequested)
+            if (!_secretsLoadRequested || OpenAIChatGptOAuth.IsProvider(settings.LlmProvider))
             {
                 return string.Empty;
             }
 
             string newApiKey = _llmApiKeyBox.Password.Trim();
-            string credentialLabel = settings.LlmProvider.Equals("OpenAI OAuth", StringComparison.OrdinalIgnoreCase)
-                ? _getString("SettingsLlmOAuthAccessTokenName", "OAuth Access Token")
-                : _getString("SettingsLlmApiKeyName", "API Key");
+            string credentialLabel = _getString("SettingsLlmApiKeyName", "API Key");
             string format = string.IsNullOrEmpty(newApiKey)
                 ? _getString("SettingsLlmCredentialDeletedFormat", "{0} {1}가 Windows 자격 증명 저장소에서 삭제되었습니다.")
                 : _getString("SettingsLlmCredentialSavedFormat", "{0} {1}가 Windows 자격 증명 저장소에 저장되었습니다.");
@@ -334,7 +343,7 @@ namespace TxtAIEditor.Core.Services
         private async Task LoadSecretsAsync()
         {
             string provider = GetSelectedProviderName();
-            Task<string> llmApiKeyTask = _llmService.GetApiKeyAsync(provider);
+            Task<string> llmApiKeyTask = OpenAIChatGptOAuth.IsProvider(provider) ? Task.FromResult(string.Empty) : _llmService.GetApiKeyAsync(provider);
             Task<string> exaApiKeyTask = _llmService.GetApiKeyAsync("Exa");
             Task<string> keenableApiKeyTask = _llmService.GetApiKeyAsync("Keenable");
             await Task.WhenAll(llmApiKeyTask, exaApiKeyTask, keenableApiKeyTask);
@@ -346,6 +355,7 @@ namespace TxtAIEditor.Core.Services
 
             _exaApiKeyBox.Password = exaApiKeyTask.Result;
             _keenableApiKeyBox.Password = keenableApiKeyTask.Result;
+            if (UpdateChatGptVisibility()) await LoadChatGptAccountAsync();
         }
 
         private StackPanel CreateSection()
@@ -386,10 +396,12 @@ namespace TxtAIEditor.Core.Services
             SettingsDialogUi.AddLabel(content, _getString("SettingsLlmEndpoint", "LLM API Endpoint"));
             content.Children.Add(_llmEndpointBox);
 
-            SettingsDialogUi.AddLabel(content, _getString("SettingsLlmCredential", "LLM API Key"));
-            content.Children.Add(_llmApiKeyBox);
-            content.Children.Add(SettingsDialogUi.CreateMutedTextBlock(
+            SettingsDialogUi.AddLabel(_llmCredentialSettings, _getString("SettingsLlmCredential", "LLM API Key"));
+            _llmCredentialSettings.Children.Add(_llmApiKeyBox);
+            _llmCredentialSettings.Children.Add(SettingsDialogUi.CreateMutedTextBlock(
                 _getString("SettingsLlmCredentialInfo", "API Key는 설정 파일에 저장하지 않고 Windows 자격 증명 관리자에 저장합니다.")));
+            content.Children.Add(_llmCredentialSettings);
+            content.Children.Add(_chatGptAccountPanel);
 
             SettingsDialogUi.AddLabel(content, _getString("SettingsLlmModel", "LLM 모델명"));
             var modelGrid = new Grid();
@@ -409,8 +421,9 @@ namespace TxtAIEditor.Core.Services
             SettingsDialogUi.AddLabel(content, _getString("SettingsLlmThinkingLevel", "Thinking Level"));
             content.Children.Add(_llmThinkingLevelCombo);
 
-            SettingsDialogUi.AddLabel(content, _getString("SettingsLlmApiFormat", "API"));
-            content.Children.Add(_llmApiFormatCombo);
+            SettingsDialogUi.AddLabel(_llmApiFormatSettings, _getString("SettingsLlmApiFormat", "API"));
+            _llmApiFormatSettings.Children.Add(_llmApiFormatCombo);
+            content.Children.Add(_llmApiFormatSettings);
 
             SettingsDialogUi.AddLabel(content, _getString("SettingsLlmMaxContextLength", "Max context length"));
             content.Children.Add(_llmMaxContextLengthCombo);
@@ -572,6 +585,7 @@ namespace TxtAIEditor.Core.Services
             buttonGrid.Children.Add(_tokenUsageResetButton);
 
             content.Children.Add(buttonGrid);
+            content.Children.Add(SettingsChatGptAccountPanel.CreateUsageLink(_getString));
 
             return CreateCard(
                 _getString("SettingsLlmGroupTokenUsage", "토큰 사용량 통계"),
@@ -593,6 +607,9 @@ namespace TxtAIEditor.Core.Services
                     PopulateSubagentModels(string.Empty);
                 }
 
+                if (UpdateChatGptVisibility()) await LoadChatGptAccountAsync();
+                if (OpenAIChatGptOAuth.IsProvider(provider)) return;
+
                 string apiKey = await _llmService.GetApiKeyAsync(provider);
                 if (!provider.Equals(GetSelectedProviderName(), StringComparison.OrdinalIgnoreCase))
                 {
@@ -606,20 +623,26 @@ namespace TxtAIEditor.Core.Services
                 }
             };
 
-            _visionFallbackProviderCombo.SelectionChanged += (_, __) =>
+            _visionFallbackProviderCombo.SelectionChanged += async (_, __) =>
             {
                 string provider = GetSelectedVisionFallbackProviderName();
                 PopulateVisionFallbackModelChoices(
                     provider,
                     SettingsLlmModelCatalog.GetModelForProviderChange(_settings, provider));
                 UpdateVisionFallbackRefreshButtonVisibility();
+                if (UpdateChatGptVisibility() && OpenAIChatGptOAuth.IsProvider(provider)) await LoadChatGptAccountAsync();
             };
 
             _refreshModelsButton.Click += async (_, __) => await RefreshModelsAsync();
             _visionFallbackRefreshModelsButton.Click += async (_, __) => await RefreshSecondaryModelsAsync(
                 GetSelectedVisionFallbackProviderName, _visionFallbackModelCombo, _visionFallbackRefreshModelsButton,
                 preserveSelection: false);
-            _subagentProviderCombo.SelectionChanged += (_, _) => PopulateSubagentModels(string.Empty);
+            _subagentProviderCombo.SelectionChanged += async (_, _) =>
+            {
+                PopulateSubagentModels(string.Empty);
+                if (UpdateChatGptVisibility() && OpenAIChatGptOAuth.IsProvider(GetEffectiveSubagentProvider()))
+                    await LoadChatGptAccountAsync();
+            };
             _subagentRefreshModelsButton.Click += async (_, _) => await RefreshSecondaryModelsAsync(
                 GetEffectiveSubagentProvider, _subagentModelCombo, _subagentRefreshModelsButton,
                 preserveSelection: true);
@@ -812,7 +835,7 @@ namespace TxtAIEditor.Core.Services
             string targetModel = string.IsNullOrWhiteSpace(selectedModel) && !inheritsMainModel
                 ? SettingsLlmModelCatalog.GetModelForProviderChange(_settings, provider)
                 : selectedModel;
-            SetSecondaryModelChoices(_subagentModelCombo, SettingsLlmModelCatalog.GetStaticModels(provider), targetModel);
+            SetModelChoices(_subagentModelCombo, provider, targetModel, allowInherit: inheritsMainModel);
             _subagentRefreshModelsButton.Visibility = SettingsLlmModelCatalog.SupportsRemoteModelFetch(provider)
                 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -840,6 +863,13 @@ namespace TxtAIEditor.Core.Services
 
         private void PopulateModelChoices(string provider, string selectedModel)
         {
+            _llmModelCombo.IsEditable = !OpenAIChatGptOAuth.IsProvider(provider);
+            if (!_llmModelCombo.IsEditable)
+            {
+                SetChatGptModelChoices(_llmModelCombo, [], SettingsLlmModelCatalog.GetInitialModel(_settings, provider, selectedModel), keepSavedModel: true);
+                return;
+            }
+
             _llmModelCombo.Items.Clear();
             foreach (string model in SettingsLlmModelCatalog.GetStaticModels(provider))
             {
@@ -855,8 +885,35 @@ namespace TxtAIEditor.Core.Services
                 ? SettingsLlmModelCatalog.GetModelForProviderChange(_settings, provider)
                 : selectedModel;
             var models = SettingsLlmModelCatalog.GetStaticModels(provider);
-            SetSecondaryModelChoices(_visionFallbackModelCombo, models, string.IsNullOrWhiteSpace(targetModel)
+            SetModelChoices(_visionFallbackModelCombo, provider, string.IsNullOrWhiteSpace(targetModel)
                 ? models.FirstOrDefault() ?? string.Empty : targetModel);
+        }
+
+        private static void SetModelChoices(ComboBox combo, string provider, string model, bool allowInherit = false)
+        {
+            combo.IsEditable = !OpenAIChatGptOAuth.IsProvider(provider);
+            if (combo.IsEditable)
+                SetSecondaryModelChoices(combo, SettingsLlmModelCatalog.GetStaticModels(provider), model);
+            else
+                SetChatGptModelChoices(combo, [], model, allowInherit, keepSavedModel: true);
+        }
+
+        private static string GetChatGptModelSlug(ComboBox combo) => (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? string.Empty;
+
+        private static void SetChatGptModelChoices(ComboBox combo, IReadOnlyList<ChatGptModel> models, string model,
+            bool allowInherit = false, bool keepSavedModel = false)
+        {
+            combo.Items.Clear();
+            if (allowInherit) combo.Items.Add(new ComboBoxItem { Content = combo.PlaceholderText });
+            foreach (var choice in models)
+                combo.Items.Add(new ComboBoxItem { Content = choice.DisplayName, Tag = choice.Slug });
+            var selected = combo.Items.OfType<ComboBoxItem>().FirstOrDefault(item => (item.Tag as string ?? string.Empty) == model);
+            if (selected == null && keepSavedModel && !string.IsNullOrWhiteSpace(model))
+            {
+                selected = new ComboBoxItem { Content = model, Tag = model };
+                combo.Items.Add(selected);
+            }
+            combo.SelectedItem = selected ?? combo.Items.FirstOrDefault();
         }
 
         private static void SetSecondaryModelChoices(ComboBox combo, System.Collections.Generic.IEnumerable<string> models, string selectedModel)
@@ -872,6 +929,12 @@ namespace TxtAIEditor.Core.Services
 
         private void ApplyProviderDefaults(string provider, string previousProvider)
         {
+            if (OpenAIChatGptOAuth.IsProvider(provider))
+            {
+                _llmEndpointBox.Text = OpenAIChatGptOAuth.Resource;
+                return;
+            }
+
             if (SettingsLlmModelCatalog.IsExaoneProvider(provider))
             {
                 _llmEndpointBox.Text = SettingsLlmModelCatalog.ExaoneEndpoint;
@@ -900,6 +963,12 @@ namespace TxtAIEditor.Core.Services
         private async Task RefreshModelsAsync()
         {
             string provider = GetSelectedProviderName();
+            if (OpenAIChatGptOAuth.IsProvider(provider))
+            {
+                await LoadChatGptAccountAsync(forceRefresh: true);
+                return;
+            }
+
             if (!SettingsLlmModelCatalog.SupportsRemoteModelFetch(provider))
             {
                 _modelStatusText.Text = _getString("SettingsLlmLoadModelsNotSupported", "해당 공급자는 모델 불러오기를 지원하지 않습니다.");
@@ -912,6 +981,7 @@ namespace TxtAIEditor.Core.Services
                 _modelStatusText.Text = string.Format(_getString("SettingsLlmLoadingModelsFormat", "{0} 모델 목록을 불러오는 중입니다..."), provider);
                 string apiKey = _llmApiKeyBox.Password.Trim();
                 var models = await SettingsLlmModelFetcher.FetchModelsAsync(_llmEndpointBox.Text.Trim(), apiKey);
+                if (provider != GetSelectedProviderName()) return;
 
                 _llmModelCombo.Items.Clear();
                 foreach (var model in models)
@@ -927,6 +997,7 @@ namespace TxtAIEditor.Core.Services
             }
             catch (Exception ex)
             {
+                if (provider != GetSelectedProviderName()) return;
                 SelectModelChoice(SettingsLlmModelCatalog.GetRemoteFetchSelection(_settings, provider));
                 _modelStatusText.Text = string.Format(_getString("SettingsLlmLoadModelsFailedFormat", "{0} 모델 목록을 불러오지 못했습니다: {1}"), provider, ex.Message);
             }
@@ -940,6 +1011,12 @@ namespace TxtAIEditor.Core.Services
             Func<string> getProvider, ComboBox modelCombo, Button refreshButton, bool preserveSelection)
         {
             string provider = getProvider();
+            if (OpenAIChatGptOAuth.IsProvider(provider))
+            {
+                await LoadChatGptAccountAsync(forceRefresh: true);
+                return;
+            }
+
             if (!SettingsLlmModelCatalog.SupportsRemoteModelFetch(provider))
             {
                 return;
@@ -983,7 +1060,7 @@ namespace TxtAIEditor.Core.Services
         {
             string provider = GetSelectedProviderName();
             bool isExaone = SettingsLlmModelCatalog.IsExaoneProvider(provider);
-            _llmEndpointBox.IsReadOnly = isExaone;
+            _llmEndpointBox.IsReadOnly = isExaone || OpenAIChatGptOAuth.IsProvider(provider);
             _llmThinkingLevelCombo.Visibility = SettingsLlmModelCatalog.SupportsThinkingLevel(provider) ? Visibility.Visible : Visibility.Collapsed;
 
             if (isExaone)
@@ -1073,7 +1150,7 @@ namespace TxtAIEditor.Core.Services
             {
                 ToolTipService.SetToolTip(_refreshModelsButton, _getString("SettingsLlmLoadOpenAIOAuthModels", "OpenAI OAuth 모델 불러오기"));
                 _refreshModelsButton.Visibility = Visibility.Visible;
-                _modelStatusText.Text = _getString("SettingsLlmOpenAIOAuthInfo", "OpenAI OAuth는 지정된 endpoint에서 모델 목록을 불러옵니다.");
+                _modelStatusText.Text = string.Empty;
                 _modelStatusText.Visibility = Visibility.Visible;
             }
             else
@@ -1081,6 +1158,77 @@ namespace TxtAIEditor.Core.Services
                 _refreshModelsButton.Visibility = Visibility.Collapsed;
                 _modelStatusText.Visibility = Visibility.Collapsed;
             }
+        }
+
+        private bool UpdateChatGptVisibility()
+        {
+            bool isMain = OpenAIChatGptOAuth.IsProvider(GetSelectedProviderName());
+            bool visible = isMain || OpenAIChatGptOAuth.IsProvider(GetSelectedVisionFallbackProviderName()) ||
+                OpenAIChatGptOAuth.IsProvider(GetEffectiveSubagentProvider());
+            _llmCredentialSettings.Visibility = isMain ? Visibility.Collapsed : Visibility.Visible;
+            _llmApiFormatSettings.Visibility = isMain ? Visibility.Collapsed : Visibility.Visible;
+            _chatGptAccountPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            return visible;
+        }
+
+        private async Task LoadChatGptAccountAsync(bool forceRefresh = false)
+        {
+            await _chatGptAccountPanel.UpdateAsync();
+            if (_chatGptAccountPanel.CanUsePlan || forceRefresh) await LoadChatGptModelsAsync();
+        }
+
+        private async Task ReloadChatGptModelsAsync()
+        {
+            if (_chatGptModelsLoad != null) await _chatGptModelsLoad;
+            ApplyChatGptModels([], keepSavedModel: true);
+            if (_chatGptAccountPanel.CanUsePlan) await LoadChatGptModelsAsync();
+        }
+
+        private async Task LoadChatGptModelsAsync()
+        {
+            if (_chatGptModelsLoad != null)
+            {
+                await _chatGptModelsLoad;
+                return;
+            }
+            _chatGptModelsLoad = FetchChatGptModelsAsync();
+            try { await _chatGptModelsLoad; }
+            finally { _chatGptModelsLoad = null; }
+        }
+
+        private async Task FetchChatGptModelsAsync()
+        {
+            try
+            {
+                var result = await OpenAIChatGptSession.Shared.GetModelsAsync(default);
+                var accounts = await OpenAIChatGptSession.Shared.GetAccountsAsync();
+                if (result.ClientId != accounts.ActiveClientId) return;
+
+                ApplyChatGptModels(result.Models);
+                if (OpenAIChatGptOAuth.IsProvider(GetSelectedProviderName()))
+                    _modelStatusText.Text = result.Models.Count == 0
+                        ? string.Format(_getString("SettingsLlmNoModelsFoundFormat", "No models available from {0}."), OpenAIChatGptOAuth.ProviderName)
+                        : string.Format(_getString("SettingsLlmModelsLoadedFormat", "Loaded {0} models."), result.Models.Count);
+            }
+            catch (Exception ex)
+            {
+                await _chatGptAccountPanel.UpdateAsync();
+                if (OpenAIChatGptOAuth.IsProvider(GetSelectedProviderName()))
+                    _modelStatusText.Text = string.Format(_getString("SettingsLlmLoadModelsFailedFormat", "Could not load {0} models · {1}"), OpenAIChatGptOAuth.ProviderName, ex.Message);
+                else if (_chatGptAccountPanel.Visibility == Visibility.Visible)
+                    _chatGptAccountPanel.ShowModelError(ex.Message);
+            }
+        }
+
+        private void ApplyChatGptModels(IReadOnlyList<ChatGptModel> models, bool keepSavedModel = false)
+        {
+            if (OpenAIChatGptOAuth.IsProvider(GetSelectedProviderName()))
+                SetChatGptModelChoices(_llmModelCombo, models, GetChatGptModelSlug(_llmModelCombo), keepSavedModel: keepSavedModel);
+            if (OpenAIChatGptOAuth.IsProvider(GetSelectedVisionFallbackProviderName()))
+                SetChatGptModelChoices(_visionFallbackModelCombo, models, GetChatGptModelSlug(_visionFallbackModelCombo), keepSavedModel: keepSavedModel);
+            if (OpenAIChatGptOAuth.IsProvider(GetEffectiveSubagentProvider()))
+                SetChatGptModelChoices(_subagentModelCombo, models, GetChatGptModelSlug(_subagentModelCombo),
+                    allowInherit: _subagentProviderCombo.SelectedIndex == 0, keepSavedModel: keepSavedModel);
         }
 
         private void UpdateVisionFallbackRefreshButtonVisibility()

@@ -45,9 +45,9 @@ namespace TxtAIEditor.Core.Services.LLM
             }
         };
 
-        public GeminiFunctionTurn? ReadTurn(IReadOnlyList<JsonElement> parts)
+        public IReadOnlyList<LlmNativeCall> ReadCalls(IReadOnlyList<JsonElement> parts)
         {
-            var calls = new List<GeminiFunctionCall>();
+            var calls = new List<LlmNativeCall>();
             foreach (JsonElement part in parts)
             {
                 if (!part.TryGetProperty("functionCall", out JsonElement call))
@@ -58,7 +58,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 if (call.ValueKind != JsonValueKind.Object || !call.TryGetProperty("name", out JsonElement name) ||
                     name.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(name.GetString()))
                 {
-                    return null;
+                    return [];
                 }
                 string wireName = name.GetString()!;
                 string? id = call.TryGetProperty("id", out JsonElement callId) && callId.ValueKind == JsonValueKind.String
@@ -66,14 +66,10 @@ namespace TxtAIEditor.Core.Services.LLM
                 JsonElement args = call.TryGetProperty("args", out JsonElement arguments) ? arguments : EmptyArguments;
                 string? toolName = args.ValueKind == JsonValueKind.Object && _tools.TryGetValue(wireName, out LlmTool? tool)
                     ? tool.Name : null;
-                calls.Add(new GeminiFunctionCall(wireName, toolName, id, args));
+                calls.Add(new LlmNativeCall(wireName, toolName, id, args));
             }
 
-            return calls.Count > 0 ? new GeminiFunctionTurn(parts, calls) : null;
+            return calls;
         }
-
-        public static string FormatCalls(GeminiFunctionTurn turn) => string.Concat(turn.Calls
-            .Where(call => call.ToolName != null)
-            .Select(call => LlmToolCallTextFormatter.FormatFunctionToolCall(call.ToolName!, call.Arguments.GetRawText())));
     }
 }

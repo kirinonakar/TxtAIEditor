@@ -32,19 +32,32 @@ namespace TxtAIEditor.Core.Services.LLM
             return await ExecuteAsync(_settingsService.CurrentSettings, systemPrompt, userContent, onChunk, cancellationToken, attachments, onReasoning, tools, onUsage, allowVisionFallback, onVisionFallbackResult, onNativeToolCall, onApiType, sessionId);
         }
 
-        public async Task<string> ExecuteAsync(EditorSettings settings, string systemPrompt, string userContent, Func<string, Task>? onChunk = null, CancellationToken cancellationToken = default, IReadOnlyList<LlmMessageAttachment>? attachments = null, Func<string, Task>? onReasoning = null, IReadOnlyList<LlmTool>? tools = null, Func<LlmTokenUsage, Task>? onUsage = null, bool allowVisionFallback = false, Func<string, Task<bool>>? onVisionFallbackResult = null, Func<Task>? onNativeToolCall = null, Func<string, Task>? onApiType = null, string? sessionId = null, GeminiToolRequest? geminiTools = null, Func<string, Task>? onBufferedNativeToolCall = null)
+        public async Task<string> ExecuteAsync(EditorSettings settings, string systemPrompt, string userContent, Func<string, Task>? onChunk = null, CancellationToken cancellationToken = default, IReadOnlyList<LlmMessageAttachment>? attachments = null, Func<string, Task>? onReasoning = null, IReadOnlyList<LlmTool>? tools = null, Func<LlmTokenUsage, Task>? onUsage = null, bool allowVisionFallback = false, Func<string, Task<bool>>? onVisionFallbackResult = null, Func<Task>? onNativeToolCall = null, Func<string, Task>? onApiType = null, string? sessionId = null, LlmReasoningRequest? reasoningRequest = null, Func<string, Task>? onBufferedNativeToolCall = null, LlmAgentPromptBoundaries? agentPromptBoundaries = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string providerName = settings.LlmProvider;
-            string apiKey = await _credentialStore.GetApiKeyAsync(providerName);
+            bool usesChatGptPlan = OpenAIChatGptOAuth.IsProvider(providerName);
+            string? credentialScope = null;
+            string apiKey;
+            CancellationToken sessionEnded = default;
+            if (usesChatGptPlan)
+            {
+                (credentialScope, apiKey, sessionEnded) = await OpenAIChatGptSession.Shared.GetAccessAsync(cancellationToken);
+                if (string.IsNullOrWhiteSpace(settings.LlmModel))
+                    throw OpenAIChatGptOAuth.Error("ChatGptOAuthModelRequired", "Select an available ChatGPT model in settings.");
+            }
+            else
+            {
+                apiKey = await _credentialStore.GetApiKeyAsync(providerName);
+            }
+            using var requestLifetime = usesChatGptPlan ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, sessionEnded) : null;
+            cancellationToken = requestLifetime?.Token ?? cancellationToken;
             bool isOpenCodeZen = providerName.Equals("OpenCode Zen", StringComparison.OrdinalIgnoreCase) ||
                                  providerName.Equals("OpenCodeZen", StringComparison.OrdinalIgnoreCase) ||
                                  providerName.Equals("Zen", StringComparison.OrdinalIgnoreCase);
             bool requiresApiKey = !providerName.Equals("LM Studio", StringComparison.OrdinalIgnoreCase) &&
                                     !providerName.Equals("LMStudio", StringComparison.OrdinalIgnoreCase) &&
                                     !providerName.Equals("Ollama", StringComparison.OrdinalIgnoreCase) &&
-                                    !providerName.Equals("OpenAI OAuth", StringComparison.OrdinalIgnoreCase) &&
-                                    !providerName.Equals("OpenAIOAuth", StringComparison.OrdinalIgnoreCase) &&
                                     !isOpenCodeZen;
             if (providerName.Equals("Custom", StringComparison.OrdinalIgnoreCase))
             {
@@ -65,11 +78,10 @@ namespace TxtAIEditor.Core.Services.LLM
                 apiKey = "public";
             }
 
-            ILLMProvider provider = providerName.ToLower() switch
+            ILLMProvider provider = providerName.ToLowerInvariant() switch
             {
                 "gemini" or "google" => new GeminiProvider(_localizationService, settings.LlmAgentVerbose, settings.LlmThinkingLevel, providerName),
-                "openai oauth" => new OpenAIProvider(_localizationService, isOAuth: true, thinkingLevel: settings.LlmThinkingLevel, providerName: providerName),
-                "openaioauth" => new OpenAIProvider(_localizationService, isOAuth: true, thinkingLevel: settings.LlmThinkingLevel, providerName: providerName),
+                "openai oauth" or "openaioauth" => new OpenAIProvider(_localizationService, isOAuth: true, thinkingLevel: settings.LlmThinkingLevel, providerName: providerName),
                 "cerebras" => new CerebrasProvider(_localizationService, settings.LlmThinkingLevel, providerName),
                 "upstage" => new UpstageProvider(_localizationService, settings.LlmThinkingLevel, providerName),
                 "openrouter" => new OpenRouterProvider(_localizationService, settings.LlmThinkingLevel, providerName),
@@ -81,12 +93,10 @@ namespace TxtAIEditor.Core.Services.LLM
                 "unsloth desktop" => new UnslothProvider(_localizationService, settings.LlmThinkingLevel),
                 "unslothdesktop" => new UnslothProvider(_localizationService, settings.LlmThinkingLevel),
                 "unsloth" => new UnslothProvider(_localizationService, settings.LlmThinkingLevel),
-                "opencode go" => new GoProvider(_localizationService, settings.LlmThinkingLevel, providerName, sessionId),
-                "opencodego" => new GoProvider(_localizationService, settings.LlmThinkingLevel, providerName, sessionId),
-                "go" => new GoProvider(_localizationService, settings.LlmThinkingLevel, providerName, sessionId),
-                "opencode zen" => new GoProvider(_localizationService, settings.LlmThinkingLevel, providerName, sessionId),
-                "opencodezen" => new GoProvider(_localizationService, settings.LlmThinkingLevel, providerName, sessionId),
-                "zen" => new GoProvider(_localizationService, settings.LlmThinkingLevel, providerName, sessionId),
+                "opencode go" or "opencodego" or "go" or "opencode zen" or "opencodezen" or "zen"
+                    => new GoProvider(_localizationService, settings.LlmThinkingLevel, providerName, sessionId, settings.LlmAgentVerbose),
+                "custom" when LlmRequestTuning.ForcesMessages || GoProvider.IsDirectAnthropicEndpoint(settings.LlmEndpoint)
+                    => new GoProvider(_localizationService, settings.LlmThinkingLevel, providerName, sessionId),
                 "custom" or "exaone" => new OpenAIProvider(_localizationService, isOAuth: false, thinkingLevel: settings.LlmThinkingLevel, providerName: providerName),
                 _ => new OpenAIProvider(_localizationService, isOAuth: false, thinkingLevel: settings.LlmThinkingLevel, providerName: providerName)
             };
@@ -140,7 +150,11 @@ namespace TxtAIEditor.Core.Services.LLM
                             }
                         },
                         Tools = tools,
-                        GeminiTools = geminiTools,
+                        Provider = providerName,
+                        CredentialScope = credentialScope,
+                        SessionId = sessionId,
+                        AgentPromptBoundaries = agentPromptBoundaries,
+                        Reasoning = reasoningRequest,
                         OnUsage = onProviderUsage,
                         OnNativeToolCall = async () =>
                         {
@@ -172,7 +186,11 @@ namespace TxtAIEditor.Core.Services.LLM
                         CancellationToken = cancellationToken,
                         Attachments = attachments,
                         Tools = tools,
-                        GeminiTools = geminiTools,
+                        Provider = providerName,
+                        CredentialScope = credentialScope,
+                        SessionId = sessionId,
+                        AgentPromptBoundaries = agentPromptBoundaries,
+                        Reasoning = reasoningRequest,
                         OnUsage = onProviderUsage,
                         OnNativeToolCall = async () =>
                         {
@@ -203,6 +221,7 @@ namespace TxtAIEditor.Core.Services.LLM
             catch (Exception ex)
             {
                 if (allowVisionFallback &&
+                    (!usesChatGptPlan || ex is LlmHttpException { IsImageInputError: true }) &&
                     !LlmRequestRetryPolicy.IsTransient(ex) &&
                     !emittedOutput &&
                     attachments?.Count > 0 &&
@@ -231,7 +250,8 @@ namespace TxtAIEditor.Core.Services.LLM
                         onNativeToolCall: onNativeToolCall,
                         onApiType: onApiType,
                         sessionId: sessionId,
-                        onBufferedNativeToolCall: onBufferedNativeToolCall);
+                        onBufferedNativeToolCall: onBufferedNativeToolCall,
+                        agentPromptBoundaries: agentPromptBoundaries);
 
                     string fallbackContext =
                         $"[Vision fallback result: {fallbackSettings.LlmProvider} / {fallbackSettings.LlmModel}]\n" +
@@ -264,8 +284,9 @@ namespace TxtAIEditor.Core.Services.LLM
                         onNativeToolCall: onNativeToolCall,
                         onApiType: onApiType,
                         sessionId: sessionId,
-                        geminiTools: geminiTools,
-                        onBufferedNativeToolCall: onBufferedNativeToolCall);
+                        reasoningRequest: reasoningRequest,
+                        onBufferedNativeToolCall: onBufferedNativeToolCall,
+                        agentPromptBoundaries: agentPromptBoundaries);
                     if (IsLlmEmptyResponse(continuationResponse))
                     {
                         if (onChunk != null)

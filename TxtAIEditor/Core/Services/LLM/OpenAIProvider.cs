@@ -56,6 +56,21 @@ namespace TxtAIEditor.Core.Services.LLM
 
         public override async Task<string> GenerateCompletionAsync(LlmCompletionRequest completion)
         {
+            if (_isOAuth)
+            {
+                var text = new StringBuilder();
+                await GenerateChatGptStreamAsync(completion with
+                {
+                    OnChunk = chunk =>
+                    {
+                        text.Append(chunk);
+                        return Task.CompletedTask;
+                    }
+                });
+                return text.Length > 0 ? text.ToString() :
+                    _localizationService.GetString("LlmErrorEmptyResponse", "AI로부터 빈 응답을 수신했습니다.");
+            }
+
             var endpoint = IsExaone ? SettingsLlmModelCatalog.ExaoneEndpoint : completion.Endpoint;
             var apiKey = completion.ApiKey;
             var model = completion.Model;
@@ -99,7 +114,6 @@ namespace TxtAIEditor.Core.Services.LLM
                         ReasoningEffort = GetResponsesReasoningEffort(model),
                         ErrorMessageTemplate = _localizationService.GetString("OpenAIErrorApiCallFailed", "OpenAI API 호출 실패 ({0}): {1}"),
                         EmptyResponseMessage = _localizationService.GetString("LlmErrorEmptyResponse", "AI로부터 빈 응답을 수신했습니다."),
-                        AllowExplicitPromptCaching = !_isOAuth,
                     });
             }
 
@@ -206,6 +220,12 @@ namespace TxtAIEditor.Core.Services.LLM
 
         public override async Task GenerateCompletionStreamAsync(LlmCompletionRequest completion)
         {
+            if (_isOAuth)
+            {
+                await GenerateChatGptStreamAsync(completion);
+                return;
+            }
+
             var endpoint = IsExaone ? SettingsLlmModelCatalog.ExaoneEndpoint : completion.Endpoint;
             var apiKey = completion.ApiKey;
             var model = completion.Model;
@@ -250,7 +270,6 @@ namespace TxtAIEditor.Core.Services.LLM
                         OutputLimit = outputLimit,
                         ReasoningEffort = GetResponsesReasoningEffort(model),
                         ErrorMessageTemplate = _localizationService.GetString("OpenAIErrorStreamCallFailed", "OpenAI API 스트리밍 호출 실패 ({0}): {1}"),
-                        AllowExplicitPromptCaching = !_isOAuth,
                     });
                 return;
             }
@@ -496,10 +515,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 return;
             }
 
-            if (!_isOAuth)
-            {
-                LlmRequestTuning.SetTemperature(payload, IsKimiModel(model) ? 1.0 : 0.5);
-            }
+            LlmRequestTuning.SetTemperature(payload, IsKimiModel(model) ? 1.0 : 0.5);
             if (outputLimit > 0)
             {
                 string tokenField = IsReasoningModel(model) ? "max_completion_tokens" : "max_tokens";
@@ -527,6 +543,19 @@ namespace TxtAIEditor.Core.Services.LLM
             if (string.IsNullOrEmpty(model)) return false;
             return model.Contains("kimi", StringComparison.OrdinalIgnoreCase) ||
                    model.Contains("moonshot", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task GenerateChatGptStreamAsync(LlmCompletionRequest completion)
+        {
+            ValidateAttachments(completion.Attachments);
+            await LlmApiTypeReporter.ReportAsync(completion.OnApiType, LlmApiTypes.Responses);
+            await LlmResponsesApiClient.GenerateCompletionStreamAsync(OpenAIChatGptOAuth.Http,
+                completion with { Endpoint = OpenAIChatGptOAuth.Resource }, new LlmResponsesOptions
+                {
+                    ReasoningEffort = GetResponsesReasoningEffort(completion.Model),
+                    AllowExplicitPromptCaching = false,
+                    UsesChatGptPlan = true
+                });
         }
 
         private string? GetResponsesReasoningEffort(string model)

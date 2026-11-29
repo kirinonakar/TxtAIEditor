@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using TxtAIEditor.Core.Models;
+using TxtAIEditor.Core.Services.LLM;
 
 namespace TxtAIEditor.Core.Services
 {
@@ -14,7 +15,7 @@ namespace TxtAIEditor.Core.Services
         {
             "Google",
             "OpenAI",
-            "OpenAI OAuth",
+            OpenAIChatGptOAuth.ProviderName,
             "Cerebras",
             "OpenRouter",
             "Upstage",
@@ -30,7 +31,8 @@ namespace TxtAIEditor.Core.Services
 
         public static int GetProviderIndex(string provider)
         {
-            string target = IsGoogleProvider(provider) ? "Google" : provider;
+            string target = IsGoogleProvider(provider) ? "Google" :
+                OpenAIChatGptOAuth.IsProvider(provider) ? OpenAIChatGptOAuth.ProviderName : provider;
             int providerIndex = Array.FindIndex(
                 ProviderNames as string[] ?? new List<string>(ProviderNames).ToArray(),
                 p => p.Equals(target, StringComparison.OrdinalIgnoreCase));
@@ -41,6 +43,7 @@ namespace TxtAIEditor.Core.Services
         {
             return IsGoogleProvider(provider) ||
                 IsOpenAIProvider(provider) ||
+                OpenAIChatGptOAuth.IsProvider(provider) ||
                 provider.Equals("LM Studio", StringComparison.OrdinalIgnoreCase) ||
                 provider.Equals("Cerebras", StringComparison.OrdinalIgnoreCase) ||
                 provider.Equals("Upstage", StringComparison.OrdinalIgnoreCase) ||
@@ -58,8 +61,7 @@ namespace TxtAIEditor.Core.Services
                 provider.Equals("OpenCode Go", StringComparison.OrdinalIgnoreCase) ||
                 provider.Equals("OpenCode Zen", StringComparison.OrdinalIgnoreCase) ||
                 provider.Equals("OpenAI", StringComparison.OrdinalIgnoreCase) ||
-                provider.Equals("OpenAI OAuth", StringComparison.OrdinalIgnoreCase) ||
-                provider.Equals("OpenAIOAuth", StringComparison.OrdinalIgnoreCase) ||
+                OpenAIChatGptOAuth.IsProvider(provider) ||
                 provider.Equals("Cerebras", StringComparison.OrdinalIgnoreCase) ||
                 provider.Equals("Upstage", StringComparison.OrdinalIgnoreCase) ||
                 provider.Equals("LM Studio", StringComparison.OrdinalIgnoreCase) ||
@@ -104,6 +106,9 @@ namespace TxtAIEditor.Core.Services
 
         public static string GetDefaultEndpoint(string provider, string fallback)
         {
+            if (OpenAIChatGptOAuth.IsProvider(provider))
+                return OpenAIChatGptOAuth.Resource;
+
             if (IsExaoneProvider(provider))
             {
                 return ExaoneEndpoint;
@@ -113,7 +118,6 @@ namespace TxtAIEditor.Core.Services
             {
                 "LM Studio" => "http://localhost:1234/v1",
                 "OpenAI" => "https://api.openai.com/v1",
-                "OpenAI OAuth" => "http://127.0.0.1:10531/v1",
                 "Cerebras" => "https://api.cerebras.ai/v1",
                 "Upstage" => "https://api.upstage.ai/v1",
                 "OpenRouter" => "https://openrouter.ai/api/v1",
@@ -296,6 +300,9 @@ namespace TxtAIEditor.Core.Services
 
         public static string GetInitialModel(EditorSettings settings, string provider, string selectedModel)
         {
+            if (OpenAIChatGptOAuth.IsProvider(provider))
+                return !string.IsNullOrWhiteSpace(selectedModel) ? selectedModel : settings.LlmModelOpenAIOAuth;
+
             if (IsExaoneProvider(provider))
             {
                 return string.IsNullOrWhiteSpace(settings.LlmModelExaone) ? ExaoneDefaultModel : settings.LlmModelExaone;
@@ -368,6 +375,9 @@ namespace TxtAIEditor.Core.Services
 
         public static string GetModelForProviderChange(EditorSettings settings, string provider)
         {
+            if (OpenAIChatGptOAuth.IsProvider(provider))
+                return OpenAIChatGptOAuth.IsProvider(settings.LlmProvider) ? settings.LlmModel : settings.LlmModelOpenAIOAuth;
+
             if (IsExaoneProvider(provider))
             {
                 return GetInitialModel(settings, provider, string.Empty);
@@ -438,6 +448,9 @@ namespace TxtAIEditor.Core.Services
 
         public static string GetRemoteFetchSelection(EditorSettings settings, string provider)
         {
+            if (OpenAIChatGptOAuth.IsProvider(provider))
+                return GetModelForProviderChange(settings, provider);
+
             if (IsGoogleProvider(provider))
             {
                 return !string.IsNullOrEmpty(settings.LlmModelGemini) ? settings.LlmModelGemini : settings.LlmModel;
@@ -506,6 +519,10 @@ namespace TxtAIEditor.Core.Services
             {
                 settings.LlmModelOpenAI = settings.LlmModel;
             }
+            else if (OpenAIChatGptOAuth.IsProvider(settings.LlmProvider))
+            {
+                settings.LlmModelOpenAIOAuth = settings.LlmModel;
+            }
             else if (settings.LlmProvider.Equals("OpenRouter", StringComparison.OrdinalIgnoreCase))
             {
                 settings.LlmModelOpenRouter = settings.LlmModel;
@@ -573,8 +590,7 @@ namespace TxtAIEditor.Core.Services
 
         private static bool IsOpenAIProvider(string provider)
         {
-            return provider.Equals("OpenAI", StringComparison.OrdinalIgnoreCase) ||
-                provider.Equals("OpenAI OAuth", StringComparison.OrdinalIgnoreCase);
+            return provider.Equals("OpenAI", StringComparison.OrdinalIgnoreCase);
         }
 
         internal static bool IsExaoneProvider(string provider) =>

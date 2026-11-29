@@ -167,7 +167,7 @@ namespace TxtAIEditor.Core.Services
             Func<Task>? onNativeToolCall = null,
             Func<string, Task>? onApiType = null,
             string? sessionId = null,
-            GeminiToolConversation? geminiConversation = null,
+            LlmReasoningConversation? reasoningConversation = null,
             Func<string, Task>? onBufferedNativeToolCall = null)
         {
             return _agentService.RunAgentAsync(
@@ -191,7 +191,7 @@ namespace TxtAIEditor.Core.Services
                 onNativeToolCall,
                 onApiType,
                 sessionId,
-                geminiConversation,
+                reasoningConversation,
                 onBufferedNativeToolCall);
         }
 

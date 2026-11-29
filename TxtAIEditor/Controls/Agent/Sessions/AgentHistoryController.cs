@@ -18,6 +18,7 @@ namespace TxtAIEditor.Controls
         public string? OrchestratorSessionId { get; set; }
         public string SessionHistoryText { get; set; } = string.Empty;
         public string ModelSessionHistoryText { get; set; } = string.Empty;
+        public LlmReasoningTurn[] ReasoningTurns { get; set; } = [];
         public string LastAnswerText { get; set; } = string.Empty;
         public double SessionHistoryTokenCount { get; set; }
         public List<AgentFileEditPreview> SessionEdits { get; set; } = new();
