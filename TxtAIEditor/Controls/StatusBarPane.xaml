@@ -190,7 +190,7 @@
                                 <Setter Property="Height" Value="16"/>
                                 <Setter Property="Stroke" Value="{ThemeResource StatusBarForegroundBrush}"/>
                                 <Setter Property="StrokeThickness" Value="1"/>
-                                <Setter Property="Opacity" Value="0.65"/>
+                                <Setter Property="Opacity" Value="0.25"/>
                             </Style>
                             <Style TargetType="Rectangle">
                                 <Setter Property="Width" Value="6"/>
