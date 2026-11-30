@@ -4494,7 +4494,7 @@
   <data name="ImageConvertInterpolationCubic" xml:space="preserve"><value>Cubic（雙三次）</value></data>
   <data name="ImageConvertInterpolationLinear" xml:space="preserve"><value>Linear（雙線性）</value></data>
   <data name="ImageConvertInterpolationNearest" xml:space="preserve"><value>Nearest Neighbor（最近鄰）</value></data>
-  <data name="ImageConvertExtractFrames" xml:space="preserve"><value>擷取動畫幀（{0}）</value></data>
+  <data name="ImageConvertExtractFrames" xml:space="preserve"><value>逐幀擷取</value></data>
   <data name="ImageConvertAnimatedHint" xml:space="preserve"><value>選取後會將每個幀儲存為個別檔案。未選取時只會轉換第一個幀。</value></data>
   <data name="ImageConvertOutputSuffixHint" xml:space="preserve"><value>輸出檔案會儲存在相同資料夾，並加上 _convert 後綴。</value></data>
   <data name="ImageConvertInvalidSize" xml:space="preserve"><value>寬度和高度必須是大於等於 1 的整數像素值。</value></data>

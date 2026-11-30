@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using TxtAIEditor.Core.Interfaces;
 using TxtAIEditor.Core.Models;
+using TxtAIEditor.Core.Services;
 using TxtAIEditor.Editor;
 
 namespace TxtAIEditor.Controls
@@ -251,7 +252,7 @@ namespace TxtAIEditor.Controls
         {
             string? filePath = GetStatsFilePath(tab);
             bool isImage = tab.IsImageViewer;
-            var stats = await Task.Run(() =>
+            var stats = await Task.Run(async () =>
             {
                 long bytes = 0;
                 ImageFileInfo? image = null;
@@ -259,7 +260,20 @@ namespace TxtAIEditor.Controls
                 {
                     if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
                         bytes = new FileInfo(filePath).Length;
-                    if (isImage && ImageFileInfoReader.TryRead(filePath, out var imageInfo))
+                    if (isImage && filePath != null && ImageConversionService.IsHeifPath(filePath))
+                    {
+                        try
+                        {
+                            var info = await new ImageConversionService().ReadSourceInfoAsync(filePath);
+                            image = new ImageFileInfo((int)info.Width, (int)info.Height,
+                                ImageFileInfoReader.GetFormatFromExtension(filePath)!);
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Failed to read HEIF dimensions: {ex.Message}");
+                        }
+                    }
+                    else if (isImage && ImageFileInfoReader.TryRead(filePath, out var imageInfo))
                         image = imageInfo;
                 }
                 catch (IOException) { }

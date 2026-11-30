@@ -40,6 +40,42 @@ namespace TxtAIEditor.Core.Services
     {
         private const uint MaxDimension = 100_000;
 
+        internal static bool IsHeifPath(string? path)
+        {
+            string? extension = Path.GetExtension(path);
+            return string.Equals(extension, ".heic", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(extension, ".heif", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static async Task<IRandomAccessStream> OpenPngDisplayStreamAsync(string sourcePath)
+        {
+            using var sourceFile = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using IRandomAccessStream input = sourceFile.AsRandomAccessStream();
+            BitmapDecoder decoder = await BitmapDecoder.CreateAsync(input);
+            BitmapFrame frame = await decoder.GetFrameAsync(0);
+            using SoftwareBitmap bitmap = await frame.GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Straight,
+                new BitmapTransform(),
+                ExifOrientationMode.RespectExifOrientation,
+                ColorManagementMode.ColorManageToSRgb);
+
+            var output = new InMemoryRandomAccessStream();
+            try
+            {
+                BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
+                encoder.SetSoftwareBitmap(bitmap);
+                await encoder.FlushAsync();
+                output.Seek(0);
+                return output;
+            }
+            catch
+            {
+                output.Dispose();
+                throw;
+            }
+        }
+
         public async Task<ImageConversionSourceInfo> ReadSourceInfoAsync(string sourcePath)
         {
             ValidateSourcePath(sourcePath);
@@ -178,13 +214,14 @@ namespace TxtAIEditor.Core.Services
                 return outputPaths;
             }
 
+            bool isHeif = IsHeifPath(sourcePath);
             for (uint frameIndex = 0; frameIndex < outputFrameCount; frameIndex++)
             {
                 BitmapFrame frame = await decoder.GetFrameAsync(frameIndex);
                 uint sourceWidth = frame.OrientedPixelWidth > 0 ? frame.OrientedPixelWidth : frame.PixelWidth;
                 uint sourceHeight = frame.OrientedPixelHeight > 0 ? frame.OrientedPixelHeight : frame.PixelHeight;
-                // Crop coordinates and WebP input pixels use the displayed EXIF orientation before resizing.
-                if (options.CropRegion.HasValue || options.OutputFormat != ImageConversionOutputFormat.Jpeg)
+                // Crop and HEIF pixels use the displayed orientation before resizing.
+                if (isHeif || options.CropRegion.HasValue || options.OutputFormat != ImageConversionOutputFormat.Jpeg)
                 {
                     // Preserve straight color values for lossless output, including semitransparent pixels.
                     BitmapAlphaMode alphaMode = options.OutputFormat == ImageConversionOutputFormat.Png || options.WebpLossless

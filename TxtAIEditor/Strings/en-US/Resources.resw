@@ -4536,7 +4536,7 @@ Plan: {0}</value>
   <data name="ImageConvertInterpolationCubic" xml:space="preserve"><value>Cubic (bicubic)</value></data>
   <data name="ImageConvertInterpolationLinear" xml:space="preserve"><value>Linear (bilinear)</value></data>
   <data name="ImageConvertInterpolationNearest" xml:space="preserve"><value>Nearest neighbor</value></data>
-  <data name="ImageConvertExtractFrames" xml:space="preserve"><value>Extract animation frames ({0})</value></data>
+  <data name="ImageConvertExtractFrames" xml:space="preserve"><value>Extract frames</value></data>
   <data name="ImageConvertAnimatedHint" xml:space="preserve"><value>When selected, each frame is saved as a separate file. Otherwise, only the first frame is converted.</value></data>
   <data name="ImageConvertOutputSuffixHint" xml:space="preserve"><value>Output files are saved in the same folder with the _convert suffix.</value></data>
   <data name="ImageConvertInvalidSize" xml:space="preserve"><value>Width and height must be integer pixel values of 1 or greater.</value></data>

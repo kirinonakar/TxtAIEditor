@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -11,10 +12,9 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.Web.WebView2.Core;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
 using TxtAIEditor.Core.Interfaces;
 using TxtAIEditor.Core.Models;
+using TxtAIEditor.Core.Services;
 using TxtAIEditor.Editor;
 
 namespace TxtAIEditor.Controls
@@ -27,6 +27,7 @@ namespace TxtAIEditor.Controls
         private const string MediaViewerHostTag = "MediaViewerHost";
         private const string MediaViewerWebViewTag = "MediaViewerWebView";
         private const string MediaViewerHostName = "txtaieditor-media-viewer.local";
+        private static readonly ConditionalWeakTable<CoreWebView2, ImageViewerPngResource> ImagePngResources = new();
 
         private readonly ILocalizationService _localizationService;
         private readonly Action<string>? _viewerShortcutHandler;
@@ -244,32 +245,20 @@ namespace TxtAIEditor.Controls
                 string hostName = contentKind == ViewerContentKind.Image
                     ? ImageViewerHostName
                     : MediaViewerHostName;
-                coreWebView.SetVirtualHostNameToFolderMapping(
-                    hostName,
-                    folderPath,
-                    CoreWebView2HostResourceAccessKind.Allow);
-
-                string sourceUrl;
                 string extension = Path.GetExtension(fileName);
                 if (contentKind == ViewerContentKind.Image &&
-                    (extension.Equals(".tif", StringComparison.OrdinalIgnoreCase) ||
+                    (ImageConversionService.IsHeifPath(filePath) ||
+                     extension.Equals(".tif", StringComparison.OrdinalIgnoreCase) ||
                      extension.Equals(".tiff", StringComparison.OrdinalIgnoreCase)))
                 {
-                    using var pngStream = await ConvertTiffToPngStreamAsync(filePath);
-                    if (pngStream != null)
-                    {
-                        string base64 = Convert.ToBase64String(pngStream.ToArray());
-                        sourceUrl = $"data:image/png;base64,{base64}";
-                    }
-                    else
-                    {
-                        sourceUrl = $"https://{hostName}/{Uri.EscapeDataString(fileName)}";
-                    }
+                    var resource = ImagePngResources.GetValue(coreWebView, static core => new ImageViewerPngResource(core));
+                    string imageUrl = resource.SetSource(filePath);
+                    coreWebView.NavigateToString(BuildImageViewerHtml(imageUrl, fileName, backgroundColor));
+                    return;
                 }
-                else
-                {
-                    sourceUrl = $"https://{hostName}/{Uri.EscapeDataString(fileName)}";
-                }
+
+                coreWebView.SetVirtualHostNameToFolderMapping(hostName, folderPath, CoreWebView2HostResourceAccessKind.Allow);
+                string sourceUrl = $"https://{hostName}/{Uri.EscapeDataString(fileName)}";
 
                 string html;
                 if (contentKind == ViewerContentKind.Audio)
@@ -341,45 +330,6 @@ namespace TxtAIEditor.Controls
             finally
             {
                 coreWebView.NavigationCompleted -= handler;
-            }
-        }
-
-        private static async Task<MemoryStream?> ConvertTiffToPngStreamAsync(string tiffFilePath)
-        {
-            try
-            {
-                if (!File.Exists(tiffFilePath))
-                {
-                    return null;
-                }
-
-                using var fileStream = new FileStream(tiffFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using IRandomAccessStream input = fileStream.AsRandomAccessStream();
-                BitmapDecoder decoder = await BitmapDecoder.CreateAsync(input);
-
-                using SoftwareBitmap softwareBitmap = await decoder.GetSoftwareBitmapAsync();
-                bool isBgra8 = softwareBitmap.BitmapPixelFormat == BitmapPixelFormat.Bgra8 &&
-                               softwareBitmap.BitmapAlphaMode == BitmapAlphaMode.Premultiplied;
-                using SoftwareBitmap convertedBitmap = isBgra8
-                    ? softwareBitmap
-                    : SoftwareBitmap.Convert(softwareBitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
-
-                var output = new InMemoryRandomAccessStream();
-                BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
-                encoder.SetSoftwareBitmap(convertedBitmap);
-                await encoder.FlushAsync();
-                output.Seek(0);
-
-                var memoryStream = new MemoryStream();
-                using var managedStream = output.AsStreamForRead();
-                await managedStream.CopyToAsync(memoryStream);
-                memoryStream.Position = 0;
-                return memoryStream;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Failed to convert Tiff to PNG: {ex.Message}");
-                return null;
             }
         }
 
@@ -559,7 +509,7 @@ img {{
 </style>
 </head>
 <body>
-<img src=""{src}"" draggable=""false"">
+<img src=""{src}"" alt=""{WebUtility.HtmlEncode(fileName)}"" draggable=""false"">
 </body>
 </html>";
         }

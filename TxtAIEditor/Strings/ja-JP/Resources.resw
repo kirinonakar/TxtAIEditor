@@ -4494,7 +4494,7 @@
   <data name="ImageConvertInterpolationCubic" xml:space="preserve"><value>Cubic (バイキュービック)</value></data>
   <data name="ImageConvertInterpolationLinear" xml:space="preserve"><value>Linear (バイリニア)</value></data>
   <data name="ImageConvertInterpolationNearest" xml:space="preserve"><value>Nearest neighbor (最近傍)</value></data>
-  <data name="ImageConvertExtractFrames" xml:space="preserve"><value>アニメーションの各フレームを抽出 ({0})</value></data>
+  <data name="ImageConvertExtractFrames" xml:space="preserve"><value>各フレームを抽出</value></data>
   <data name="ImageConvertAnimatedHint" xml:space="preserve"><value>選択すると各フレームを個別のファイルとして保存します。選択しない場合は最初のフレームのみ変換します。</value></data>
   <data name="ImageConvertOutputSuffixHint" xml:space="preserve"><value>出力ファイルは同じフォルダーに _convert 接尾辞を付けて保存されます。</value></data>
   <data name="ImageConvertInvalidSize" xml:space="preserve"><value>幅と高さは1以上の整数ピクセル値で指定してください。</value></data>

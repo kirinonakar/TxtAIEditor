@@ -4536,7 +4536,7 @@
   <data name="ImageConvertInterpolationCubic" xml:space="preserve"><value>Cubic (바이큐빅)</value></data>
   <data name="ImageConvertInterpolationLinear" xml:space="preserve"><value>Linear (바이리니어)</value></data>
   <data name="ImageConvertInterpolationNearest" xml:space="preserve"><value>Nearest Neighbor (최근접)</value></data>
-  <data name="ImageConvertExtractFrames" xml:space="preserve"><value>애니메이션 프레임별로 추출 ({0}개)</value></data>
+  <data name="ImageConvertExtractFrames" xml:space="preserve"><value>프레임별로 추출</value></data>
   <data name="ImageConvertAnimatedHint" xml:space="preserve"><value>선택하면 각 프레임을 별도 파일로 저장합니다. 선택하지 않으면 첫 프레임만 변환합니다.</value></data>
   <data name="ImageConvertOutputSuffixHint" xml:space="preserve"><value>출력 파일은 원본과 같은 폴더에 _convert 접미사를 붙여 저장합니다.</value></data>
   <data name="ImageConvertInvalidSize" xml:space="preserve"><value>너비와 높이는 1 이상의 정수 픽셀 값이어야 합니다.</value></data>

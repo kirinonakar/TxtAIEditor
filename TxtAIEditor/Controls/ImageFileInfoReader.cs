@@ -81,6 +81,8 @@ namespace TxtAIEditor.Controls
                 ".ico" => "ICO",
                 ".webp" => "WEBP",
                 ".avif" => "AVIF",
+                ".heic" => "HEIC",
+                ".heif" => "HEIF",
                 ".tif" => "TIFF",
                 ".tiff" => "TIFF",
                 _ => null

@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
+using TxtAIEditor.Core.Services;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 using TxtAIEditor.Core.Services.LLM;
@@ -187,7 +188,7 @@ namespace TxtAIEditor.Controls
 
         private static bool IsSupportedImageExtension(string path)
         {
-            return SupportedFileTypes.IsImageFile(path);
+            return SupportedFileTypes.IsImageFile(path) && !ImageConversionService.IsHeifPath(path);
         }
 
         private static string GetImageMimeType(string path)

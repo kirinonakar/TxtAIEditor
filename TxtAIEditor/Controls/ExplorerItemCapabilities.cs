@@ -45,6 +45,7 @@ namespace TxtAIEditor.Controls
         public static bool CanInsertMarkdownImage(ExplorerItem? item)
         {
             return item is { IsRemote: false, IsArchiveEntry: false, IsFolder: false } &&
+                   !ImageConversionService.IsHeifPath(item.Path) &&
                    (IsSupportedImage(item.Path) || IsSvgFile(item.Path));
         }
 

@@ -68,6 +68,8 @@ namespace TxtAIEditor.Controls
             ".ico",
             ".webp",
             ".avif",
+            ".heic",
+            ".heif",
             ".tif",
             ".tiff"
         };

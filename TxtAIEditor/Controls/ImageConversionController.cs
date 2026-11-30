@@ -84,12 +84,12 @@ namespace TxtAIEditor.Controls
                 }
 
                 ImageConversionSourceInfo sourceInfo = sourceInfos[paths[0]];
-                bool isAnimated = sourceInfos.Any(pair =>
-                    pair.Value.FrameCount > 1 && IsAnimatedImagePath(pair.Key));
+                bool canExtractFrames = sourceInfos.Any(pair => pair.Value.FrameCount > 1 &&
+                    (AnimatedImageFrameComposer.IsSupportedAnimationPath(pair.Key) || ImageConversionService.IsHeifPath(pair.Key)));
                 ImageConversionDialogValues? values = await ShowOptionsDialogAsync(
                     paths[0],
                     sourceInfo,
-                    isAnimated,
+                    canExtractFrames,
                     xamlRoot,
                     theme,
                     paths.Count);
@@ -205,7 +205,7 @@ namespace TxtAIEditor.Controls
         private async Task<ImageConversionDialogValues?> ShowOptionsDialogAsync(
             string sourcePath,
             ImageConversionSourceInfo sourceInfo,
-            bool isAnimated,
+            bool canExtractFrames,
             XamlRoot xamlRoot,
             ElementTheme theme,
             int sourceCount)
@@ -451,15 +451,11 @@ namespace TxtAIEditor.Controls
             };
 
             CheckBox? extractFramesCheck = null;
-            if (isAnimated)
+            if (canExtractFrames)
             {
                 extractFramesCheck = new CheckBox
                 {
-                    Content = string.Format(
-                        _getString(
-                            "ImageConvertExtractFrames",
-                            "애니메이션 프레임별로 추출 ({0}개)"),
-                        sourceInfo.FrameCount),
+                    Content = _getString("ImageConvertExtractFrames", "프레임별로 추출"),
                     IsChecked = true
                 };
                 root.Children.Add(extractFramesCheck);
@@ -916,13 +912,6 @@ namespace TxtAIEditor.Controls
         private static bool IsValidNumber(double value)
         {
             return !double.IsNaN(value) && !double.IsInfinity(value);
-        }
-
-        private static bool IsAnimatedImagePath(string path)
-        {
-            string extension = Path.GetExtension(path);
-            return string.Equals(extension, ".gif", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(extension, ".webp", StringComparison.OrdinalIgnoreCase);
         }
 
         private sealed record ImageConversionDialogValues(

@@ -233,6 +233,7 @@ namespace TxtAIEditor
                 ".ico" => "\uEB9F",
                 ".webp" => "\uEB9F",
                 ".avif" => "\uEB9F",
+                ".heic" or ".heif" => "\uEB9F",
                 ".tif" => "\uEB9F",
                 ".tiff" => "\uEB9F",
                 ".mp3" => "\uEC4F",
