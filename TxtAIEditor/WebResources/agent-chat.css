@@ -5,7 +5,7 @@
     --foreground: #202628;
     --muted: #55666b;
     --line: #d7e1e3;
-    --bubble: #e5f1f1;
+    --bubble: color-mix(in srgb, var(--accent) 8%, var(--surface));
     --card: #fff;
     --code: #edf1f3;
     --accent: #146262;
@@ -22,12 +22,33 @@
     --foreground: #edf3f4;
     --muted: #aab9bd;
     --line: #3b4a4f;
-    --bubble: #263d40;
+    --bubble: color-mix(in srgb, var(--accent) 12%, var(--surface));
     --card: #262d30;
     --code: #14191c;
     --accent: #91d7d1;
     --on-accent: #122b2a;
     --link: #9ad8f2;
+}
+
+/* A custom theme color also tints the surfaces so dark mode follows the chosen hue. */
+:root[data-accent="custom"] {
+    --surface: color-mix(in srgb, var(--accent) 1%, #fafbfc);
+    --foreground: color-mix(in srgb, var(--accent) 6%, #202628);
+    --muted: color-mix(in srgb, var(--accent) 14%, #55666b);
+    --line: color-mix(in srgb, var(--accent) 8%, #dde3e5);
+    --card: color-mix(in srgb, var(--accent) 1%, #ffffff);
+    --code: color-mix(in srgb, var(--accent) 3%, #eef2f3);
+    --link: color-mix(in srgb, var(--accent) 22%, #075d7c);
+}
+
+:root[data-accent="custom"][data-theme="dark"] {
+    --surface: color-mix(in srgb, var(--accent) 2%, #1a1d1f);
+    --foreground: color-mix(in srgb, var(--accent) 4%, #eef2f3);
+    --muted: color-mix(in srgb, var(--accent) 9%, #a9b1b4);
+    --line: color-mix(in srgb, var(--accent) 9%, #363b3e);
+    --card: color-mix(in srgb, var(--accent) 5%, #23272a);
+    --code: color-mix(in srgb, var(--accent) 3%, #121517);
+    --link: color-mix(in srgb, var(--accent) 20%, #9ad8f2);
 }
 
 * { box-sizing: border-box; }

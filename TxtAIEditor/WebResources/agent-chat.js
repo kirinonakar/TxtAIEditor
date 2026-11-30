@@ -207,6 +207,7 @@ let composing = false;
 let followOutput = true;
 let theme = '';
 let usePele = false;
+let accentColor = '';
 let thinkingLabel = '';
 let toolStatusPrefixes = [];
 let verboseToolPrefix = '';
@@ -1581,6 +1582,50 @@ window.addEventListener('resize', () => {
     if (slashState.open) positionSlashPalette();
 });
 
+// 사용자가 고른 채팅 탭 테마 색상을 현재 밝기 테마에서 읽기 좋은 강조색으로 보정한다.
+function parseAccentColor(value) {
+    const match = /^#?([0-9a-f]{6})$/i.exec(typeof value === 'string' ? value.trim() : '');
+    if (!match) return null;
+    const hex = match[1];
+    return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+}
+
+function accentLuminance(rgb) {
+    const linear = value => {
+        const ratio = value / 255;
+        return ratio <= 0.04045 ? ratio / 12.92 : ((ratio + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+}
+
+function mixAccentColor(rgb, target, ratio) {
+    return rgb.map((value, index) => Math.round(value + (target[index] - value) * ratio));
+}
+
+function toAccentHex(rgb) {
+    return '#' + rgb.map(value => Math.max(0, Math.min(255, value)).toString(16).padStart(2, '0')).join('');
+}
+
+function applyAccent() {
+    const root = document.documentElement;
+    const style = root.style;
+    let rgb = parseAccentColor(accentColor);
+    if (!rgb) {
+        style.removeProperty('--accent');
+        style.removeProperty('--on-accent');
+        delete root.dataset.accent;
+        return;
+    }
+    const dark = theme === 'Dark';
+    const target = dark ? [255, 255, 255] : [0, 0, 0];
+    for (let step = 0; step < 8 && (dark ? accentLuminance(rgb) < 0.45 : accentLuminance(rgb) > 0.18); step++) {
+        rgb = mixAccentColor(rgb, target, 0.15);
+    }
+    style.setProperty('--accent', toAccentHex(rgb));
+    style.setProperty('--on-accent', accentLuminance(rgb) > 0.42 ? '#122b2a' : '#ffffff');
+    root.dataset.accent = 'custom';
+}
+
 function update(message) {
     const switched = sessionId !== message.sessionId;
     const imageWorkspaceChanged = imageWorkspaceKey !== message.imageWorkspaceKey;
@@ -1617,6 +1662,11 @@ function update(message) {
         document.documentElement.dataset.theme = theme.toLowerCase();
         configureDiagramRenderer(usePele, theme, '', 0, true);
     }
+
+    const nextAccent = typeof message.accent === 'string' ? message.accent : '';
+    const accentChanged = accentColor !== nextAccent;
+    if (accentChanged) accentColor = nextAccent;
+    if (accentChanged || appearanceChanged) applyAccent();
 
     const nextOutput = output.slice(0, message.offset) + message.text;
     if (message.prompts) promptRanges = message.prompts;

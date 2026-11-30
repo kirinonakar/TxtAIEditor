@@ -1539,13 +1539,16 @@
     <value>用戶提示字級</value>
   </data>
   <data name="SettingsAppearanceGroupAgentChat" xml:space="preserve">
-    <value>聊天分頁字型</value>
+    <value>聊天分頁</value>
   </data>
   <data name="SettingsAgentChatFontFamily" xml:space="preserve">
     <value>字型</value>
   </data>
   <data name="SettingsAgentChatFontSize" xml:space="preserve">
     <value>字級</value>
+  </data>
+  <data name="SettingsAgentChatThemeColor" xml:space="preserve">
+    <value>聊天分頁主題色</value>
   </data>
   <data name="SettingsShortcuts" xml:space="preserve">
     <value>快速鍵</value>

@@ -55,6 +55,7 @@ namespace TxtAIEditor.Controls
         private int _lastHiddenEnd;
         private string? _lastTheme;
         private bool _lastUsePele;
+        private string? _lastAccent;
         private (string Family, double Size)? _lastFont;
         private string? _lastChipsSignature;
         private string? _lastAttachmentsSignature;
@@ -365,6 +366,7 @@ namespace TxtAIEditor.Controls
                         _lastSnapshot = null;
                         _lastSessionItems = null;
                         _lastFont = null;
+                        _lastAccent = null;
                         Post(new
                         {
                             action = "labels",
@@ -770,6 +772,7 @@ namespace TxtAIEditor.Controls
             var settings = _settings.CurrentSettings;
             RefreshLlmOptions(settings);
             var font = (Family: settings.AgentChatFontFamily, Size: settings.AgentChatFontSize);
+            string accent = settings.AgentChatThemeColor ?? string.Empty;
             if (_lastFont != font)
             {
                 Post(new { action = "font", family = font.Family, size = font.Size });
@@ -790,7 +793,7 @@ namespace TxtAIEditor.Controls
             if (!imageWorkspaceChanged && !shouldSendPrompts && !shouldSendPendingPrompts && !shouldSendHiddenOutput && !outputChanged &&
                 _lastSnapshot?.CanSubmit == snapshot.CanSubmit &&
                 _lastSnapshot?.CanRewind == snapshot.CanRewind &&
-                _lastTheme == settings.Theme && _lastUsePele == settings.UsePele)
+                _lastTheme == settings.Theme && _lastUsePele == settings.UsePele && _lastAccent == accent)
             {
                 return;
             }
@@ -814,6 +817,7 @@ namespace TxtAIEditor.Controls
                 snapshot.CanSubmit,
                 snapshot.CanRewind,
                 theme = settings.Theme,
+                accent,
                 usePele = settings.UsePele
             });
             _lastPromptCount = snapshot.Prompts.Count;
@@ -821,6 +825,7 @@ namespace TxtAIEditor.Controls
             _lastHiddenEnd = hiddenEnd;
             _lastTheme = settings.Theme;
             _lastUsePele = settings.UsePele;
+            _lastAccent = accent;
         }
 
         private void RefreshLlmOptions(EditorSettings settings)

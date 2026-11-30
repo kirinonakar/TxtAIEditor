@@ -42,6 +42,7 @@ namespace TxtAIEditor.Core.Models
         public double AgentPromptFontSize { get; set; } = 12.0;
         public string AgentChatFontFamily { get; set; } = "Segoe UI";
         public double AgentChatFontSize { get; set; } = 16.0;
+        public string AgentChatThemeColor { get; set; } = string.Empty;
         public bool AutoSave { get; set; } = false;
         public bool AutoSaveAllowNonGitFolders { get; set; } = false;
         public string PreviewMode { get; set; } = "Markdown";

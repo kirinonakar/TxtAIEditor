@@ -9,6 +9,9 @@ namespace TxtAIEditor.Core.Services
 {
     internal sealed class SettingsAppearancePanel : UserControl
     {
+        // 채팅 탭 CSS의 기본 강조색(녹색 계열)과 같은 값입니다.
+        private const string DefaultAgentChatThemeColor = "#146262";
+
         private readonly ComboBox _languageCombo;
         private readonly ComboBox _themeCombo;
         private readonly Slider _editorSizeSlider;
@@ -36,6 +39,8 @@ namespace TxtAIEditor.Core.Services
         private readonly Slider _agentPromptSizeSlider;
         private readonly ComboBox _agentChatFontFamilyCombo;
         private readonly Slider _agentChatSizeSlider;
+        private readonly DropDownButton _agentChatThemeColorDropdown;
+        private readonly ColorPicker _agentChatThemeColorPicker;
         private readonly Slider _rightPanelNormalWidthSlider;
         private readonly Slider _rightPanelExpandedWidthSlider;
 
@@ -110,6 +115,10 @@ namespace TxtAIEditor.Core.Services
             _agentPromptSizeSlider = new Slider { Minimum = 10, Maximum = 24, Value = settings.AgentPromptFontSize, StepFrequency = 1 };
             _agentChatFontFamilyCombo = SettingsDialogUi.CreateFontComboBox(settings.AgentChatFontFamily);
             _agentChatSizeSlider = new Slider { Minimum = 10, Maximum = 24, Value = settings.AgentChatFontSize, StepFrequency = 1 };
+            _agentChatThemeColorDropdown = SettingsDialogUi.CreateColorDropdown(
+                getString("SettingsAgentChatThemeColor", "채팅 탭 테마 색상"),
+                SettingsDialogUi.ResolvePickerColor(settings.AgentChatThemeColor, DefaultAgentChatThemeColor),
+                out _agentChatThemeColorPicker);
             _rightPanelNormalWidthSlider = new Slider { Minimum = 150, Maximum = 1200, Value = settings.RightSidebarNormalWidth, StepFrequency = 10 };
             _rightPanelExpandedWidthSlider = new Slider { Minimum = 150, Maximum = 1200, Value = settings.RightSidebarExpandedWidth, StepFrequency = 10 };
 
@@ -358,7 +367,10 @@ namespace TxtAIEditor.Core.Services
             content.Children.Add(_agentChatSizeSlider);
             _agentChatSizeSlider.ValueChanged += (_, args) => sizeText.Text = $"{sizeLabel} ({args.NewValue:0}px)";
 
-            return CreateCard(getString("SettingsAppearanceGroupAgentChat", "채팅 탭 글꼴"), content, "\uE8B9");
+            SettingsDialogUi.AddLabel(content, getString("SettingsAgentChatThemeColor", "채팅 탭 테마 색상"));
+            content.Children.Add(_agentChatThemeColorDropdown);
+
+            return CreateCard(getString("SettingsAppearanceGroupAgentChat", "채팅 탭"), content, "\uE8B9");
         }
 
         private Border CreateRightPanelWidthCard(Func<string, string, string> getString, EditorSettings settings)
@@ -426,6 +438,11 @@ namespace TxtAIEditor.Core.Services
             settings.AgentPromptFontSize = _agentPromptSizeSlider.Value;
             settings.AgentChatFontFamily = SettingsDialogUi.GetSelectedComboText(_agentChatFontFamilyCombo, settings.AgentChatFontFamily);
             settings.AgentChatFontSize = _agentChatSizeSlider.Value;
+            string agentChatThemeColor = SettingsDialogUi.ColorToHex(_agentChatThemeColorPicker.Color);
+            // 기본 녹색은 채팅 탭의 테마별 기본 강조색을 그대로 쓰도록 비워 둔다.
+            settings.AgentChatThemeColor = string.Equals(agentChatThemeColor, DefaultAgentChatThemeColor, StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : agentChatThemeColor;
             settings.RightSidebarNormalWidth = _rightPanelNormalWidthSlider.Value;
             settings.RightSidebarExpandedWidth = _rightPanelExpandedWidthSlider.Value;
         }
