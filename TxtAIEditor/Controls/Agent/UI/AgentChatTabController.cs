@@ -404,6 +404,8 @@ namespace TxtAIEditor.Controls
                             composerAdd = _getString("AgentChatComposerAddTooltip", "추가"),
                             composerPlanningMode = _getString("AgentChatComposerPlanningMode", "계획 모드"),
                             subagents = _getString("AgentUseSubagents", "서브에이전트"),
+                            planModeChip = _getString("AgentChatPlanModeChip", "Plan"),
+                            subagentsChip = _getString("AgentChatSubagentsChip", "Sub"),
                             copied = _getString("AgentChatCopied", "복사됨"),
                             copyFailed = _getString("AgentChatCopyFailed", "복사 실패"),
                             thinking = _getString("AgentActivityThinking", "생각중"),

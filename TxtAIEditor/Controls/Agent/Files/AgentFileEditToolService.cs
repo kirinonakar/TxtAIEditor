@@ -1427,7 +1427,7 @@ namespace TxtAIEditor.Controls
 
         private string BuildUnchangedEditResult(string toolName, string fullPath)
         {
-            return $"{toolName} unchanged: {_workspace.RelativePath(fullPath)} requested change is already applied; no additional edit was needed.";
+            return $"{toolName} unchanged: {_workspace.RelativePath(fullPath)} requested change is already applied";
         }
 
         private static string AppendEditFailureContext(

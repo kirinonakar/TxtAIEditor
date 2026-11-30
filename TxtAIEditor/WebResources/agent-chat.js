@@ -38,6 +38,7 @@ const menuSubagentsButton = document.getElementById('composer-menu-subagents');
 const menuPluginButton = document.getElementById('composer-menu-plugin');
 const llmOptionsRow = document.getElementById('llm-options');
 const llmFields = document.getElementById('llm-fields');
+const modeChipsRow = document.getElementById('mode-chips');
 const llmOptionsToggle = document.getElementById('llm-options-toggle');
 const llmOptionsSummary = document.getElementById('llm-options-summary');
 const llmOptionsToggleIcon = document.getElementById('llm-options-toggle-icon');
@@ -231,6 +232,12 @@ let editLabel = '';
 let editSendLabel = '';
 let editCancelLabel = '';
 let rewindLabel = '';
+let planningModeActive = false;
+let useSubagentsActive = false;
+let planModeChipLabel = '';
+let subagentsChipLabel = '';
+let planModeChipTooltip = '';
+let subagentsChipTooltip = '';
 
 function scrollToEnd() {
     if (followOutput) history.scrollTop = history.scrollHeight;
@@ -911,6 +918,26 @@ newSessionButton.addEventListener('click', () => {
 closeAllSessionsButton.addEventListener('click', () => {
     host.postMessage({ action: 'closeAllSessions' });
 });
+
+function createModeChip(label, tooltip) {
+    const chip = document.createElement('span');
+    chip.className = 'composer-mode-chip';
+    chip.textContent = label ?? '';
+    setTooltip(chip, tooltip || label || '');
+    return chip;
+}
+
+// Mode badges sit at the far left of the row under the input box and mirror the
+// composer menu toggles, so the active modes stay visible while typing.
+function showModeChips(planningMode, useSubagents) {
+    planningModeActive = planningMode === true;
+    useSubagentsActive = useSubagents === true;
+    if (!modeChipsRow) return;
+    modeChipsRow.replaceChildren();
+    if (planningModeActive) modeChipsRow.append(createModeChip(planModeChipLabel, planModeChipTooltip));
+    if (useSubagentsActive) modeChipsRow.append(createModeChip(subagentsChipLabel, subagentsChipTooltip));
+    modeChipsRow.hidden = modeChipsRow.childElementCount === 0;
+}
 
 function showChips(items) {
     const entries = Array.isArray(items) ? items : [];
@@ -1858,6 +1885,11 @@ host.addEventListener('message', ({ data }) => {
             menuLabel(menuAttachButton).textContent = data.attachFiles ?? '';
             menuLabel(menuPlanningButton).textContent = data.composerPlanningMode ?? '';
             menuLabel(menuSubagentsButton).textContent = data.subagents ?? '';
+            planModeChipLabel = data.planModeChip ?? '';
+            subagentsChipLabel = data.subagentsChip ?? '';
+            planModeChipTooltip = data.composerPlanningMode ?? '';
+            subagentsChipTooltip = data.subagents ?? '';
+            showModeChips(planningModeActive, useSubagentsActive);
             menuLabel(menuPluginButton).textContent = data.palettePlugin ?? '';
             slashLabels = {
                 plugin: data.palettePlugin ?? '',
@@ -1900,6 +1932,7 @@ host.addEventListener('message', ({ data }) => {
         case 'composerState':
             setMenuToggleState(menuPlanningButton, data.planningMode === true, data.planningEnabled !== false);
             setMenuToggleState(menuSubagentsButton, data.useSubagents === true, data.subagentsEnabled !== false);
+            showModeChips(data.planningMode === true, data.useSubagents === true);
             if (!composerMenu.hidden) positionComposerMenu();
             break;
         case 'llmOptions':

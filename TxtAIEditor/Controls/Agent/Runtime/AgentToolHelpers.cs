@@ -77,12 +77,31 @@ namespace TxtAIEditor.Controls
             return !string.IsNullOrWhiteSpace(command) && DangerousPowerShellCommandRegex.IsMatch(command);
         }
 
-        public static bool IsUnchangedEditCompletionResult(string toolResult)
+        public static bool IsUnchangedFileEditResult(string normalizedToolName, string toolResult)
         {
-            return !string.IsNullOrWhiteSpace(toolResult) &&
-                toolResult.Contains(" unchanged:", StringComparison.OrdinalIgnoreCase) &&
-                !toolResult.Contains("failed", StringComparison.OrdinalIgnoreCase) &&
-                !toolResult.Contains("cancelled", StringComparison.OrdinalIgnoreCase);
+            if (!IsFileEditingTool(normalizedToolName))
+            {
+                return false;
+            }
+
+            string unchangedPrefix = $"{normalizedToolName} unchanged: ";
+            if (toolResult.StartsWith(unchangedPrefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            const string multiFilePatchHeader = "apply_patch multi-file results:";
+            if (normalizedToolName != "apply_patch" ||
+                !toolResult.StartsWith(multiFilePatchHeader, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            string[] lines = toolResult.Split('\n');
+            string unchangedItemPrefix = "- " + unchangedPrefix;
+            return lines.Length > 1 &&
+                lines[0].TrimEnd('\r') == multiFilePatchHeader &&
+                lines.Skip(1).All(line => line.StartsWith(unchangedItemPrefix, StringComparison.Ordinal));
         }
 
         public static string TruncateForActivity(string value)

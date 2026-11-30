@@ -279,17 +279,29 @@ namespace TxtAIEditor.Controls
             return (text, AgentTokenEstimator.Estimate(text), responseEnd);
         }
 
-        public string AddToolTimingNote(
-            string normalizedToolName,
-            string toolResultForTranscript,
-            string toolResult)
+        public string BuildToolResult(string normalizedToolName, string toolResult, int invocationCount)
         {
-            if (!IsMutatingTool(normalizedToolName) || !IsSuccessfulToolResult(toolResult))
+            if (IsUnchangedFileEditResult(normalizedToolName, toolResult) || !IsSuccessfulToolResult(toolResult))
+            {
+                return toolResult;
+            }
+
+            string toolResultForTranscript = $"{toolResult}\n\n[Tool execution status: success.]";
+            if (normalizedToolName == "read_file" && invocationCount >= 4)
+            {
+                return toolResultForTranscript + $"\n\n[Loop guard] You have called read_file with the same parameters {invocationCount} times in this request. Use the information already retrieved to choose a different next action.";
+            }
+
+            if (!IsMutatingTool(normalizedToolName))
             {
                 return toolResultForTranscript;
             }
 
-            string timingNote = IsUnchangedEditCompletionResult(toolResult)
+            bool unchangedDocumentOutput = normalizedToolName == "extract_document" &&
+                toolResult.Contains(" unchanged:", StringComparison.OrdinalIgnoreCase) &&
+                !toolResult.Contains("failed", StringComparison.OrdinalIgnoreCase) &&
+                !toolResult.Contains("cancelled", StringComparison.OrdinalIgnoreCase);
+            string timingNote = unchangedDocumentOutput
                 ? "[Edit timing: this tool call did not write a file because the target already matched before this tool call.]"
                 : "[Edit timing: this tool call changed state for the current user task. In the final answer, describe it as a change made in this run, not as something that was already done before the request.]";
 

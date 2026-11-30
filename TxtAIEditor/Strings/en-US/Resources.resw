@@ -3449,6 +3449,12 @@ Plan: {0}</value>
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>Plan mode</value>
   </data>
+  <data name="AgentChatPlanModeChip" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="AgentChatSubagentsChip" xml:space="preserve">
+    <value>Sub</value>
+  </data>
   <data name="AgentChatContextUsageFormat" xml:space="preserve">
     <value>Context {0}% ({1})</value>
   </data>

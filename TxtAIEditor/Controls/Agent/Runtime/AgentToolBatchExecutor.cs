@@ -19,8 +19,6 @@ namespace TxtAIEditor.Controls
         string NormalizedName,
         int? NativeCallIndex);
 
-    internal sealed record AgentToolBatchResult(IReadOnlyList<AgentToolCallResult> Results, bool StopAfterLoopGuard);
-
     internal sealed class AgentToolBatchExecutor
     {
         private const string SupersededToolResult = "Tool failed: this call was skipped because a new orchestrator instruction arrived.";
@@ -57,7 +55,7 @@ namespace TxtAIEditor.Controls
 
         public AgentRunContext? ActiveRunContext => _activeToolRunContext.Value;
 
-        public async Task<AgentToolBatchResult> ExecuteAsync(
+        public async Task<IReadOnlyList<AgentToolCallResult>> ExecuteAsync(
             AgentOpenSessionState activeOpenSession,
             AgentRunContext runContext,
             IReadOnlyList<AgentToolCallParser.ToolCallInfo> calls,
@@ -69,7 +67,6 @@ namespace TxtAIEditor.Controls
             bool isSubagent = activeOpenSession.Role == AgentSessionRole.Subagent;
             bool planningMode = runContext.IsPlanningMode;
             CancellationToken cancellationToken = runContext.CancellationToken;
-            bool stopAfterLoopGuard = false;
             var toolCalls = OrderToolCallsForExecution(calls, runContext.WorkspaceRoot);
             if (planningMode && orchestration != null)
             {
@@ -91,7 +88,7 @@ namespace TxtAIEditor.Controls
                     parallelResults = [];
                     if (!isSubagent || !followUpRequested.IsCompleted)
                     {
-                        var reads = GetIndependentReads(toolCalls, toolIndex, toolInvocationCounts);
+                        var reads = GetIndependentReads(toolCalls, toolIndex);
                         if (reads.Count > 1)
                         {
                             parallelResults = await Task.WhenAll(reads.Select(read => ExecuteReadToolAsync(
@@ -195,37 +192,22 @@ namespace TxtAIEditor.Controls
                     }
                 }
 
-                string toolResultForTranscript = toolResult;
-                if (!interruptedSubagentWait && IsSuccessfulToolResult(toolResult))
-                {
-                    toolResultForTranscript = $"{toolResult}\n\n[Tool execution status: success.]";
-                    if (normalizedToolName == "read_file" && currentInvocationCount >= 4)
-                    {
-                        toolResultForTranscript += $"\n\n[Loop guard] You have called read_file with the exact same parameters {currentInvocationCount} times in this request. Do not repeat this tool call meaninglessly. Stop and think carefully about the information already retrieved, choose a different next action, or write your final answer.";
-                        if (currentInvocationCount >= 6)
-                        {
-                            stopAfterLoopGuard = true;
-                        }
-                    }
-                }
-
-                toolResultForTranscript = _runTranscriptService.AddToolTimingNote(
-                    normalizedToolName,
-                    toolResultForTranscript,
-                    toolResult);
+                string toolResultForTranscript = interruptedSubagentWait
+                    ? toolResult
+                    : _runTranscriptService.BuildToolResult(normalizedToolName, toolResult, currentInvocationCount);
 
                 results.Add(new AgentToolCallResult(
                     currentToolName, currentArguments, toolResult, toolResultForTranscript,
                     interruptedSubagentWait, normalizedToolName, tc.NativeCallIndex));
 
-                if (interruptedSubagentWait || stopAfterLoopGuard ||
+                if (interruptedSubagentWait ||
                     (!IsSuccessfulToolResult(toolResult) && toolCalls.Count == 1))
                 {
                     break;
                 }
             }
 
-            return new AgentToolBatchResult(results, stopAfterLoopGuard);
+            return results;
         }
 
         private async Task<string> ExecuteWithEditRecordingAsync(
@@ -284,8 +266,7 @@ namespace TxtAIEditor.Controls
         }
 
         private List<AgentToolCallParser.ToolCallInfo> GetIndependentReads(
-            IReadOnlyList<AgentToolCallParser.ToolCallInfo> calls, int start,
-            Dictionary<string, int> invocationCounts)
+            IReadOnlyList<AgentToolCallParser.ToolCallInfo> calls, int start)
         {
             var reads = new List<AgentToolCallParser.ToolCallInfo>();
             var seenFileReads = new HashSet<string>(StringComparer.Ordinal);
@@ -300,8 +281,7 @@ namespace TxtAIEditor.Controls
                 if (name == "read_file")
                 {
                     string key = BuildToolInvocationKey(name, call.Arguments);
-                    // The normal result loop must handle repeated calls and stop at its loop guard.
-                    if (!seenFileReads.Add(key) || invocationCounts.GetValueOrDefault(key) >= 5)
+                    if (!seenFileReads.Add(key))
                     {
                         break;
                     }

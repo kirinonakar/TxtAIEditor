@@ -625,10 +625,9 @@ namespace TxtAIEditor.Controls
                         continue;
                     }
 
-                    AgentToolBatchResult batch = await _toolBatchExecutor.ExecuteAsync(
+                    IReadOnlyList<AgentToolCallResult> toolCallResults = await _toolBatchExecutor.ExecuteAsync(
                         activeOpenSession, runContext, toolTurn.Calls, retries, toolInvocationCounts,
                         orchestration, followUpRequested);
-                    IReadOnlyList<AgentToolCallResult> toolCallResults = batch.Results;
 
                     runContext.ToolCancellationToken.ThrowIfCancellationRequested();
 
@@ -667,6 +666,13 @@ namespace TxtAIEditor.Controls
                     {
                         if (tcRes.InterruptedWait)
                         {
+                            continue;
+                        }
+
+                        if (IsUnchangedFileEditResult(tcRes.NormalizedName, tcRes.Result))
+                        {
+                            await _runOutputController.AppendRunOutputTextAsync(runContext,
+                                Environment.NewLine + tcRes.Result.TrimEnd() + Environment.NewLine);
                             continue;
                         }
 
@@ -724,43 +730,6 @@ namespace TxtAIEditor.Controls
 
                         completed = true;
                         break;
-                    }
-
-                    if (batch.StopAfterLoopGuard)
-                    {
-                        string loopMessage = _getString(
-                            "AgentLoopGuardStopped",
-                            "동일한 도구 호출 반복 루프가 감지되어 Agent 실행을 중단했습니다. 출력된 결과를 확인한 뒤 다시 실행해 주세요.");
-                        await _runOutputController.AppendRunActivityAsync(runContext, loopMessage);
-                        await _runOutputController.AppendRunOutputLineAsync(runContext, loopMessage);
-
-                        runContext.FailureReason = loopMessage;
-                        FinishRun(null, AgentRunStatus.Failed);
-
-                        completed = true;
-                        break;
-                    }
-                    if (toolTurn.Calls.Count == 1 && !isSubagent && orchestration == null)
-                    {
-                        var tcRes = toolCallResults[0];
-                        bool isFileEditTool = tcRes.NormalizedName is "search_replace" or "replace_range"
-                            or "apply_patch" or "overwrite_file" or "append_to_file";
-                        if (isFileEditTool && IsUnchangedEditCompletionResult(tcRes.Result))
-                        {
-                            string completeMsg = _getString(
-                                "AgentFileEditAlreadyComplete",
-                                "요청한 작업을 완료하였습니다.");
-
-                            string verificationPart = "\n\n[File edit verification: requested content already matches the current file. Task complete.]";
-                            transcript.Append(verificationPart);
-
-                            await _runOutputController.AppendRunOutputLineAsync(runContext, completeMsg);
-
-                            FinishRun(null);
-
-                            completed = true;
-                            break;
-                        }
                     }
                 }
 

@@ -260,6 +260,30 @@ body {
 
 .composer-llm-fields[hidden] { display: none; }
 
+.composer-mode-chips {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+}
+
+.composer-mode-chips[hidden] { display: none; }
+
+.composer-mode-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--foreground);
+    font: 600 .72rem/1.4 "Segoe UI", system-ui, sans-serif;
+    letter-spacing: .01em;
+    white-space: nowrap;
+}
+
 /* The generic .composer button rule sizes every button like the 35px send
    button, so the pill buttons reset the box explicitly. */
 .composer .composer-llm-field,
