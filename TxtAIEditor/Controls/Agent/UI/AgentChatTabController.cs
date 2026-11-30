@@ -16,6 +16,7 @@ using Microsoft.Web.WebView2.Core;
 using TxtAIEditor.Core.Interfaces;
 using TxtAIEditor.Core.Models;
 using TxtAIEditor.Core.Services;
+using TxtAIEditor.Core.Services.LLM;
 using TxtAIEditor.Editor;
 using TxtAIEditor.ViewModels;
 using Windows.ApplicationModel.DataTransfer;
@@ -898,7 +899,13 @@ namespace TxtAIEditor.Controls
             IReadOnlyList<string> models = Array.Empty<string>();
             try
             {
-                if (SettingsLlmModelCatalog.SupportsRemoteModelFetch(provider))
+                if (OpenAIChatGptOAuth.IsProvider(provider))
+                {
+                    // ChatGPT plan models are listed through the signed-in account, not an API key.
+                    var chatGpt = await OpenAIChatGptSession.Shared.GetModelsAsync(default);
+                    models = chatGpt.Models.Select(model => model.Slug).ToArray();
+                }
+                else if (SettingsLlmModelCatalog.SupportsRemoteModelFetch(provider))
                 {
                     string endpoint = SettingsLlmModelCatalog.GetDefaultEndpoint(provider, settings.LlmEndpoint);
                     string apiKey = await _llmService.GetApiKeyAsync(provider) ?? string.Empty;
