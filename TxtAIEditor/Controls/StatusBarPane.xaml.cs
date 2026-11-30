@@ -1,10 +1,17 @@
 using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using TxtAIEditor.Core.Models;
+using TxtAIEditor.Core.Services.LLM;
+using Windows.Foundation;
 
 namespace TxtAIEditor.Controls
 {
@@ -15,6 +22,10 @@ namespace TxtAIEditor.Controls
             InitializeComponent();
             AttachArrowCursorReset(LineEndingButton);
             AttachArrowCursorReset(LanguageButton);
+            InitializeChatGptUsageTooltip(ChatGptFiveHourUsageLink);
+            InitializeChatGptUsageTooltip(ChatGptWeeklyUsageLink);
+            Loaded += OnChatGptUsageLoaded;
+            Unloaded += OnChatGptUsageUnloaded;
         }
 
         public event RoutedEventHandler? LeftPanelToggleClick;
@@ -50,6 +61,11 @@ namespace TxtAIEditor.Controls
         public Slider DocumentZoomSliderControl => DocumentZoomSlider;
 
         private bool _isSyncingDocumentZoom;
+        private int _chatGptSignInRefreshVersion;
+        private bool _chatGptSignedIn;
+        private CancellationTokenSource? _codexUsageLifetime;
+        private CodexUsageLimits? _codexUsage;
+        private Func<string, string, string>? _usageGetString;
 
         /// <summary>
         /// Mirrors the host-owned zoom level into the slider without re-raising
@@ -82,6 +98,152 @@ namespace TxtAIEditor.Controls
             ChatTabOutline.Visibility = showOutline ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        private async void OnChatGptUsageLoaded(object sender, RoutedEventArgs args)
+        {
+            OpenAIChatGptSession.Shared.SignInStateChanged += OnChatGptSignInChanged;
+            _codexUsageLifetime = new CancellationTokenSource();
+            _ = WatchCodexUsageAsync(_codexUsageLifetime.Token);
+            await RefreshChatGptSignInAsync();
+        }
+
+        private void OnChatGptUsageUnloaded(object sender, RoutedEventArgs args)
+        {
+            OpenAIChatGptSession.Shared.SignInStateChanged -= OnChatGptSignInChanged;
+            _chatGptSignInRefreshVersion++;
+            _codexUsageLifetime?.Cancel();
+            _codexUsageLifetime?.Dispose();
+            _codexUsageLifetime = null;
+            _chatGptSignedIn = false;
+            _codexUsage = null;
+            ChatGptUsageIndicators.Visibility = Visibility.Collapsed;
+        }
+
+        private void OnChatGptSignInChanged()
+        {
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                if (IsLoaded) await RefreshChatGptSignInAsync();
+            });
+        }
+
+        private async Task RefreshChatGptSignInAsync()
+        {
+            int version = ++_chatGptSignInRefreshVersion;
+            bool isSignedIn = false;
+            try
+            {
+                isSignedIn = await OpenAIChatGptSession.Shared.IsSignedInAsync();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to read ChatGPT sign-in status: {ex.GetType().Name}");
+            }
+
+            if (version == _chatGptSignInRefreshVersion)
+            {
+                _chatGptSignedIn = isSignedIn;
+                UpdateChatGptUsageIndicators();
+            }
+        }
+
+        private async Task WatchCodexUsageAsync(CancellationToken token)
+        {
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    var limits = await Task.Run(() => CodexUsageService.ReadAsync(token), token);
+                    token.ThrowIfCancellationRequested();
+                    _codexUsage = limits;
+                    UpdateChatGptUsageIndicators();
+                    await Task.Delay(TimeSpan.FromMinutes(2), token);
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        }
+
+        private void UpdateChatGptUsageIndicators()
+        {
+            bool usingCodex = _codexUsage != null;
+            bool showUsage = usingCodex || _chatGptSignedIn;
+            ChatGptUsageIndicators.Visibility = showUsage ? Visibility.Visible : Visibility.Collapsed;
+            if (!showUsage) return;
+
+            var now = DateTimeOffset.UtcNow;
+            var usageUri = new Uri(usingCodex ? CodexUsageService.UsageUrl : OpenAIChatGptOAuth.UsageUrl);
+            string fiveHourTitle = usingCodex
+                ? GetUsageString("StatusCodexFiveHourUsage", "Codex 5-hour limit")
+                : GetUsageString("StatusChatGptFiveHourUsage", "ChatGPT 5-hour limit");
+            string weeklyTitle = usingCodex
+                ? GetUsageString("StatusCodexWeeklyUsage", "Codex weekly limit")
+                : GetUsageString("StatusChatGptWeeklyUsage", "ChatGPT weekly limit");
+            string openSettings = usingCodex
+                ? GetUsageString("StatusCodexOpenUsage", "Open Codex usage settings")
+                : GetUsageString("ChatGptOAuthManageUsage", "Manage ChatGPT usage");
+            UpdateUsageLink(ChatGptFiveHourUsageLink, ChatGptFiveHourRemainingArc, ChatGptFiveHourUnknownMark,
+                fiveHourTitle, openSettings, usageUri, _codexUsage?.FiveHour, now);
+            UpdateUsageLink(ChatGptWeeklyUsageLink, ChatGptWeeklyRemainingArc, ChatGptWeeklyUnknownMark,
+                weeklyTitle, openSettings, usageUri, _codexUsage?.Weekly, now);
+        }
+
+        private void UpdateUsageLink(HyperlinkButton link, Path arc, Rectangle unknownMark, string title, string openSettings,
+            Uri usageUri, CodexUsageWindow? window, DateTimeOffset now)
+        {
+            // Once a window has expired, wait for the next server reading before filling the ring again.
+            if (window?.ResetsAt is { } oldReset && oldReset <= now) window = null;
+
+            link.NavigateUri = usageUri;
+            arc.Data = CreateUsageArc(window?.RemainingPercent ?? 0);
+            unknownMark.Visibility = window == null ? Visibility.Visible : Visibility.Collapsed;
+            string unknown = GetUsageString("StatusChatGptUsageUnavailable", "Unavailable");
+            string remaining = window == null ? unknown : $"{window.RemainingPercent:0.#}%";
+            string resetTime = window?.ResetsAt is { } reset ? FormatTimeUntilReset(reset - now) : unknown;
+            string details = string.Format(GetUsageString("StatusChatGptUsageDetailsFormat",
+                "Remaining quota · {0}\nTime until reset · {1}"), remaining, resetTime);
+            var tooltip = (ToolTip)ToolTipService.GetToolTip(link);
+            tooltip.Content = $"{title}\n{details}\n{openSettings}";
+            AutomationProperties.SetName(link, title);
+            AutomationProperties.SetHelpText(link, details);
+        }
+
+        private void InitializeChatGptUsageTooltip(HyperlinkButton link)
+        {
+            var tooltip = new ToolTip();
+            tooltip.Opened += (_, _) => UpdateChatGptUsageIndicators();
+            ToolTipService.SetToolTip(link, tooltip);
+        }
+
+        private string FormatTimeUntilReset(TimeSpan remaining)
+        {
+            var rounded = TimeSpan.FromMinutes(Math.Ceiling(remaining.TotalMinutes));
+            return rounded.Days > 0
+                ? string.Format(GetUsageString("StatusChatGptResetDaysFormat", "{0}d {1}h {2}m"), rounded.Days, rounded.Hours, rounded.Minutes)
+                : string.Format(GetUsageString("StatusChatGptResetHoursFormat", "{0}h {1}m"), rounded.Hours, rounded.Minutes);
+        }
+
+        private string GetUsageString(string key, string fallback) => _usageGetString?.Invoke(key, fallback) ?? fallback;
+
+        private static Geometry? CreateUsageArc(double percent)
+        {
+            const double center = 8;
+            const double radius = 7;
+            if (percent <= 0) return null;
+            if (percent >= 100) return new EllipseGeometry { Center = new Point(center, center), RadiusX = radius, RadiusY = radius };
+
+            double angle = percent / 100 * 2 * Math.PI;
+            var figure = new PathFigure { StartPoint = new Point(center, center - radius) };
+            figure.Segments.Add(new ArcSegment
+            {
+                Point = new Point(center + radius * Math.Sin(angle), center - radius * Math.Cos(angle)),
+                Size = new Size(radius, radius),
+                IsLargeArc = percent > 50,
+                SweepDirection = SweepDirection.Clockwise
+            });
+            var geometry = new PathGeometry();
+            geometry.Figures.Add(figure);
+            return geometry;
+        }
+
         public void Localize(Func<string, string, string> getString)
         {
             StatusLineLabel.Text = getString("StatusLineLabel", "줄");
@@ -105,6 +267,8 @@ namespace TxtAIEditor.Controls
             ToolTipService.SetToolTip(DocumentZoomSlider, getString("StatusDocumentZoomTooltip", "문서 확대/축소") + " (Ctrl+휠)");
             ToolTipService.SetToolTip(DocumentZoomOutButton, getString("StatusDocumentZoomOutTooltip", "축소") + " (Ctrl+휠)");
             ToolTipService.SetToolTip(DocumentZoomInButton, getString("StatusDocumentZoomInTooltip", "확대") + " (Ctrl+휠)");
+            _usageGetString = getString;
+            UpdateChatGptUsageIndicators();
         }
 
         private Action? _cancelAction;

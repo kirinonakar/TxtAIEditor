@@ -1208,6 +1208,33 @@
   <data name="StatusDocumentZoomInTooltip" xml:space="preserve">
     <value>Zoom in</value>
   </data>
+  <data name="StatusChatGptFiveHourUsage" xml:space="preserve">
+    <value>ChatGPT 5-hour limit</value>
+  </data>
+  <data name="StatusChatGptWeeklyUsage" xml:space="preserve">
+    <value>ChatGPT weekly limit</value>
+  </data>
+  <data name="StatusChatGptUsageUnavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="StatusChatGptUsageDetailsFormat" xml:space="preserve">
+    <value>Remaining quota · {0}&#10;Time until reset · {1}</value>
+  </data>
+  <data name="StatusChatGptResetDaysFormat" xml:space="preserve">
+    <value>{0}d {1}h {2}m</value>
+  </data>
+  <data name="StatusChatGptResetHoursFormat" xml:space="preserve">
+    <value>{0}h {1}m</value>
+  </data>
+  <data name="StatusCodexFiveHourUsage" xml:space="preserve">
+    <value>Codex 5-hour limit</value>
+  </data>
+  <data name="StatusCodexWeeklyUsage" xml:space="preserve">
+    <value>Codex weekly limit</value>
+  </data>
+  <data name="StatusCodexOpenUsage" xml:space="preserve">
+    <value>Open Codex usage settings</value>
+  </data>
   <data name="StatusDocumentZoomOutTooltip" xml:space="preserve">
     <value>Zoom out</value>
   </data>

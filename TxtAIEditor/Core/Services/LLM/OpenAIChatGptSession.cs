@@ -32,12 +32,21 @@ namespace TxtAIEditor.Core.Services.LLM
         // Multiple settings windows, agent runs, and scheduled jobs share the same rotating token.
         public static OpenAIChatGptSession Shared { get; } = new();
 
+        internal event Action? SignInStateChanged;
+
         private readonly string _path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "TxtAIEditor", "OpenAI", "chatgpt-session.dat");
         private readonly SemaphoreSlim _stateGate = new(1);
         private readonly SemaphoreSlim _accountActionGate = new(1);
         private CancellationTokenSource _activeSession = new();
         private Store? _store;
+
+        internal async Task<bool> IsSignedInAsync()
+        {
+            await _stateGate.WaitAsync();
+            try { return (await LoadAsync()).HasActiveSignIn(); }
+            finally { _stateGate.Release(); }
+        }
 
         public async Task<ChatGptAccounts> GetAccountsAsync()
         {
@@ -365,7 +374,9 @@ namespace TxtAIEditor.Core.Services.LLM
                     bool sessionChanged = _store?.ActiveClientId != store.ActiveClientId ||
                         (store.ActiveClientId != null && !store.Accounts.Any(account =>
                             account.ClientId == store.ActiveClientId && HasPlanPermission(account.Tokens?.Scope)));
+                    bool signInChanged = (_store?.HasActiveSignIn() ?? false) != store.HasActiveSignIn();
                     _store = store;
+                    if (signInChanged) SignInStateChanged?.Invoke();
                     if (sessionChanged)
                     {
                         var previousSession = _activeSession;
@@ -387,7 +398,11 @@ namespace TxtAIEditor.Core.Services.LLM
             return store with { Accounts = accounts };
         }
 
-        private sealed record Store(string HostId, string? ActiveClientId, List<Account> Accounts);
+        private sealed record Store(string HostId, string? ActiveClientId, List<Account> Accounts)
+        {
+            public bool HasActiveSignIn() =>
+                Accounts.Exists(account => account.ClientId == ActiveClientId && account.Tokens != null);
+        }
         private sealed record Account(string ClientId, string Subject, string? Email, Tokens? Tokens);
         private sealed record Tokens(string AccessToken, string? RefreshToken, string? IdToken, string Scope,
             DateTimeOffset ExpiresAt, DateTimeOffset? EarliestRefreshAt = null);

@@ -179,6 +179,50 @@
 
             <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="15" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <StackPanel x:Name="ChatGptUsageIndicators"
+                                Orientation="Horizontal"
+                                Margin="0,0,4,0"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                        <StackPanel.Resources>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Width" Value="16"/>
+                                <Setter Property="Height" Value="16"/>
+                                <Setter Property="Stroke" Value="{ThemeResource StatusBarForegroundBrush}"/>
+                                <Setter Property="StrokeThickness" Value="1"/>
+                                <Setter Property="Opacity" Value="0.65"/>
+                            </Style>
+                            <Style TargetType="Rectangle">
+                                <Setter Property="Width" Value="6"/>
+                                <Setter Property="Height" Value="1"/>
+                                <Setter Property="Fill" Value="{ThemeResource StatusBarForegroundBrush}"/>
+                            </Style>
+                            <Style TargetType="Path">
+                                <Setter Property="Stroke" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
+                                <Setter Property="StrokeThickness" Value="2"/>
+                                <Setter Property="StrokeStartLineCap" Value="Round"/>
+                                <Setter Property="StrokeEndLineCap" Value="Round"/>
+                            </Style>
+                        </StackPanel.Resources>
+                        <HyperlinkButton x:Name="ChatGptFiveHourUsageLink"
+                                         Style="{StaticResource StatusBarPanelButtonStyle}"
+                                         Width="22">
+                            <Grid Width="16" Height="16">
+                                <Ellipse/>
+                                <Path x:Name="ChatGptFiveHourRemainingArc"/>
+                                <Rectangle x:Name="ChatGptFiveHourUnknownMark"/>
+                            </Grid>
+                        </HyperlinkButton>
+                        <HyperlinkButton x:Name="ChatGptWeeklyUsageLink"
+                                         Style="{StaticResource StatusBarPanelButtonStyle}"
+                                         Width="22">
+                            <Grid Width="16" Height="16">
+                                <Ellipse/>
+                                <Path x:Name="ChatGptWeeklyRemainingArc"/>
+                                <Rectangle x:Name="ChatGptWeeklyUnknownMark"/>
+                            </Grid>
+                        </HyperlinkButton>
+                    </StackPanel>
                     <Button x:Name="DocumentZoomOutButton"
                             Width="16"
                             Height="22"

@@ -1208,6 +1208,33 @@
   <data name="StatusDocumentZoomInTooltip" xml:space="preserve">
     <value>放大</value>
   </data>
+  <data name="StatusChatGptFiveHourUsage" xml:space="preserve">
+    <value>ChatGPT 5 小時額度</value>
+  </data>
+  <data name="StatusChatGptWeeklyUsage" xml:space="preserve">
+    <value>ChatGPT 每週額度</value>
+  </data>
+  <data name="StatusChatGptUsageUnavailable" xml:space="preserve">
+    <value>無法查詢</value>
+  </data>
+  <data name="StatusChatGptUsageDetailsFormat" xml:space="preserve">
+    <value>剩餘額度 · {0}&#10;距離重設的時間 · {1}</value>
+  </data>
+  <data name="StatusChatGptResetDaysFormat" xml:space="preserve">
+    <value>{0} 天 {1} 小時 {2} 分鐘</value>
+  </data>
+  <data name="StatusChatGptResetHoursFormat" xml:space="preserve">
+    <value>{0} 小時 {1} 分鐘</value>
+  </data>
+  <data name="StatusCodexFiveHourUsage" xml:space="preserve">
+    <value>Codex 5 小時額度</value>
+  </data>
+  <data name="StatusCodexWeeklyUsage" xml:space="preserve">
+    <value>Codex 每週額度</value>
+  </data>
+  <data name="StatusCodexOpenUsage" xml:space="preserve">
+    <value>開啟 Codex 用量設定</value>
+  </data>
   <data name="StatusDocumentZoomOutTooltip" xml:space="preserve">
     <value>縮小</value>
   </data>

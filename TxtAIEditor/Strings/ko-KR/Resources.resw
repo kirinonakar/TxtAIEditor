@@ -1208,6 +1208,33 @@
   <data name="StatusDocumentZoomInTooltip" xml:space="preserve">
     <value>확대</value>
   </data>
+  <data name="StatusChatGptFiveHourUsage" xml:space="preserve">
+    <value>ChatGPT 5시간 한도</value>
+  </data>
+  <data name="StatusChatGptWeeklyUsage" xml:space="preserve">
+    <value>ChatGPT 주간 한도</value>
+  </data>
+  <data name="StatusChatGptUsageUnavailable" xml:space="preserve">
+    <value>조회 불가</value>
+  </data>
+  <data name="StatusChatGptUsageDetailsFormat" xml:space="preserve">
+    <value>남은 할당량 · {0}&#10;초기화까지 남은 시간 · {1}</value>
+  </data>
+  <data name="StatusChatGptResetDaysFormat" xml:space="preserve">
+    <value>{0}일 {1}시간 {2}분</value>
+  </data>
+  <data name="StatusChatGptResetHoursFormat" xml:space="preserve">
+    <value>{0}시간 {1}분</value>
+  </data>
+  <data name="StatusCodexFiveHourUsage" xml:space="preserve">
+    <value>Codex 5시간 한도</value>
+  </data>
+  <data name="StatusCodexWeeklyUsage" xml:space="preserve">
+    <value>Codex 주간 한도</value>
+  </data>
+  <data name="StatusCodexOpenUsage" xml:space="preserve">
+    <value>Codex 사용량 설정 열기</value>
+  </data>
   <data name="StatusDocumentZoomOutTooltip" xml:space="preserve">
     <value>축소</value>
   </data>

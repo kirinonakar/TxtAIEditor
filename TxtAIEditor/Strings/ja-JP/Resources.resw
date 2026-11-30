@@ -1208,6 +1208,33 @@
   <data name="StatusDocumentZoomInTooltip" xml:space="preserve">
     <value>拡大</value>
   </data>
+  <data name="StatusChatGptFiveHourUsage" xml:space="preserve">
+    <value>ChatGPTの5時間枠</value>
+  </data>
+  <data name="StatusChatGptWeeklyUsage" xml:space="preserve">
+    <value>ChatGPTの週間枠</value>
+  </data>
+  <data name="StatusChatGptUsageUnavailable" xml:space="preserve">
+    <value>取得不可</value>
+  </data>
+  <data name="StatusChatGptUsageDetailsFormat" xml:space="preserve">
+    <value>残りの使用量 · {0}&#10;リセットまでの時間 · {1}</value>
+  </data>
+  <data name="StatusChatGptResetDaysFormat" xml:space="preserve">
+    <value>{0}日 {1}時間 {2}分</value>
+  </data>
+  <data name="StatusChatGptResetHoursFormat" xml:space="preserve">
+    <value>{0}時間 {1}分</value>
+  </data>
+  <data name="StatusCodexFiveHourUsage" xml:space="preserve">
+    <value>Codexの5時間枠</value>
+  </data>
+  <data name="StatusCodexWeeklyUsage" xml:space="preserve">
+    <value>Codexの週間枠</value>
+  </data>
+  <data name="StatusCodexOpenUsage" xml:space="preserve">
+    <value>Codexの使用量設定を開く</value>
+  </data>
   <data name="StatusDocumentZoomOutTooltip" xml:space="preserve">
     <value>縮小</value>
   </data>
