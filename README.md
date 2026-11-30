@@ -41,7 +41,7 @@ Designed for developers, writers, and power users, TxtAIEditor provides a fluid,
 *   **Rich Markdown Toolbar:** Quick-apply styling (bold, italic, underline, list, color, tables) to selected text.
 
 ### 🔐 Encrypted Notes
-*   **Secure Note Compatibility:** Opens and saves `SECURE_NOTE_V1` encrypted note files compatible with the Simple Memo encryption format.
+*   **Secure Note Compatibility:** Opens Simple Memo `SECURE_NOTE_V1` and `SECURE_NOTE_V2` files. Encrypted saves write V2 with Argon2id (64 MiB) and AES-256-GCM.
 *   **Password Prompt on Open:** Encrypted files ask for a password before the decrypted text is loaded into the editor.
 *   **Encrypted Save Preservation:** Saving an encrypted tab writes the file back in encrypted form instead of leaking plain text to disk.
 *   **Tab Lock Indicator:** Encrypted tabs show a lock icon at the front of the tab.

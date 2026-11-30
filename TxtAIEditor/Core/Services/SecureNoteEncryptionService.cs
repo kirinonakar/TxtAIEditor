@@ -5,20 +5,28 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
 
 namespace TxtAIEditor.Core.Services
 {
     public sealed class SecureNoteEncryptionService
     {
-        public const string Version = "SECURE_NOTE_V1";
-        private const string Kdf = "PBKDF2WithHmacSHA256";
+        public const string Version = "SECURE_NOTE_V2";
+        private const string LegacyVersion = "SECURE_NOTE_V1";
+        private const string Kdf = "Argon2id";
+        private const string LegacyKdf = "PBKDF2WithHmacSHA256";
         private const string Cipher = "AES-256-GCM";
         private const int KeySizeBytes = 32;
         private const int SaltSizeBytes = 16;
         private const int IvSizeBytes = 12;
         private const int TagSizeBytes = 16;
-        private const int Iterations = 600_000;
+        private const int Argon2Version = 0x13;
+        private const int Argon2Iterations = 3;
+        private const int Argon2MemoryKiB = 64 * 1024;
+        private const int Argon2Parallelism = 4;
         private const int FileReadMaxAttempts = 8;
+        private static readonly object Argon2Lock = new();
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
         public async Task<bool> IsSecureNoteFileAsync(string filePath)
@@ -29,7 +37,7 @@ namespace TxtAIEditor.Core.Services
                 using var reader = new StreamReader(stream, Utf8NoBom, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: false);
                 string? firstLine = await reader.ReadLineAsync();
                 firstLine = firstLine?.TrimStart('\uFEFF');
-                return string.Equals(firstLine, Version, StringComparison.Ordinal);
+                return firstLine is LegacyVersion or Version;
             }
             catch (FileNotFoundException)
             {
@@ -43,8 +51,8 @@ namespace TxtAIEditor.Core.Services
 
         public async Task<string> DecryptFileAsync(string filePath, string password)
         {
-            string encryptedText = await ReadAllTextWithRetryAsync(filePath);
-            return DecryptText(encryptedText, password);
+            string encryptedText = await ReadAllTextWithRetryAsync(filePath).ConfigureAwait(false);
+            return await Task.Run(() => DecryptText(encryptedText, password)).ConfigureAwait(false);
         }
 
         public string DecryptText(string encryptedText, string password)
@@ -54,16 +62,18 @@ namespace TxtAIEditor.Core.Services
                 throw new InvalidOperationException(LocalizedServiceMessages.Get("SecureNotePasswordRequired", "Enter a password."));
             }
 
-            var lines = encryptedText.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n', 3);
-            if (lines.Length < 2 || !string.Equals(lines[0], Version, StringComparison.Ordinal))
+            int headerEnd = encryptedText.AsSpan().IndexOfAny('\r', '\n');
+            string? version = headerEnd >= 0 ? encryptedText[..headerEnd].TrimStart('\uFEFF') : null;
+            if (version is not (LegacyVersion or Version))
             {
                 throw new InvalidOperationException(LocalizedServiceMessages.Get("SecureNoteUnsupportedFormat", "Unsupported encrypted file format."));
             }
 
-            SecureNotePayload? payload = JsonSerializer.Deserialize<SecureNotePayload>(lines[1]);
+            SecureNotePayload? payload = JsonSerializer.Deserialize<SecureNotePayload>(
+                encryptedText[(headerEnd + 1)..].TrimStart());
             if (payload == null ||
-                !string.Equals(payload.Version, Version, StringComparison.Ordinal) ||
-                !string.Equals(payload.Kdf, Kdf, StringComparison.Ordinal) ||
+                !string.Equals(payload.Version, version, StringComparison.Ordinal) ||
+                !string.Equals(payload.Kdf, version == LegacyVersion ? LegacyKdf : Kdf, StringComparison.Ordinal) ||
                 !string.Equals(payload.Cipher, Cipher, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(LocalizedServiceMessages.Get("SecureNoteUnsupportedFormat", "Unsupported encrypted file format."));
@@ -77,10 +87,12 @@ namespace TxtAIEditor.Core.Services
                 throw new InvalidOperationException(LocalizedServiceMessages.Get("SecureNoteCorruptFile", "The encrypted file is damaged or unsupported."));
             }
 
-            byte[] key = DeriveKey(password, salt, payload.Iterations);
             byte[] ciphertext = encrypted[..^TagSizeBytes];
             byte[] tag = encrypted[^TagSizeBytes..];
             byte[] plaintext = new byte[ciphertext.Length];
+            byte[] key = version == LegacyVersion
+                ? DeriveLegacyKey(password, salt, payload.Iterations)
+                : DeriveV2Key(password, salt, payload);
 
             try
             {
@@ -91,6 +103,11 @@ namespace TxtAIEditor.Core.Services
             catch (CryptographicException ex)
             {
                 throw new InvalidOperationException(LocalizedServiceMessages.Get("SecureNoteDecryptFailed", "The password is incorrect or the file cannot be decrypted."), ex);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(key);
+                CryptographicOperations.ZeroMemory(plaintext);
             }
         }
 
@@ -117,14 +134,20 @@ namespace TxtAIEditor.Core.Services
 
             byte[] salt = RandomNumberGenerator.GetBytes(SaltSizeBytes);
             byte[] iv = RandomNumberGenerator.GetBytes(IvSizeBytes);
-            byte[] key = DeriveKey(password, salt, Iterations);
             byte[] plaintext = Encoding.UTF8.GetBytes(plainText ?? string.Empty);
             byte[] ciphertext = new byte[plaintext.Length];
             byte[] tag = new byte[TagSizeBytes];
 
-            using (var aes = new AesGcm(key, TagSizeBytes))
+            byte[] key = DeriveArgon2Key(password, salt);
+            try
             {
+                using var aes = new AesGcm(key, TagSizeBytes);
                 aes.Encrypt(iv, plaintext, ciphertext, tag);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(key);
+                CryptographicOperations.ZeroMemory(plaintext);
             }
 
             byte[] combined = new byte[ciphertext.Length + tag.Length];
@@ -135,7 +158,10 @@ namespace TxtAIEditor.Core.Services
             {
                 Version = Version,
                 Kdf = Kdf,
-                Iterations = Iterations,
+                Argon2Version = Argon2Version,
+                Iterations = Argon2Iterations,
+                MemoryKiB = Argon2MemoryKiB,
+                Parallelism = Argon2Parallelism,
                 Salt = Convert.ToBase64String(salt),
                 Cipher = Cipher,
                 Iv = Convert.ToBase64String(iv),
@@ -146,7 +172,47 @@ namespace TxtAIEditor.Core.Services
             return $"{Version}\n{json}";
         }
 
-        private static byte[] DeriveKey(string password, byte[] salt, int iterations)
+        private static byte[] DeriveV2Key(string password, byte[] salt, SecureNotePayload payload)
+        {
+            if (payload.Argon2Version != Argon2Version ||
+                payload.Iterations != Argon2Iterations ||
+                payload.MemoryKiB != Argon2MemoryKiB ||
+                payload.Parallelism != Argon2Parallelism)
+            {
+                throw new InvalidOperationException(LocalizedServiceMessages.Get("SecureNoteUnsupportedFormat", "Unsupported encrypted file format."));
+            }
+
+            return DeriveArgon2Key(password, salt);
+        }
+
+        private static byte[] DeriveArgon2Key(string password, byte[] salt)
+        {
+            var parameters = new Argon2Parameters.Builder(Argon2Parameters.Argon2id)
+                .WithVersion(Argon2Version)
+                .WithIterations(Argon2Iterations)
+                .WithMemoryAsKB(Argon2MemoryKiB)
+                .WithParallelism(Argon2Parallelism)
+                .WithSalt(salt)
+                .Build();
+            byte[] passwordBytes = Encoding.UTF8.GetBytes(password);
+            byte[] key = new byte[KeySizeBytes];
+            try
+            {
+                lock (Argon2Lock)
+                {
+                    var generator = new Argon2BytesGenerator();
+                    generator.Init(parameters);
+                    generator.GenerateBytes(passwordBytes, key);
+                }
+                return key;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(passwordBytes);
+            }
+        }
+
+        private static byte[] DeriveLegacyKey(string password, byte[] salt, int iterations)
         {
             if (iterations <= 0)
             {
@@ -154,7 +220,7 @@ namespace TxtAIEditor.Core.Services
             }
 
             return Rfc2898DeriveBytes.Pbkdf2(
-                Encoding.UTF8.GetBytes(password),
+                password.AsSpan(),
                 salt,
                 iterations,
                 HashAlgorithmName.SHA256,
@@ -216,8 +282,17 @@ namespace TxtAIEditor.Core.Services
             [JsonPropertyName("kdf")]
             public string Kdf { get; set; } = string.Empty;
 
+            [JsonPropertyName("argon2Version")]
+            public int Argon2Version { get; set; }
+
             [JsonPropertyName("iterations")]
             public int Iterations { get; set; }
+
+            [JsonPropertyName("memoryKiB")]
+            public int MemoryKiB { get; set; }
+
+            [JsonPropertyName("parallelism")]
+            public int Parallelism { get; set; }
 
             [JsonPropertyName("salt")]
             public string Salt { get; set; } = string.Empty;
