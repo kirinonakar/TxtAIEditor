@@ -36,6 +36,30 @@ const menuAttachButton = document.getElementById('composer-menu-attach');
 const menuPlanningButton = document.getElementById('composer-menu-plan');
 const menuSubagentsButton = document.getElementById('composer-menu-subagents');
 const menuPluginButton = document.getElementById('composer-menu-plugin');
+const llmOptionsRow = document.getElementById('llm-options');
+const llmFields = document.getElementById('llm-fields');
+const llmOptionsToggle = document.getElementById('llm-options-toggle');
+const llmOptionsSummary = document.getElementById('llm-options-summary');
+const llmOptionsToggleIcon = document.getElementById('llm-options-toggle-icon');
+const llmMenu = document.getElementById('llm-menu');
+const llmProviderField = document.getElementById('llm-provider-field');
+const llmModelField = document.getElementById('llm-model-field');
+const llmThinkingField = document.getElementById('llm-thinking-field');
+const llmProviderLabel = document.getElementById('llm-provider-label');
+const llmModelLabel = document.getElementById('llm-model-label');
+const llmThinkingLabel = document.getElementById('llm-thinking-label');
+const llmProviderValue = document.getElementById('llm-provider-value');
+const llmModelValue = document.getElementById('llm-model-value');
+const llmThinkingValue = document.getElementById('llm-thinking-value');
+const llmCollapsedKey = 'txtai.agentChat.llmOptions.collapsed';
+const llmState = { provider: '', model: '', thinking: 'default', thinkingEnabled: false, labels: {} };
+const llmItems = { providers: [], models: [], thinkingLevels: [] };
+let llmMenuKind = '';
+let llmMenuAnchor = null;
+let llmMenuLoading = false;
+let llmModelsLoading = false;
+let llmPendingModelAnchor = null;
+let llmCollapsed = true;
 const contextRing = document.getElementById('context-ring');
 const contextRingFill = document.getElementById('context-ring-fill');
 const contextRingCircumference = 2 * Math.PI * 7.5;
@@ -1091,6 +1115,249 @@ function syncComposer() {
     }
 }
 
+function normalizeLlmItems(items) {
+    if (!Array.isArray(items)) return [];
+    const seen = new Set();
+    const result = [];
+    for (const item of items) {
+        const value = typeof item === 'string' ? item : item?.value;
+        if (!value || seen.has(value)) continue;
+        seen.add(value);
+        result.push({ value, label: (typeof item === 'string' ? item : item.label) || value });
+    }
+    return result;
+}
+
+function llmThinkingDisplay(value) {
+    const entry = llmItems.thinkingLevels.find(item => item.value === value);
+    return entry ? entry.label : value;
+}
+
+// The collapsed summary keeps the thinking level in English only, matching the
+// raw parameter values shown by the providers ("Max", "High", "XHigh", ...).
+const llmThinkingEnglish = {
+    'default': 'Default',
+    'disable': 'Disable',
+    'low': 'Low',
+    'medium': 'Medium',
+    'high': 'High',
+    'xhigh': 'XHigh',
+    'max': 'Max'
+};
+
+function llmThinkingSummary(value) {
+    if (!value) return '';
+    return llmThinkingEnglish[value] ?? value;
+}
+
+function syncLlmValues() {
+    if (llmProviderValue) llmProviderValue.textContent = llmState.provider;
+    if (llmModelValue) llmModelValue.textContent = llmState.model;
+    if (llmThinkingValue) llmThinkingValue.textContent = llmThinkingDisplay(llmState.thinking);
+    if (llmOptionsSummary) {
+        const parts = [llmState.provider, llmState.model].filter(Boolean).join(' · ');
+        const thinking = llmState.thinkingEnabled ? llmThinkingSummary(llmState.thinking) : '';
+        llmOptionsSummary.textContent = llmCollapsed
+            ? (parts && thinking ? `${parts} (${thinking})` : parts || (thinking ? `(${thinking})` : ''))
+            : '';
+        llmOptionsSummary.hidden = !llmCollapsed;
+    }
+    if (llmOptionsToggle) {
+        const tooltip = (llmCollapsed ? llmState.labels.expand : llmState.labels.collapse) ?? '';
+        setTooltip(llmOptionsToggle, tooltip);
+        llmOptionsToggle.setAttribute('aria-label', tooltip);
+    }
+}
+
+function setLlmCollapsed(collapsed) {
+    llmCollapsed = collapsed;
+    if (llmFields) llmFields.hidden = collapsed;
+    if (llmOptionsToggle) llmOptionsToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    if (llmOptionsToggleIcon) llmOptionsToggleIcon.textContent = collapsed ? '\u25BC' : '\u25B2';
+    if (collapsed) closeLlmMenu();
+    syncLlmValues();
+}
+
+function toggleLlmCollapsed() {
+    setLlmCollapsed(!llmCollapsed);
+    try {
+        localStorage.setItem(llmCollapsedKey, llmCollapsed ? '1' : '0');
+    } catch {
+        // Storage can be unavailable; the collapsed state then only lasts for the page.
+    }
+}
+
+function closeLlmMenu() {
+    if (!llmMenu || llmMenu.hidden) return;
+    llmMenu.hidden = true;
+    if (llmMenuAnchor) llmMenuAnchor.setAttribute('aria-expanded', 'false');
+    llmMenuAnchor = null;
+    llmMenuKind = '';
+    llmMenuLoading = false;
+}
+
+function positionLlmMenu() {
+    if (!llmMenu || llmMenu.hidden || !llmMenuAnchor) return;
+    const rect = llmMenuAnchor.getBoundingClientRect();
+    const maxLeft = Math.max(8, window.innerWidth - llmMenu.offsetWidth - 8);
+    llmMenu.style.left = `${Math.round(Math.min(Math.max(rect.left, 8), maxLeft))}px`;
+    llmMenu.style.top = `${Math.round(Math.max(8, rect.top - llmMenu.offsetHeight - 6))}px`;
+}
+
+function renderLlmMenu() {
+    if (!llmMenu) return;
+    llmMenu.textContent = '';
+    if (llmMenuLoading) {
+        const loading = document.createElement('span');
+        loading.className = 'composer-menu-loading';
+        loading.textContent = llmState.labels.loading ?? '';
+        llmMenu.appendChild(loading);
+        return;
+    }
+
+    const entries = llmMenuKind === 'provider' ? llmItems.providers
+        : llmMenuKind === 'model' ? llmItems.models
+            : llmItems.thinkingLevels;
+    const current = llmMenuKind === 'provider' ? llmState.provider
+        : llmMenuKind === 'model' ? llmState.model
+            : llmState.thinking;
+    const options = current && !entries.some(entry => entry.value === current)
+        ? [{ value: current, label: current }, ...entries]
+        : entries;
+
+    for (const entry of options) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'composer-menu-item';
+        item.setAttribute('role', 'menuitemradio');
+        item.setAttribute('aria-checked', entry.value === current ? 'true' : 'false');
+        if (entry.value === current) item.classList.add('active');
+        const check = document.createElement('span');
+        check.className = 'composer-menu-check';
+        check.setAttribute('aria-hidden', 'true');
+        check.textContent = entry.value === current ? '\u2713' : '';
+        const label = document.createElement('span');
+        label.className = 'composer-menu-label';
+        label.textContent = entry.label || entry.value;
+        label.title = entry.value;
+        item.append(check, label);
+        item.addEventListener('click', () => {
+            const kind = llmMenuKind;
+            closeLlmMenu();
+            if (entry.value !== current) postLlmOption(kind, entry.value);
+        });
+        llmMenu.appendChild(item);
+    }
+}
+
+function openLlmMenu(kind, anchor) {
+    if (!llmMenu || !anchor) return;
+    closeComposerMenu();
+    closeSlashPalette();
+    llmMenuKind = kind;
+    llmMenu.dataset.kind = kind;
+    llmMenuAnchor = anchor;
+    llmMenuLoading = false;
+    renderLlmMenu();
+    llmMenu.hidden = false;
+    anchor.setAttribute('aria-expanded', 'true');
+    positionLlmMenu();
+}
+
+function postLlmOption(option, value) {
+    if (!option || !value) return;
+    host.postMessage({ action: 'setLlmOption', option, value });
+}
+
+function requestLlmModels(anchor) {
+    if (llmModelsLoading) return;
+    llmModelsLoading = true;
+    llmPendingModelAnchor = anchor;
+    if (anchor) {
+        anchor.classList.add('loading');
+        anchor.setAttribute('aria-busy', 'true');
+    }
+    host.postMessage({ action: 'requestLlmModels', provider: llmState.provider });
+}
+
+function applyLlmModels(data) {
+    llmModelsLoading = false;
+    const anchor = llmPendingModelAnchor;
+    llmPendingModelAnchor = null;
+    if (anchor) {
+        anchor.classList.remove('loading');
+        anchor.removeAttribute('aria-busy');
+    }
+    if (data && data.provider && data.provider !== llmState.provider) return;
+    llmItems.models = normalizeLlmItems(data?.models);
+    if (anchor && !llmCollapsed) openLlmMenu('model', anchor);
+}
+
+function applyLlmOptions(data) {
+    if (!llmOptionsRow) return;
+    llmOptionsRow.hidden = false;
+    llmState.provider = data.provider ?? '';
+    llmState.model = data.model ?? '';
+    llmState.thinking = data.thinking ?? 'default';
+    llmState.thinkingEnabled = data.thinkingEnabled === true;
+    llmItems.providers = normalizeLlmItems(data.providers);
+    llmItems.models = normalizeLlmItems(data.models);
+    llmItems.thinkingLevels = normalizeLlmItems(data.thinkingLevels);
+    if (llmThinkingField) {
+        llmThinkingField.hidden = !llmState.thinkingEnabled;
+        if (!llmState.thinkingEnabled) llmThinkingField.setAttribute('aria-expanded', 'false');
+    }
+    if (llmMenuKind === 'thinking' && !llmState.thinkingEnabled) closeLlmMenu();
+    setLlmCollapsed(llmCollapsed);
+    if (!llmMenu.hidden) {
+        renderLlmMenu();
+        positionLlmMenu();
+    }
+}
+
+function onLlmFieldClick(kind, anchor) {
+    if (llmMenuKind === kind && llmMenu && !llmMenu.hidden) {
+        closeLlmMenu();
+        return;
+    }
+
+    // The first model open fetches the provider's list; later opens reuse the
+    // cached list the host keeps, so the menu only appears once it has entries.
+    if (kind === 'model' && llmItems.models.length === 0) {
+        requestLlmModels(anchor);
+        return;
+    }
+
+    openLlmMenu(kind, anchor);
+}
+
+if (llmProviderField) llmProviderField.addEventListener('click', () => onLlmFieldClick('provider', llmProviderField));
+if (llmModelField) llmModelField.addEventListener('click', () => onLlmFieldClick('model', llmModelField));
+if (llmThinkingField) llmThinkingField.addEventListener('click', () => onLlmFieldClick('thinking', llmThinkingField));
+if (llmOptionsToggle) llmOptionsToggle.addEventListener('click', toggleLlmCollapsed);
+
+window.addEventListener('mousedown', event => {
+    if (!llmMenu || llmMenu.hidden) return;
+    if (llmMenu.contains(event.target)) return;
+    if (llmMenuAnchor && llmMenuAnchor.contains(event.target)) return;
+    closeLlmMenu();
+}, true);
+
+window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && llmMenu && !llmMenu.hidden) closeLlmMenu();
+}, true);
+
+window.addEventListener('resize', () => {
+    if (llmMenu && !llmMenu.hidden) positionLlmMenu();
+});
+
+try {
+    const storedLlmCollapsed = localStorage.getItem(llmCollapsedKey);
+    llmCollapsed = storedLlmCollapsed === null ? true : storedLlmCollapsed === '1';
+} catch {
+    llmCollapsed = true;
+}
+
 function prefillComposer(text) {
     if (!text || composing) return;
     drafts.set(sessionId, text);
@@ -1504,6 +1771,18 @@ host.addEventListener('message', ({ data }) => {
             syncComposer();
             setTooltip(clearButton, data.clear);
             clearButton.setAttribute('aria-label', data.clear);
+            if (llmProviderLabel) llmProviderLabel.textContent = data.llmProvider ?? '';
+            if (llmModelLabel) llmModelLabel.textContent = data.llmModel ?? '';
+            if (llmThinkingLabel) llmThinkingLabel.textContent = data.llmThinking ?? '';
+            if (llmProviderField) llmProviderField.setAttribute('aria-label', data.llmProvider ?? '');
+            if (llmModelField) llmModelField.setAttribute('aria-label', data.llmModel ?? '');
+            if (llmThinkingField) llmThinkingField.setAttribute('aria-label', data.llmThinking ?? '');
+            llmState.labels = {
+                loading: data.llmLoading ?? '',
+                collapse: data.llmCollapse ?? '',
+                expand: data.llmExpand ?? ''
+            };
+            syncLlmValues();
             thinkingLabel = data.thinking;
             toolStatusPrefixes = data.toolStatusPrefixes.filter(Boolean);
             verboseToolPrefix = data.verboseToolPrefix;
@@ -1572,6 +1851,12 @@ host.addEventListener('message', ({ data }) => {
             setMenuToggleState(menuPlanningButton, data.planningMode === true, data.planningEnabled !== false);
             setMenuToggleState(menuSubagentsButton, data.useSubagents === true, data.subagentsEnabled !== false);
             if (!composerMenu.hidden) positionComposerMenu();
+            break;
+        case 'llmOptions':
+            applyLlmOptions(data);
+            break;
+        case 'llmModels':
+            applyLlmModels(data);
             break;
         case 'contextUsage':
             showContextUsage(data.ratio, data.percent, data.label);

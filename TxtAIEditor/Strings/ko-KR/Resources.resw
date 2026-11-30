@@ -3425,6 +3425,24 @@
   <data name="AgentChatComposerAddTooltip" xml:space="preserve">
     <value>추가</value>
   </data>
+  <data name="AgentChatLlmProvider" xml:space="preserve">
+    <value>프로바이더</value>
+  </data>
+  <data name="AgentChatLlmModel" xml:space="preserve">
+    <value>모델</value>
+  </data>
+  <data name="AgentChatLlmThinking" xml:space="preserve">
+    <value>사고 수준</value>
+  </data>
+  <data name="AgentChatLlmLoadingModels" xml:space="preserve">
+    <value>모델 목록 불러오는 중...</value>
+  </data>
+  <data name="AgentChatLlmCollapse" xml:space="preserve">
+    <value>접기</value>
+  </data>
+  <data name="AgentChatLlmExpand" xml:space="preserve">
+    <value>펼치기</value>
+  </data>
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>계획 모드</value>
   </data>

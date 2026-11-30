@@ -76,6 +76,32 @@
                 <span id="send-icon" aria-hidden="true">↑</span>
             </button>
         </div>
+        <div id="llm-options" class="composer-llm" hidden>
+            <div id="llm-fields" class="composer-llm-fields" hidden>
+                <button id="llm-provider-field" class="composer-llm-field" type="button"
+                        aria-haspopup="menu" aria-expanded="false">
+                    <span id="llm-provider-label" class="composer-llm-label"></span>
+                    <span id="llm-provider-value" class="composer-llm-value"></span>
+                    <span class="composer-llm-chevron" aria-hidden="true">&#x25BE;</span>
+                </button>
+                <button id="llm-model-field" class="composer-llm-field" type="button"
+                        aria-haspopup="menu" aria-expanded="false">
+                    <span id="llm-model-label" class="composer-llm-label"></span>
+                    <span id="llm-model-value" class="composer-llm-value"></span>
+                    <span class="composer-llm-chevron" aria-hidden="true">&#x25BE;</span>
+                </button>
+                <button id="llm-thinking-field" class="composer-llm-field" type="button"
+                        aria-haspopup="menu" aria-expanded="false" hidden>
+                    <span id="llm-thinking-label" class="composer-llm-label"></span>
+                    <span id="llm-thinking-value" class="composer-llm-value"></span>
+                    <span class="composer-llm-chevron" aria-hidden="true">&#x25BE;</span>
+                </button>
+            </div>
+            <button id="llm-options-toggle" class="composer-llm-toggle" type="button" aria-expanded="false">
+                <span id="llm-options-summary" class="composer-llm-value" hidden></span>
+                <span id="llm-options-toggle-icon" class="composer-llm-chevron" aria-hidden="true">&#x25BC;</span>
+            </button>
+        </div>
     </form>
     <div id="composer-menu" class="composer-menu" role="menu" hidden>
         <button id="composer-menu-attach" class="composer-menu-item" type="button" role="menuitem">
@@ -95,6 +121,7 @@
             <span class="composer-menu-label"></span>
         </button>
     </div>
+    <div id="llm-menu" class="composer-menu llm-menu" role="menu" hidden></div>
     <div id="slash-palette" class="slash-palette" role="listbox" hidden></div>
     <div id="attach-hint" class="attach-hint" aria-hidden="true" hidden>
         <span id="attach-hint-text"></span>

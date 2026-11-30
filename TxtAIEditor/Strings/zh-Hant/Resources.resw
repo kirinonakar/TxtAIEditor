@@ -3425,6 +3425,24 @@
   <data name="AgentChatComposerAddTooltip" xml:space="preserve">
     <value>新增</value>
   </data>
+  <data name="AgentChatLlmProvider" xml:space="preserve">
+    <value>提供者</value>
+  </data>
+  <data name="AgentChatLlmModel" xml:space="preserve">
+    <value>模型</value>
+  </data>
+  <data name="AgentChatLlmThinking" xml:space="preserve">
+    <value>思考等級</value>
+  </data>
+  <data name="AgentChatLlmLoadingModels" xml:space="preserve">
+    <value>正在載入模型清單...</value>
+  </data>
+  <data name="AgentChatLlmCollapse" xml:space="preserve">
+    <value>收合</value>
+  </data>
+  <data name="AgentChatLlmExpand" xml:space="preserve">
+    <value>展開</value>
+  </data>
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>計畫模式</value>
   </data>

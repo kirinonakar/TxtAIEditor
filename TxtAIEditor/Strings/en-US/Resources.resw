@@ -3425,6 +3425,24 @@ Plan: {0}</value>
   <data name="AgentChatComposerAddTooltip" xml:space="preserve">
     <value>Add</value>
   </data>
+  <data name="AgentChatLlmProvider" xml:space="preserve">
+    <value>Provider</value>
+  </data>
+  <data name="AgentChatLlmModel" xml:space="preserve">
+    <value>Model</value>
+  </data>
+  <data name="AgentChatLlmThinking" xml:space="preserve">
+    <value>Thinking</value>
+  </data>
+  <data name="AgentChatLlmLoadingModels" xml:space="preserve">
+    <value>Loading model list...</value>
+  </data>
+  <data name="AgentChatLlmCollapse" xml:space="preserve">
+    <value>Collapse</value>
+  </data>
+  <data name="AgentChatLlmExpand" xml:space="preserve">
+    <value>Expand</value>
+  </data>
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>Plan mode</value>
   </data>

@@ -217,6 +217,124 @@ body {
     gap: 10px;
 }
 
+.composer-llm {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 8px 2px 0;
+    border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.composer-llm[hidden] { display: none; }
+
+.composer-llm-fields {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.composer-llm-fields[hidden] { display: none; }
+
+/* The generic .composer button rule sizes every button like the 35px send
+   button, so the pill buttons reset the box explicitly. */
+.composer .composer-llm-field,
+.composer .composer-llm-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    height: 22px;
+    min-width: 0;
+    max-width: 280px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+    color: var(--foreground);
+    font: 400 .78rem/1.4 "Segoe UI", system-ui, sans-serif;
+    cursor: pointer;
+}
+
+.composer .composer-llm-field:hover,
+.composer .composer-llm-toggle:hover {
+    background: color-mix(in srgb, var(--foreground) 11%, transparent);
+}
+
+.composer .composer-llm-field[aria-expanded="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.composer .composer-llm-toggle { margin-left: auto; }
+
+.composer-llm-field[hidden],
+.composer-llm-value[hidden] { display: none; }
+
+.composer-llm-label {
+    flex: none;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.composer-llm-value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.composer-llm-chevron {
+    flex: none;
+    color: var(--muted);
+    font-size: .7rem;
+}
+
+.composer .composer-llm-field.loading {
+    cursor: progress;
+    opacity: .7;
+}
+
+.composer .composer-llm-field.loading .composer-llm-chevron {
+    animation: composer-llm-spin 1s linear infinite;
+}
+
+@keyframes composer-llm-spin {
+    to { transform: rotate(360deg); }
+}
+
+.llm-menu {
+    min-width: 200px;
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.llm-menu .composer-menu-item {
+    padding: 5px 8px;
+    font-size: .76rem;
+}
+
+.llm-menu .composer-menu-check {
+    font-size: .7rem;
+}
+
+/* Provider and thinking entries are short, so those two lists shrink to fit
+   their labels instead of inheriting the wide minimum the model list needs. */
+.llm-menu[data-kind="provider"],
+.llm-menu[data-kind="thinking"] {
+    min-width: 0;
+    max-width: 220px;
+}
+
+.composer-menu-loading {
+    padding: 6px 8px;
+    color: var(--muted);
+    font-size: .85rem;
+}
+
 .composer[hidden] { display: none; }
 .composer:focus-within { border-color: var(--accent); }
 

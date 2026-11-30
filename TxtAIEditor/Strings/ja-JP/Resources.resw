@@ -3425,6 +3425,24 @@
   <data name="AgentChatComposerAddTooltip" xml:space="preserve">
     <value>追加</value>
   </data>
+  <data name="AgentChatLlmProvider" xml:space="preserve">
+    <value>プロバイダー</value>
+  </data>
+  <data name="AgentChatLlmModel" xml:space="preserve">
+    <value>モデル</value>
+  </data>
+  <data name="AgentChatLlmThinking" xml:space="preserve">
+    <value>思考レベル</value>
+  </data>
+  <data name="AgentChatLlmLoadingModels" xml:space="preserve">
+    <value>モデル一覧を読み込み中...</value>
+  </data>
+  <data name="AgentChatLlmCollapse" xml:space="preserve">
+    <value>折りたたむ</value>
+  </data>
+  <data name="AgentChatLlmExpand" xml:space="preserve">
+    <value>展開</value>
+  </data>
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>計画モード</value>
   </data>

@@ -177,6 +177,7 @@ namespace TxtAIEditor.Composition
 
             var agentChat = new AgentChatTabController(ui.PreviewGrid.AgentPane, ui.StatusBar, ui.EditorWorkspace,
                 viewModel, documents, shell.TabNavigation, commonServices.SettingsService,
+                agentServices.LlmService,
                 callbacks.GetLocalizedString, shell.Dialog.ShowErrorMessage, preview.WebViewShortcut.Handle,
                 shell.StatusBar);
             var agent = new AgentController(

@@ -35,6 +35,7 @@ namespace TxtAIEditor.Controls
         private readonly ITabCloseCommands _documents;
         private readonly TabNavigationController _navigation;
         private readonly ISettingsService _settings;
+        private readonly ILLMService _llmService;
         private readonly Func<string, string, string> _getString;
         private readonly Action<string, string> _showError;
         private readonly Action<string> _handleShortcut;
@@ -63,9 +64,12 @@ namespace TxtAIEditor.Controls
         private bool? _lastSubagentsEnabled;
         private int? _lastContextPercent;
         private string? _lastContextText;
+        private string? _lastLlmOptionsSignature;
+        private readonly Dictionary<string, IReadOnlyList<string>> _llmModelCache = new(StringComparer.OrdinalIgnoreCase);
 
         public AgentChatTabController(AgentPane pane, StatusBarPane statusBar, EditorWorkspacePane workspace, MainWindowViewModel viewModel,
             ITabCloseCommands documents, TabNavigationController navigation, ISettingsService settings,
+            ILLMService llmService,
             Func<string, string, string> getString, Action<string, string> showError, Action<string> handleShortcut,
             StatusBarController documentZoom)
         {
@@ -76,6 +80,7 @@ namespace TxtAIEditor.Controls
             _documents = documents;
             _navigation = navigation;
             _settings = settings;
+            _llmService = llmService;
             _getString = getString;
             _showError = showError;
             _handleShortcut = handleShortcut;
@@ -375,6 +380,12 @@ namespace TxtAIEditor.Controls
                             send = _getString("AgentSendButton", "전송"),
                             stop = _getString("AgentStopButton", "중단"),
                             clear = _getString("AgentChatClearPrompt", "입력 지우기"),
+                            llmProvider = _getString("AgentChatLlmProvider", "프로바이더"),
+                            llmModel = _getString("AgentChatLlmModel", "모델"),
+                            llmThinking = _getString("AgentChatLlmThinking", "사고 수준"),
+                            llmLoading = _getString("AgentChatLlmLoadingModels", "모델 목록 불러오는 중..."),
+                            llmCollapse = _getString("AgentChatLlmCollapse", "접기"),
+                            llmExpand = _getString("AgentChatLlmExpand", "펼치기"),
                             clearChips = _getString("AgentSelectedChipsClearAllTooltip", "모든 선택 칩 삭제"),
                             clearAttachments = _getString("AgentClearAttachmentsTooltip", "모든 첨부 제거"),
                             copy = _getString("EditorContextMenuCopy", "복사"),
@@ -551,6 +562,18 @@ namespace TxtAIEditor.Controls
                         break;
                     case "toggleSubagents":
                         QueueSessionAction(tab, core, _pane.ToggleSubagents);
+                        break;
+                    case "setLlmOption":
+                        if (ReadString(message, "option") is { Length: > 0 } llmOption)
+                        {
+                            ApplyLlmOption(tab, core, llmOption, ReadString(message, "value") ?? string.Empty);
+                        }
+                        break;
+                    case "requestLlmModels":
+                        if (ReadString(message, "provider") is { Length: > 0 } modelProvider)
+                        {
+                            _ = LoadLlmModelsAsync(tab, core, modelProvider);
+                        }
                         break;
                     case "newSession":
                         QueueSessionAction(tab, core, _pane.RequestNewSession);
@@ -745,6 +768,7 @@ namespace TxtAIEditor.Controls
             RefreshContextUsage();
             var snapshot = _agent.GetChatSnapshot();
             var settings = _settings.CurrentSettings;
+            RefreshLlmOptions(settings);
             var font = (Family: settings.AgentChatFontFamily, Size: settings.AgentChatFontSize);
             if (_lastFont != font)
             {
@@ -797,6 +821,188 @@ namespace TxtAIEditor.Controls
             _lastHiddenEnd = hiddenEnd;
             _lastTheme = settings.Theme;
             _lastUsePele = settings.UsePele;
+        }
+
+        private void RefreshLlmOptions(EditorSettings settings)
+        {
+            string provider = settings.LlmProvider ?? string.Empty;
+            string model = settings.LlmModel ?? string.Empty;
+            string thinking = string.IsNullOrWhiteSpace(settings.LlmThinkingLevel)
+                ? "default"
+                : settings.LlmThinkingLevel.ToLowerInvariant();
+            bool thinkingEnabled = SettingsLlmModelCatalog.SupportsThinkingLevel(provider);
+            IReadOnlyList<string> models = GetLlmModelChoices(provider);
+            string signature =
+                $"{provider}\u0001{model}\u0001{thinking}\u0001{thinkingEnabled}\u0002{string.Join('\u0002', models)}";
+            if (signature == _lastLlmOptionsSignature)
+            {
+                return;
+            }
+
+            _lastLlmOptionsSignature = signature;
+            Post(new
+            {
+                action = "llmOptions",
+                provider,
+                model,
+                thinking,
+                thinkingEnabled,
+                providers = SettingsLlmModelCatalog.ProviderNames.Select(name => new { value = name, label = name }),
+                models = models.Select(name => new { value = name, label = name }),
+                thinkingLevels = new[]
+                {
+                    new { value = "default", label = _getString("SettingsLlmThinkingLevelDefault", "기본값 (Default)") },
+                    new { value = "disable", label = _getString("SettingsLlmThinkingLevelDisabled", "비활성화 (Disable)") },
+                    new { value = "low", label = _getString("SettingsLlmThinkingLevelLow", "낮음 (Low)") },
+                    new { value = "medium", label = _getString("SettingsLlmThinkingLevelMedium", "중간 (Medium)") },
+                    new { value = "high", label = _getString("SettingsLlmThinkingLevelHigh", "높음 (High)") },
+                    new { value = "xhigh", label = _getString("SettingsLlmThinkingLevelXHigh", "매우 높음 (xhigh)") },
+                    new { value = "max", label = _getString("SettingsLlmThinkingLevelMax", "최대 (Max)") }
+                }
+            });
+        }
+
+        private IReadOnlyList<string> GetLlmModelChoices(string provider)
+        {
+            if (_llmModelCache.TryGetValue(provider, out var cached))
+            {
+                return cached;
+            }
+
+            // Providers without remote discovery can show the static catalog right away;
+            // the page only asks the host to fetch when the list comes back empty.
+            return SettingsLlmModelCatalog.SupportsRemoteModelFetch(provider)
+                ? Array.Empty<string>()
+                : SettingsLlmModelCatalog.GetStaticModels(provider);
+        }
+
+        private async Task LoadLlmModelsAsync(OpenedTab tab, CoreWebView2 core, string provider)
+        {
+            var settings = _settings.CurrentSettings;
+            if (!string.Equals(provider, settings.LlmProvider ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (_llmModelCache.TryGetValue(provider, out var cached) && cached.Count > 0)
+            {
+                PostLlmModels(provider, cached);
+                return;
+            }
+
+            IReadOnlyList<string> models = Array.Empty<string>();
+            try
+            {
+                if (SettingsLlmModelCatalog.SupportsRemoteModelFetch(provider))
+                {
+                    string endpoint = SettingsLlmModelCatalog.GetDefaultEndpoint(provider, settings.LlmEndpoint);
+                    string apiKey = await _llmService.GetApiKeyAsync(provider) ?? string.Empty;
+                    models = await SettingsLlmModelFetcher.FetchModelsAsync(endpoint, apiKey);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+            }
+
+            if (models.Count == 0)
+            {
+                models = SettingsLlmModelCatalog.GetStaticModels(provider);
+            }
+
+            if (models.Count > 0)
+            {
+                _llmModelCache[provider] = models;
+            }
+
+            // The provider can change while the request is in flight; drop a stale result.
+            if (_tab != tab || _readyWebView != core ||
+                !string.Equals(provider, _settings.CurrentSettings.LlmProvider ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            PostLlmModels(provider, models);
+        }
+
+        private void PostLlmModels(string provider, IReadOnlyList<string> models)
+        {
+            Post(new
+            {
+                action = "llmModels",
+                provider,
+                models = models.Select(name => new { value = name, label = name })
+            });
+        }
+
+        private void ApplyLlmOption(OpenedTab tab, CoreWebView2 core, string option, string value)
+        {
+            var settings = _settings.CurrentSettings;
+            switch (option)
+            {
+                case "provider":
+                    if (value.Length == 0 ||
+                        value.Equals(settings.LlmProvider ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return;
+                    }
+
+                    // Keep the model that belonged to the outgoing provider before switching.
+                    SettingsLlmModelCatalog.SaveProviderModel(settings);
+                    settings.LlmProvider = value;
+                    settings.LlmEndpoint = SettingsLlmModelCatalog.GetDefaultEndpoint(value, settings.LlmEndpoint);
+                    settings.LlmModel = SettingsLlmModelCatalog.GetModelForProviderChange(settings, value);
+                    break;
+                case "model":
+                    if (value.Length == 0 || value.Equals(settings.LlmModel ?? string.Empty, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+
+                    settings.LlmModel = value;
+                    SettingsLlmModelCatalog.SaveProviderModel(settings);
+                    break;
+                case "thinking":
+                {
+                    string thinking = value.Length == 0 ? "default" : value.ToLowerInvariant();
+                    string current = string.IsNullOrWhiteSpace(settings.LlmThinkingLevel)
+                        ? "default"
+                        : settings.LlmThinkingLevel.ToLowerInvariant();
+                    if (thinking.Equals(current, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+
+                    settings.LlmThinkingLevel = thinking;
+                    break;
+                }
+                default:
+                    return;
+            }
+
+            _lastLlmOptionsSignature = null;
+            _ = SaveLlmOptionAsync(tab, core, settings);
+        }
+
+        private async Task SaveLlmOptionAsync(OpenedTab tab, CoreWebView2 core, EditorSettings settings)
+        {
+            try
+            {
+                await _settings.SaveSettingsAsync(settings);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+            }
+
+            if (_tab != tab || _readyWebView != core)
+            {
+                return;
+            }
+
+            _agent?.UpdateModelDisplay(forceClearCache: true);
+            _agent?.UpdateContextStats();
+            Refresh();
         }
 
         private void RefreshAttachments()
@@ -996,6 +1202,7 @@ namespace TxtAIEditor.Controls
             _lastSubagentsEnabled = null;
             _lastContextPercent = null;
             _lastContextText = null;
+            _lastLlmOptionsSignature = null;
             UpdateToggleState();
         }
 
