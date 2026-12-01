@@ -228,6 +228,9 @@ export function createHostMessageHandler({
         return;
     }
     switch (msg.action) {
+        case 'releaseHighlightCache':
+            state.cache.clearDerivedContexts();
+            break;
         case 'initModel':
             if (msg.isResynchronization === true && isImeCompositionActive()) {
                 pendingModelResynchronization = msg;

@@ -69,6 +69,7 @@ namespace TxtAIEditor.Controls
         public Task PreloadAsync() => EnsureLoadedAsync();
 
         public bool CanOpenAll => _notes?.Count != 0;
+        public bool HasOpenWindows => _openNotes.Count != 0 || _activeDialog != null;
 
         public TrayQuickNoteItems GetTrayItems(nint trayOwner, Action<Action> enqueue)
         {

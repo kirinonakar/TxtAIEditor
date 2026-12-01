@@ -667,6 +667,9 @@ namespace TxtAIEditor.Editor
             await SendMessageAsync(msg);
         }
 
+        internal void ReleaseHighlightCache() =>
+            _ = SendMessageAsync(new { action = "releaseHighlightCache" });
+
         private async Task SendMessageAsync(object obj)
         {
             if (!_messageRouter.IsReady) return;

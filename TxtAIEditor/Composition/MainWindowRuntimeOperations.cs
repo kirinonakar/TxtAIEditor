@@ -7,6 +7,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.Web.WebView2.Core;
 using WinRT.Interop;
 using TxtAIEditor.Controls;
 using TxtAIEditor.Core.Models;
@@ -495,6 +496,61 @@ namespace TxtAIEditor.Composition
             }
 
             return null;
+        }
+
+        public void SetTrayMemoryMode(bool enabled)
+        {
+            var level = enabled ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+            foreach (TabView tabView in new[] { _ui.EditorTabView, _ui.EditorTabView2 })
+            {
+                // Inactive tabs can be disconnected from the window's visual tree.
+                foreach (object item in tabView.TabItems)
+                {
+                    if (item is not TabViewItem tab) continue;
+                    if (tab.Tag is string tabId && _state.TabBridges.TryGetValue(tabId, out var editor))
+                    {
+                        if (enabled) editor.Bridge?.ReleaseHighlightCache();
+                        SetMemoryTarget(editor.WebView, level);
+                    }
+                    else if (tab.Content is DependencyObject content)
+                    {
+                        SetMemoryTarget(FindWebView(content), level);
+                    }
+                }
+            }
+
+            SetMemoryTarget(_ui.PreviewGrid.PreviewWebViewControlIfCreated, level);
+            SetMemoryTarget(_ui.TerminalPane.TerminalWebViewControl, level);
+        }
+
+        private static void SetMemoryTarget(WebView2? view, CoreWebView2MemoryUsageTargetLevel level)
+        {
+            if (view == null) return;
+
+            try
+            {
+                view.CoreWebView2Initialized -= ApplyLowMemoryTargetOnInitialization;
+                if (view.CoreWebView2 is { } core)
+                {
+                    core.MemoryUsageTargetLevel = level;
+                }
+                else if (level == CoreWebView2MemoryUsageTargetLevel.Low)
+                {
+                    view.CoreWebView2Initialized += ApplyLowMemoryTargetOnInitialization;
+                }
+            }
+            catch (Exception ex) when (AppErrorHandler.IsRecoverable(ex))
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to set WebView2 memory target: {ex.Message}");
+            }
+        }
+
+        private static void ApplyLowMemoryTargetOnInitialization(WebView2 view, CoreWebView2InitializedEventArgs args)
+        {
+            if (args.Exception == null)
+            {
+                SetMemoryTarget(view, CoreWebView2MemoryUsageTargetLevel.Low);
+            }
         }
 
         public async Task HandleAppWindowClosingAsync(

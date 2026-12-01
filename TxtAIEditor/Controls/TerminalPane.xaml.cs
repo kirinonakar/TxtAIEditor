@@ -65,6 +65,7 @@ namespace TxtAIEditor.Controls
 
         public Func<string>? WorkingDirectoryProvider { get; set; }
         public bool HasSessions => _terminalSessions.Count > 0;
+        internal WebView2 TerminalWebViewControl => TerminalWebView;
 
         public void AttachOwner(Window ownerWindow)
         {

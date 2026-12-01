@@ -60,6 +60,10 @@ namespace TxtAIEditor
 
         [DllImport("kernel32.dll", ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool K32EmptyWorkingSet(IntPtr process);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
 
         public App()
@@ -176,6 +180,14 @@ namespace TxtAIEditor
         internal bool IsLastWindow(MainWindow window)
         {
             return _windows.Count == 1 && ReferenceEquals(_windows[0], window);
+        }
+
+        internal void TrimTrayWorkingSetIfIdle()
+        {
+            if (_quickNotes?.HasOpenWindows != true)
+            {
+                K32EmptyWorkingSet(GetCurrentProcess());
+            }
         }
 
         internal void HandleWindowClosed(MainWindow window)

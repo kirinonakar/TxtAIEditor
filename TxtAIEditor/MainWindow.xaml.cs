@@ -32,6 +32,7 @@ namespace TxtAIEditor
         private bool _hideToTrayPending;
         private int _trayRestoreVersion;
         private bool _trayClosePending;
+        private bool _trayMemoryModeActive;
 
         internal bool CanRunAgentSchedules => _startupCompletionSource.Task.IsCompletedSuccessfully;
         internal AgentController AgentForSchedules => Controllers.Agents.Composition.Agent;
@@ -180,6 +181,7 @@ namespace TxtAIEditor
                             }
 
                             AppWindow.Hide();
+                            _ = AppErrorHandler.RunAsync(() => ReduceTrayMemoryAfterDelayAsync(restoreVersion));
                         }
                         finally
                         {
@@ -217,9 +219,28 @@ namespace TxtAIEditor
             return (Application.Current as App)?.EnsureTrayIcon(this) == true;
         }
 
+        private async Task ReduceTrayMemoryAfterDelayAsync(int restoreVersion)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            if (restoreVersion != _trayRestoreVersion || _trayClosePending || _trayMemoryModeActive ||
+                Application.Current is not App app || !app.IsLastWindow(this) || AppWindow.IsVisible)
+            {
+                return;
+            }
+
+            _trayMemoryModeActive = true;
+            Operations.SetTrayMemoryMode(true);
+            app.TrimTrayWorkingSetIfIdle();
+        }
+
         internal void RestoreAndActivate()
         {
             _trayRestoreVersion++;
+            if (_trayMemoryModeActive)
+            {
+                _trayMemoryModeActive = false;
+                Operations.SetTrayMemoryMode(false);
+            }
             AppWindow.Show();
             if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter &&
                 presenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized)
