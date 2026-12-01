@@ -233,7 +233,7 @@ namespace TxtAIEditor.Controls
 
         private void UpdateChatGptUsageIndicators()
         {
-            // Keep the Codex labels/links once Codex was detected: a missing or failed
+            // Keep the Codex labels once Codex was detected: a missing or failed
             // reading must not fall back to the ChatGPT plan wording.
             bool usingCodex = _codexDetected || _codexUsage != null;
             // Until the first Codex probe finishes, stay hidden instead of painting the
@@ -244,7 +244,7 @@ namespace TxtAIEditor.Controls
             if (!showUsage) return;
 
             var now = DateTimeOffset.UtcNow;
-            var usageUri = new Uri(usingCodex ? CodexUsageService.UsageUrl : OpenAIChatGptOAuth.UsageUrl);
+            var usageUri = new Uri(OpenAIChatGptOAuth.UsageUrl);
             string fiveHourTitle = usingCodex
                 ? GetUsageString("StatusCodexFiveHourUsage", "Codex 5-hour limit")
                 : GetUsageString("StatusChatGptFiveHourUsage", "ChatGPT 5-hour limit");

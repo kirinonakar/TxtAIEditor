@@ -16,8 +16,6 @@ namespace TxtAIEditor.Core.Services.LLM
 
     internal static class CodexUsageService
     {
-        public const string UsageUrl = "https://chatgpt.com/codex/settings/usage";
-
         public static async Task<CodexUsageLimits?> ReadAsync(CancellationToken cancellationToken)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
