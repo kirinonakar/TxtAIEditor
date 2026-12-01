@@ -50,6 +50,7 @@ namespace TxtAIEditor.Core.Services
         private readonly Button _tokenUsageStatsButton;
         private readonly Button _tokenUsageHtmlButton;
         private readonly Button _tokenUsageResetButton;
+        private readonly CheckBox _statusBarUsageCheck;
         private readonly TextBlock _tokenUsageSummaryHeaderTextBlock;
         private readonly TextBlock _tokenUsageSummaryText;
         private readonly Slider _maxToolCallsSlider;
@@ -166,6 +167,13 @@ namespace TxtAIEditor.Core.Services
                 Content = getString("SettingsLlmTokenUsageStatsReset", "통계 초기화"),
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
+            _statusBarUsageCheck = new CheckBox
+            {
+                Content = getString("SettingsLlmShowCodexUsageInStatusBar", "상태바에 표시"),
+                IsChecked = settings.ShowCodexUsageInStatusBar,
+                MinWidth = 0,
+                VerticalAlignment = VerticalAlignment.Center
+            };
             _maxToolCallsSlider = new Slider
             {
                 Minimum = 50,
@@ -272,6 +280,7 @@ namespace TxtAIEditor.Core.Services
             settings.LlmSubagentProvider = _subagentProviderCombo.SelectedIndex == 0 ? string.Empty : GetEffectiveSubagentProvider();
             settings.LlmSubagentModel = !_subagentModelCombo.IsEditable ? GetChatGptModelSlug(_subagentModelCombo) : _subagentModelCombo.Text?.Trim() ?? string.Empty;
             settings.LlmSubagentThinkingLevel = GetThinkingLevel(_subagentThinkingLevelCombo);
+            settings.ShowCodexUsageInStatusBar = _statusBarUsageCheck.IsChecked == true;
             settings.LlmThinkingLevel = GetThinkingLevel(_llmThinkingLevelCombo);
             settings.LlmApiFormat = _llmApiFormatCombo.SelectedIndex switch
             {
@@ -585,7 +594,17 @@ namespace TxtAIEditor.Core.Services
             buttonGrid.Children.Add(_tokenUsageResetButton);
 
             content.Children.Add(buttonGrid);
-            content.Children.Add(SettingsChatGptAccountPanel.CreateUsageLink(_getString));
+
+            var usageRow = new Grid { ColumnSpacing = 6 };
+            usageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            usageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var usageLink = SettingsChatGptAccountPanel.CreateUsageLink(_getString);
+            usageLink.HorizontalAlignment = HorizontalAlignment.Left;
+            Grid.SetColumn(usageLink, 0);
+            Grid.SetColumn(_statusBarUsageCheck, 1);
+            usageRow.Children.Add(usageLink);
+            usageRow.Children.Add(_statusBarUsageCheck);
+            content.Children.Add(usageRow);
 
             return CreateCard(
                 _getString("SettingsLlmGroupTokenUsage", "토큰 사용량 통계"),

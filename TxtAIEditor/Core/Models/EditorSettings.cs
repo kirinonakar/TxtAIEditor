@@ -114,6 +114,7 @@ namespace TxtAIEditor.Core.Models
         public string LlmSubagentProvider { get; set; } = string.Empty;
         public string LlmSubagentModel { get; set; } = string.Empty;
         public string LlmSubagentThinkingLevel { get; set; } = "default";
+        public bool ShowCodexUsageInStatusBar { get; set; } = true;
 
         // Web search
         public string AgentWebSearchProvider { get; set; } = "Exa";

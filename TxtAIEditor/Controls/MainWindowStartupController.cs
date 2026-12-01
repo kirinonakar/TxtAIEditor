@@ -42,6 +42,7 @@ namespace TxtAIEditor.Controls
         private readonly Action<EditorSettings> _applyUiPersonalization;
         private readonly Action _localizeUi;
         private readonly Action<EditorSettings> _applyToolbarSettings;
+        private readonly Action<EditorSettings> _applyStatusBarUsageSettings;
         private readonly Action _syncAgentSettingsAfterLoad;
         private readonly Func<Task> _refreshGitStatusUiAsync;
         private readonly Action _updateAutoSaveStatus;
@@ -75,6 +76,7 @@ namespace TxtAIEditor.Controls
             Action<EditorSettings> applyUiPersonalization,
             Action localizeUi,
             Action<EditorSettings> applyToolbarSettings,
+            Action<EditorSettings> applyStatusBarUsageSettings,
             Action syncAgentSettingsAfterLoad,
             Func<Task> refreshGitStatusUiAsync,
             Action updateAutoSaveStatus,
@@ -106,6 +108,7 @@ namespace TxtAIEditor.Controls
             _applyUiPersonalization = applyUiPersonalization;
             _localizeUi = localizeUi;
             _applyToolbarSettings = applyToolbarSettings;
+            _applyStatusBarUsageSettings = applyStatusBarUsageSettings;
             _syncAgentSettingsAfterLoad = syncAgentSettingsAfterLoad;
             _refreshGitStatusUiAsync = refreshGitStatusUiAsync;
             _updateAutoSaveStatus = updateAutoSaveStatus;
@@ -163,6 +166,7 @@ namespace TxtAIEditor.Controls
 
             _editorWorkspace.ApplyTerminalSettings(_settingsService.CurrentSettings);
             _rightSidebar.AgentPane.ApplySettings(_settingsService.CurrentSettings);
+            _applyStatusBarUsageSettings(_settingsService.CurrentSettings);
             _syncAgentSettingsAfterLoad();
         }
 

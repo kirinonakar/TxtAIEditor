@@ -491,6 +491,9 @@
   <data name="ChatGptOAuthReadFailed" xml:space="preserve">
     <value>저장된 ChatGPT 연결 정보를 읽을 수 없습니다.</value>
   </data>
+  <data name="SettingsLlmShowCodexUsageInStatusBar" xml:space="preserve">
+    <value>상태바에 표시</value>
+  </data>
   <data name="ChatGptOAuthManageUsage" xml:space="preserve">
     <value>ChatGPT 사용량 관리</value>
   </data>

@@ -491,6 +491,9 @@
   <data name="ChatGptOAuthReadFailed" xml:space="preserve">
     <value>保存したChatGPT接続を読み込めませんでした。</value>
   </data>
+  <data name="SettingsLlmShowCodexUsageInStatusBar" xml:space="preserve">
+    <value>ステータスバーに表示</value>
+  </data>
   <data name="ChatGptOAuthManageUsage" xml:space="preserve">
     <value>ChatGPTの使用量を管理</value>
   </data>

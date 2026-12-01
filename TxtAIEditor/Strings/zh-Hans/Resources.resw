@@ -491,6 +491,9 @@
   <data name="ChatGptOAuthReadFailed" xml:space="preserve">
     <value>无法读取已保存的 ChatGPT 连接。</value>
   </data>
+  <data name="SettingsLlmShowCodexUsageInStatusBar" xml:space="preserve">
+    <value>在状态栏中显示</value>
+  </data>
   <data name="ChatGptOAuthManageUsage" xml:space="preserve">
     <value>管理 ChatGPT 用量</value>
   </data>

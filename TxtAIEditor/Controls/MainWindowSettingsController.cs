@@ -212,6 +212,7 @@ namespace TxtAIEditor.Controls
             ApplyWebViewColorScheme(settings.Theme);
             _editorWorkspace.ApplyTerminalSettings(settings);
             _rightSidebar.AgentPane.ApplySettings(settings);
+            ApplyStatusBarUsageSettings(settings);
             LocalizeUi();
             ApplyToolbarSettings(settings);
 
@@ -287,6 +288,11 @@ namespace TxtAIEditor.Controls
         public void ApplyToolbarSettings(EditorSettings settings)
         {
             _topToolbar.ApplySettings(settings, _getLocalizedString);
+        }
+
+        public void ApplyStatusBarUsageSettings(EditorSettings settings)
+        {
+            _statusBarPane.ApplyUsageIndicatorsVisibility(settings.ShowCodexUsageInStatusBar);
         }
 
         public void ApplyResourceLanguage()

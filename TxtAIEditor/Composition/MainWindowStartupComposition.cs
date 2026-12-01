@@ -161,6 +161,7 @@ namespace TxtAIEditor.Composition
                 settings.ApplyUiPersonalization,
                 callbacks.LocalizeUi,
                 settings.ApplyToolbarSettings,
+                settings.ApplyStatusBarUsageSettings,
                 callbacks.SyncAgentSettingsAfterLoad,
                 callbacks.RefreshGitStatusUiAsync,
                 callbacks.UpdateAutoSaveStatus,

@@ -63,9 +63,14 @@ namespace TxtAIEditor.Controls
         private bool _isSyncingDocumentZoom;
         private int _chatGptSignInRefreshVersion;
         private bool _chatGptSignedIn;
+        private bool _showUsageIndicators = true;
         private CancellationTokenSource? _codexUsageLifetime;
         private CodexUsageLimits? _codexUsage;
+        private bool _codexDetected;
         private Func<string, string, string>? _usageGetString;
+        private static readonly TimeSpan CodexUsageMinimumRefreshInterval = TimeSpan.FromSeconds(15);
+        private readonly SemaphoreSlim _codexUsageReadGate = new(1, 1);
+        private DateTimeOffset _codexUsageReadAt;
 
         /// <summary>
         /// Mirrors the host-owned zoom level into the slider without re-raising
@@ -114,7 +119,9 @@ namespace TxtAIEditor.Controls
             _codexUsageLifetime?.Dispose();
             _codexUsageLifetime = null;
             _chatGptSignedIn = false;
+            _codexDetected = false;
             _codexUsage = null;
+            _codexUsageReadAt = default;
             ChatGptUsageIndicators.Visibility = Visibility.Collapsed;
         }
 
@@ -152,20 +159,87 @@ namespace TxtAIEditor.Controls
             {
                 while (!token.IsCancellationRequested)
                 {
-                    var limits = await Task.Run(() => CodexUsageService.ReadAsync(token), token);
-                    token.ThrowIfCancellationRequested();
-                    _codexUsage = limits;
-                    UpdateChatGptUsageIndicators();
-                    await Task.Delay(TimeSpan.FromMinutes(2), token);
+                    if (_showUsageIndicators)
+                    {
+                        await RefreshCodexUsageAsync(token);
+                    }
+
+                    // While the rings are hidden the Codex CLI is not launched; the short
+                    // idle delay only re-checks the preference.
+                    await Task.Delay(
+                        _showUsageIndicators ? TimeSpan.FromMinutes(2) : TimeSpan.FromSeconds(30),
+                        token);
                 }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        }
+
+        /// <summary>
+        /// Reads the Codex rate limits once and repaints the rings. Reads are serialized
+        /// because every read launches the Codex CLI, and a reading younger than
+        /// <see cref="CodexUsageMinimumRefreshInterval"/> is reused.
+        /// </summary>
+        private async Task RefreshCodexUsageAsync(CancellationToken token)
+        {
+            await _codexUsageReadGate.WaitAsync(token);
+            try
+            {
+                if (!_showUsageIndicators ||
+                    DateTimeOffset.UtcNow - _codexUsageReadAt < CodexUsageMinimumRefreshInterval)
+                {
+                    return;
+                }
+
+                var limits = await Task.Run(() => CodexUsageService.ReadAsync(token), token);
+                token.ThrowIfCancellationRequested();
+                if (limits != null)
+                {
+                    _codexDetected = true;
+                }
+
+                _codexUsage = limits;
+                _codexUsageReadAt = DateTimeOffset.UtcNow;
+                UpdateChatGptUsageIndicators();
+            }
+            finally
+            {
+                _codexUsageReadGate.Release();
+            }
+        }
+
+        /// <summary>
+        /// Shows or hides the usage rings in the status bar. Hiding keeps the last reading
+        /// so re-enabling repaints immediately, and a fresh reading is requested right away
+        /// instead of waiting for the next poll tick.
+        /// </summary>
+        internal void ApplyUsageIndicatorsVisibility(bool show)
+        {
+            _showUsageIndicators = show;
+            UpdateChatGptUsageIndicators();
+            if (show && _codexUsageLifetime is { IsCancellationRequested: false } lifetime)
+            {
+                _ = RefreshCodexUsageSafeAsync(lifetime.Token);
+            }
+        }
+
+        private async Task RefreshCodexUsageSafeAsync(CancellationToken token)
+        {
+            try
+            {
+                await RefreshCodexUsageAsync(token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         }
 
         private void UpdateChatGptUsageIndicators()
         {
-            bool usingCodex = _codexUsage != null;
-            bool showUsage = usingCodex || _chatGptSignedIn;
+            // Keep the Codex labels/links once Codex was detected: a missing or failed
+            // reading must not fall back to the ChatGPT plan wording.
+            bool usingCodex = _codexDetected || _codexUsage != null;
+            // Until the first Codex probe finishes, stay hidden instead of painting the
+            // ChatGPT fallback with empty values.
+            bool waitingForFirstReading = !usingCodex && _codexUsageReadAt == default;
+            bool showUsage = _showUsageIndicators && !waitingForFirstReading && (usingCodex || _chatGptSignedIn);
             ChatGptUsageIndicators.Visibility = showUsage ? Visibility.Visible : Visibility.Collapsed;
             if (!showUsage) return;
 
