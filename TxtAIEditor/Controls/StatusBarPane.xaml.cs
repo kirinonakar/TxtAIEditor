@@ -281,7 +281,9 @@ namespace TxtAIEditor.Controls
             string remaining = window == null ? unknown : $"{window.RemainingPercent:0.#}%";
             var resetAt = window?.ResetsAt;
             string timeUntilReset = resetAt is { } reset ? FormatTimeUntilReset(reset - now) : unknown;
-            string scheduledReset = resetAt?.ToLocalTime().ToString("g") ?? unknown;
+            string scheduledReset = resetAt?.ToLocalTime() is { } localReset
+                ? $"{localReset:g} ({localReset:dddd})"
+                : unknown;
             string details = string.Format(GetUsageString("StatusChatGptUsageDetailsFormat",
                 "Remaining quota · {0}\nTime until reset · {1}\nScheduled reset · {2}"),
                 remaining, timeUntilReset, scheduledReset);
