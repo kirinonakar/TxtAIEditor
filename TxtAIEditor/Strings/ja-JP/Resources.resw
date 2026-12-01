@@ -1221,7 +1221,7 @@
     <value>取得不可</value>
   </data>
   <data name="StatusChatGptUsageDetailsFormat" xml:space="preserve">
-    <value>残りの使用量 · {0}&#10;リセットまでの時間 · {1}</value>
+    <value>残りの使用量 · {0}&#10;リセットまでの時間 · {1}&#10;リセット予定日時 · {2}</value>
   </data>
   <data name="StatusChatGptResetDaysFormat" xml:space="preserve">
     <value>{0}日 {1}時間 {2}分</value>

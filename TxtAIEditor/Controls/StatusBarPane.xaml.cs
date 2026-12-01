@@ -254,13 +254,21 @@ namespace TxtAIEditor.Controls
             string openSettings = usingCodex
                 ? GetUsageString("StatusCodexOpenUsage", "Open Codex usage settings")
                 : GetUsageString("ChatGptOAuthManageUsage", "Manage ChatGPT usage");
-            UpdateUsageLink(ChatGptFiveHourUsageLink, ChatGptFiveHourRemainingArc, ChatGptFiveHourUnknownMark,
-                fiveHourTitle, openSettings, usageUri, _codexUsage?.FiveHour, now);
-            UpdateUsageLink(ChatGptWeeklyUsageLink, ChatGptWeeklyRemainingArc, ChatGptWeeklyUnknownMark,
-                weeklyTitle, openSettings, usageUri, _codexUsage?.Weekly, now);
+            string fiveHourDetails = UpdateUsageLink(ChatGptFiveHourUsageLink, ChatGptFiveHourRemainingArc, ChatGptFiveHourUnknownMark,
+                fiveHourTitle, usageUri, _codexUsage?.FiveHour, now);
+            string weeklyDetails = UpdateUsageLink(ChatGptWeeklyUsageLink, ChatGptWeeklyRemainingArc, ChatGptWeeklyUnknownMark,
+                weeklyTitle, usageUri, _codexUsage?.Weekly, now);
+
+            string? codexTooltip = usingCodex
+                ? $"{fiveHourTitle}\n{fiveHourDetails}\n\n{weeklyTitle}\n{weeklyDetails}\n\n{openSettings}"
+                : null;
+            ((ToolTip)ToolTipService.GetToolTip(ChatGptFiveHourUsageLink)).Content =
+                codexTooltip ?? $"{fiveHourTitle}\n{fiveHourDetails}\n{openSettings}";
+            ((ToolTip)ToolTipService.GetToolTip(ChatGptWeeklyUsageLink)).Content =
+                codexTooltip ?? $"{weeklyTitle}\n{weeklyDetails}\n{openSettings}";
         }
 
-        private void UpdateUsageLink(HyperlinkButton link, Path arc, Rectangle unknownMark, string title, string openSettings,
+        private string UpdateUsageLink(HyperlinkButton link, Path arc, Rectangle unknownMark, string title,
             Uri usageUri, CodexUsageWindow? window, DateTimeOffset now)
         {
             // Once a window has expired, wait for the next server reading before filling the ring again.
@@ -271,13 +279,15 @@ namespace TxtAIEditor.Controls
             unknownMark.Visibility = window == null ? Visibility.Visible : Visibility.Collapsed;
             string unknown = GetUsageString("StatusChatGptUsageUnavailable", "Unavailable");
             string remaining = window == null ? unknown : $"{window.RemainingPercent:0.#}%";
-            string resetTime = window?.ResetsAt is { } reset ? FormatTimeUntilReset(reset - now) : unknown;
+            var resetAt = window?.ResetsAt;
+            string timeUntilReset = resetAt is { } reset ? FormatTimeUntilReset(reset - now) : unknown;
+            string scheduledReset = resetAt?.ToLocalTime().ToString("g") ?? unknown;
             string details = string.Format(GetUsageString("StatusChatGptUsageDetailsFormat",
-                "Remaining quota · {0}\nTime until reset · {1}"), remaining, resetTime);
-            var tooltip = (ToolTip)ToolTipService.GetToolTip(link);
-            tooltip.Content = $"{title}\n{details}\n{openSettings}";
+                "Remaining quota · {0}\nTime until reset · {1}\nScheduled reset · {2}"),
+                remaining, timeUntilReset, scheduledReset);
             AutomationProperties.SetName(link, title);
             AutomationProperties.SetHelpText(link, details);
+            return details;
         }
 
         private void InitializeChatGptUsageTooltip(HyperlinkButton link)

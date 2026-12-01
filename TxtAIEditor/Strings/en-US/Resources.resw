@@ -1221,7 +1221,7 @@
     <value>Unavailable</value>
   </data>
   <data name="StatusChatGptUsageDetailsFormat" xml:space="preserve">
-    <value>Remaining quota · {0}&#10;Time until reset · {1}</value>
+    <value>Remaining quota · {0}&#10;Time until reset · {1}&#10;Scheduled reset · {2}</value>
   </data>
   <data name="StatusChatGptResetDaysFormat" xml:space="preserve">
     <value>{0}d {1}h {2}m</value>

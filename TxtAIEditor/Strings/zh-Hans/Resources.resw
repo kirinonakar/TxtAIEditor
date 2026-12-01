@@ -1221,7 +1221,7 @@
     <value>无法查询</value>
   </data>
   <data name="StatusChatGptUsageDetailsFormat" xml:space="preserve">
-    <value>剩余额度 · {0}&#10;距离重置的时间 · {1}</value>
+    <value>剩余额度 · {0}&#10;距离重置的时间 · {1}&#10;预计重置时间 · {2}</value>
   </data>
   <data name="StatusChatGptResetDaysFormat" xml:space="preserve">
     <value>{0} 天 {1} 小时 {2} 分钟</value>

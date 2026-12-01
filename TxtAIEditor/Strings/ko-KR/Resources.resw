@@ -1221,7 +1221,7 @@
     <value>조회 불가</value>
   </data>
   <data name="StatusChatGptUsageDetailsFormat" xml:space="preserve">
-    <value>남은 할당량 · {0}&#10;초기화까지 남은 시간 · {1}</value>
+    <value>남은 할당량 · {0}&#10;초기화까지 남은 시간 · {1}&#10;초기화 예정 시각 · {2}</value>
   </data>
   <data name="StatusChatGptResetDaysFormat" xml:space="preserve">
     <value>{0}일 {1}시간 {2}분</value>
