@@ -1308,7 +1308,7 @@ function requestLlmModels(anchor) {
     host.postMessage({ action: 'requestLlmModels', provider: llmState.provider });
 }
 
-function applyLlmModels(data) {
+function clearLlmModelRequest() {
     llmModelsLoading = false;
     const anchor = llmPendingModelAnchor;
     llmPendingModelAnchor = null;
@@ -1316,15 +1316,22 @@ function applyLlmModels(data) {
         anchor.classList.remove('loading');
         anchor.removeAttribute('aria-busy');
     }
-    if (data && data.provider && data.provider !== llmState.provider) return;
-    llmItems.models = normalizeLlmItems(data?.models);
+    return anchor;
+}
+
+function applyLlmModels(data) {
+    if (data.provider !== llmState.provider) return;
+    const anchor = clearLlmModelRequest();
+    llmItems.models = normalizeLlmItems(data.models);
     if (anchor && !llmCollapsed) openLlmMenu('model', anchor);
 }
 
 function applyLlmOptions(data) {
     if (!llmOptionsRow) return;
     llmOptionsRow.hidden = false;
-    llmState.provider = data.provider ?? '';
+    const provider = data.provider ?? '';
+    if (provider !== llmState.provider) clearLlmModelRequest();
+    llmState.provider = provider;
     llmState.model = data.model ?? '';
     llmState.thinking = data.thinking ?? 'default';
     llmState.thinkingEnabled = data.thinkingEnabled === true;

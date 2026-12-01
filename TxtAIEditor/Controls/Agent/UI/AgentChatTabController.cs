@@ -961,11 +961,11 @@ namespace TxtAIEditor.Controls
                         return;
                     }
 
-                    // Keep the model that belonged to the outgoing provider before switching.
+                    // The catalog uses the current provider to distinguish an OAuth switch from a same-provider lookup.
                     SettingsLlmModelCatalog.SaveProviderModel(settings);
+                    settings.LlmModel = SettingsLlmModelCatalog.GetModelForProviderChange(settings, value);
                     settings.LlmProvider = value;
                     settings.LlmEndpoint = SettingsLlmModelCatalog.GetDefaultEndpoint(value, settings.LlmEndpoint);
-                    settings.LlmModel = SettingsLlmModelCatalog.GetModelForProviderChange(settings, value);
                     break;
                 case "model":
                     if (value.Length == 0 || value.Equals(settings.LlmModel ?? string.Empty, StringComparison.Ordinal))
@@ -996,6 +996,10 @@ namespace TxtAIEditor.Controls
 
             _lastLlmOptionsSignature = null;
             _ = SaveLlmOptionAsync(tab, core, settings);
+            if (_readyWebView == core)
+            {
+                RefreshLlmOptions(settings);
+            }
         }
 
         private async Task SaveLlmOptionAsync(OpenedTab tab, CoreWebView2 core, EditorSettings settings)
