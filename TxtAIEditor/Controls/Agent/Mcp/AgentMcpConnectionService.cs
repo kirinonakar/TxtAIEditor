@@ -34,6 +34,8 @@ namespace TxtAIEditor.Controls
 
         public IReadOnlyList<AgentMcpTool> GetTools(string serverId) => _runtime.GetTools(serverId);
 
+        public string GetInstructions(string serverId) => _runtime.GetServerInstructions(serverId);
+
         public Task<JsonDocument> ExecuteToolAsync(
             AgentMcpServer server, string toolName, JsonElement arguments, CancellationToken cancellationToken)
         {

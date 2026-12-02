@@ -103,6 +103,14 @@ namespace TxtAIEditor.Controls
         private void AppendMcpAliasSection(StringBuilder builder, string serverName, string serverId)
         {
             builder.AppendLine($"## {serverName}");
+            string serverInstructions = _connections.GetInstructions(serverId);
+            if (!string.IsNullOrWhiteSpace(serverInstructions))
+            {
+                builder.AppendLine("Server instructions:");
+                builder.AppendLine(serverInstructions);
+                builder.AppendLine();
+            }
+
             var aliases = _toolAliases.Values
                 .Where(alias => alias.ServerId.Equals(serverId, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(alias => alias.Alias, StringComparer.OrdinalIgnoreCase)

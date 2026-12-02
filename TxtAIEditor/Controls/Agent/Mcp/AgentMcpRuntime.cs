@@ -21,6 +21,7 @@ namespace TxtAIEditor.Controls
     {
         private const string LegacyProtocolVersion = "2025-06-18";
         private const string StatelessProtocolVersion = "2026-07-28";
+        private const int MaxServerInstructionsLength = 4000;
         private static readonly HttpClient HttpClient = new()
         {
             Timeout = TimeSpan.FromSeconds(30)
@@ -56,6 +57,13 @@ namespace TxtAIEditor.Controls
             return _sessions.TryGetValue(serverId, out var session)
                 ? session.Tools
                 : Array.Empty<AgentMcpTool>();
+        }
+
+        public string GetServerInstructions(string serverId)
+        {
+            return _sessions.TryGetValue(serverId, out var session)
+                ? session.Instructions
+                : string.Empty;
         }
 
         public async Task<IReadOnlyList<AgentMcpTool>> LoadToolsAsync(
@@ -207,15 +215,16 @@ namespace TxtAIEditor.Controls
                     cancellationToken);
 
                 EnsureSuccessfulResponse(initializeResponse.RootElement);
-                string negotiatedProtocolVersion = TryGetStringProperty(
-                    initializeResponse.RootElement.TryGetProperty("result", out var initializeResult)
-                        ? initializeResult
-                        : default,
-                    "protocolVersion");
+                JsonElement initializeResult = initializeResponse.RootElement.TryGetProperty("result", out var resultElement)
+                    ? resultElement
+                    : default;
+                string negotiatedProtocolVersion = TryGetStringProperty(initializeResult, "protocolVersion");
                 if (!string.IsNullOrWhiteSpace(negotiatedProtocolVersion))
                 {
                     session.ProtocolVersion = negotiatedProtocolVersion;
                 }
+                session.Instructions = NormalizeServerInstructions(
+                    TryGetStringProperty(initializeResult, "instructions"));
                 await SendJsonRpcNotificationAsync(server, session, "notifications/initialized", cancellationToken);
                 session.Initialized = true;
                 return session;
@@ -333,15 +342,16 @@ namespace TxtAIEditor.Controls
                 cancellationToken);
 
             EnsureSuccessfulResponse(initializeResponse.RootElement);
-            string negotiatedProtocolVersion = TryGetStringProperty(
-                initializeResponse.RootElement.TryGetProperty("result", out var initializeResult)
-                    ? initializeResult
-                    : default,
-                "protocolVersion");
+            JsonElement initializeResult = initializeResponse.RootElement.TryGetProperty("result", out var resultElement)
+                ? resultElement
+                : default;
+            string negotiatedProtocolVersion = TryGetStringProperty(initializeResult, "protocolVersion");
             if (!string.IsNullOrWhiteSpace(negotiatedProtocolVersion))
             {
                 session.ProtocolVersion = negotiatedProtocolVersion;
             }
+            session.Instructions = NormalizeServerInstructions(
+                TryGetStringProperty(initializeResult, "instructions"));
 
             await SendJsonRpcNotificationAsync(server, session, "notifications/initialized", cancellationToken);
         }
@@ -936,6 +946,19 @@ namespace TxtAIEditor.Controls
                 : property.GetRawText();
         }
 
+        private static string NormalizeServerInstructions(string instructions)
+        {
+            if (string.IsNullOrWhiteSpace(instructions))
+            {
+                return string.Empty;
+            }
+
+            string normalized = instructions.Trim();
+            return normalized.Length <= MaxServerInstructionsLength
+                ? normalized
+                : normalized[..MaxServerInstructionsLength] + " ... (truncated)";
+        }
+
         private static string TryGetPropertyRawJson(JsonElement element, string propertyName, string fallback)
         {
             if (element.ValueKind != JsonValueKind.Object ||
@@ -966,6 +989,7 @@ namespace TxtAIEditor.Controls
 
             public string SessionId { get; set; } = string.Empty;
             public string ProtocolVersion { get; set; } = LegacyProtocolVersion;
+            public string Instructions { get; set; } = string.Empty;
             public bool UsesStatelessProtocol { get; set; }
             public bool UseSessionId { get; set; }
             public bool Initialized { get; set; }
