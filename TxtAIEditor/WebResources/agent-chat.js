@@ -1409,15 +1409,23 @@ const slashState = { open: false, loaded: false, items: [], matches: [], index: 
 let slashLabels = { plugin: '', mcp: '', skill: '', preset: '', empty: '', active: '' };
 
 function getSlashToken() {
-    if (composing || promptBox.disabled || composer.hidden) return null;
+    // 한글 IME 조합 중에도 팔레트가 실시간으로 걸러지도록 조합 상태로 막지 않는다.
+    // 조합 중에는 value/selection/caret을 읽기만 하고 수정하지 않는다.
+    if (promptBox.disabled || composer.hidden) return null;
     const value = promptBox.value;
     const caret = promptBox.selectionStart ?? 0;
-    if (promptBox.selectionEnd !== caret) return null;
+    if (!composing && promptBox.selectionEnd !== caret) return null;
     let start = caret;
     while (start > 0 && !/\s/.test(value[start - 1])) start--;
-    if (start >= caret || value[start] !== '/') return null;
+    let end = caret;
+    if (composing) {
+        // 일부 IME는 조합 중 캐럿을 조합 시작 위치로 보고하므로 조합 중인 글자까지 검색어로 본다.
+        while (end < value.length && !/\s/.test(value[end])) end++;
+    }
+
+    if (start >= end || value[start] !== '/') return null;
     if (start > 0 && !/\s/.test(value[start - 1])) return null;
-    return { start, end: caret, query: value.slice(start + 1, caret) };
+    return { start, end, query: value.slice(start + 1, end) };
 }
 
 function syncSlashPalette() {
@@ -1450,7 +1458,7 @@ function closeSlashPalette() {
 }
 
 function applySlashFilter() {
-    const query = slashState.query.trim().toLowerCase();
+    const query = normalizeSlashText(slashState.query).trim();
     slashState.matches = slashState.items
         .filter(item => matchesSlashQuery(item, query))
         .sort(compareSlashCategories);
@@ -1461,10 +1469,39 @@ function applySlashFilter() {
     renderSlashPalette();
 }
 
+// 자모 분리 입력(NFD)과 완성형 입력(NFC)을 같은 결과로 비교한다.
+function normalizeSlashText(value) {
+    return String(value ?? '').normalize('NFC').toLowerCase();
+}
+
+const hangulInitials = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+
+function hangulInitialKeys(text) {
+    let keys = '';
+    for (const character of text) {
+        const code = character.charCodeAt(0);
+        if (code >= 0xAC00 && code <= 0xD7A3) {
+            keys += hangulInitials[Math.floor((code - 0xAC00) / 588)];
+        }
+    }
+    return keys;
+}
+
+function isHangulInitialQuery(query) {
+    if (!query) return false;
+    for (const character of query) {
+        if (!hangulInitials.includes(character)) return false;
+    }
+    return true;
+}
+
 function matchesSlashQuery(item, query) {
     if (!query) return true;
     const category = slashLabels[item.category] || item.category || '';
-    return `${item.name ?? ''}\n${item.description ?? ''}\n${category}`.toLowerCase().includes(query);
+    const text = `${item.name ?? ''}\n${item.description ?? ''}\n${category}`;
+    if (normalizeSlashText(text).includes(query)) return true;
+    // 초성만 입력한 경우(예: ㅅㅋ → 스킬)에도 항목을 찾는다.
+    return isHangulInitialQuery(query) && hangulInitialKeys(normalizeSlashText(text)).includes(query);
 }
 
 function compareSlashCategories(left, right) {
