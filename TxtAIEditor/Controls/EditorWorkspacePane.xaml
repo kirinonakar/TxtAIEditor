@@ -7,7 +7,19 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:local="using:TxtAIEditor"
     xmlns:controls="using:TxtAIEditor.Controls"
+    xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives"
     mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <!-- Remove tab-strip animations when each template is created. -->
+        <Style TargetType="primitives:TabViewListView">
+            <Setter Property="ItemContainerTransitions">
+                <Setter.Value>
+                    <TransitionCollection/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
 
     <Grid x:Name="WorkspaceRoot" Background="{ThemeResource EditorSurfaceBackgroundBrush}">
         <Grid.RowDefinitions>

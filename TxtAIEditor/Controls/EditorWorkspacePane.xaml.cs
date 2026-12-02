@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using TxtAIEditor.Core.Models;
 using TxtAIEditor.Core.Services;
 using Windows.ApplicationModel.DataTransfer;
@@ -54,12 +53,11 @@ namespace TxtAIEditor.Controls
             EditorTabView2.SizeChanged += (_, _) => QueueTabActionSpacerUpdate();
             PrimaryTabActions.SizeChanged += (_, _) => QueueTabActionSpacerUpdate();
             SecondaryTabActions.SizeChanged += (_, _) => QueueTabActionSpacerUpdate();
-            EditorTabView.TabItemsChanged += (_, _) => OnTabItemsChanged();
-            EditorTabView2.TabItemsChanged += (_, _) => OnTabItemsChanged();
+            EditorTabView.TabItemsChanged += (_, _) => QueueTabActionSpacerUpdate();
+            EditorTabView2.TabItemsChanged += (_, _) => QueueTabActionSpacerUpdate();
             StickyNoteBar.RegisterPropertyChangedCallback(VisibilityProperty, (_, __) => ApplyStickyNoteTabActions());
             ActiveTabView = EditorTabView;
             Loaded += (_, __) => {
-                DisableTabItemTransitions();
                 ApplyStickyNoteTabActions();
                 QueueTabActionSpacerUpdate();
             };
@@ -294,12 +292,6 @@ namespace TxtAIEditor.Controls
             ApplyEditorSurfaceToTabViewTemplate(EditorTabView2, color);
         }
 
-        public void DisableTabItemTransitions()
-        {
-            TryDisableTabItemTransitions(EditorTabView);
-            TryDisableTabItemTransitions(EditorTabView2);
-        }
-
         public void RefreshTabLayout()
         {
             QueueTabActionSpacerUpdate();
@@ -322,29 +314,8 @@ namespace TxtAIEditor.Controls
                 return false;
             }
 
-            // The default TabViewListView has AddDelete/Reorder transitions. Turn
-            // them off before mutating the collection so removal cannot leave the
-            // old tab width on screen while the transition is running.
-            DisableTabItemTransitions();
             ownerTabView.TabItems.Remove(tabItem);
-
-            // TabView's tab column is Auto-sized. The collection change invalidates
-            // it, but WinUI may defer the actual measure/arrange until the next
-            // dispatcher pass. Complete that pass while the close operation is
-            // still on the UI thread, then retain the queued refresh as a final
-            // stabilization for template-driven changes.
-            UpdateTabActionSpacers();
-            ownerTabView.UpdateLayout();
             return true;
-        }
-
-        private void OnTabItemsChanged()
-        {
-            // Every tab add/remove/move must take effect immediately: disable the
-            // TabView's item-container transitions so the strip length snaps, and
-            // refresh the reserved action space in the same pass.
-            DisableTabItemTransitions();
-            QueueTabActionSpacerUpdate();
         }
 
         private void UpdateTabActionSpacers()
@@ -462,8 +433,6 @@ namespace TxtAIEditor.Controls
 
         private void QueueTabActionSpacerUpdate()
         {
-            UpdateTabActionSpacers();
-
             if (_tabActionSpacerUpdateQueued)
             {
                 return;
@@ -478,7 +447,6 @@ namespace TxtAIEditor.Controls
             }))
             {
                 _tabActionSpacerUpdateQueued = false;
-                EnsureSelectedEndTabsVisible();
             }
         }
 
@@ -569,78 +537,6 @@ namespace TxtAIEditor.Controls
                 // Ignored
             }
             return null;
-        }
-
-        private static void TryDisableTabItemTransitions(TabView tabView)
-        {
-            try
-            {
-                tabView.ApplyTemplate();
-
-                var queue = new Queue<DependencyObject>();
-                queue.Enqueue(tabView);
-                int visited = 0;
-
-                while (queue.Count > 0 && visited < 256)
-                {
-                    visited++;
-                    var current = queue.Dequeue();
-
-                    if (current is FrameworkElement frameworkElement &&
-                        string.Equals(frameworkElement.Name, "TabContentPresenter", StringComparison.Ordinal))
-                    {
-                        // Tab content hosts the document viewer, not the tab strip.
-                        continue;
-                    }
-
-                    if (current is UIElement element)
-                    {
-                        element.Transitions = new TransitionCollection();
-                    }
-
-                    if (current is ContentControl contentControl)
-                    {
-                        contentControl.ContentTransitions = new TransitionCollection();
-                    }
-
-                    if (current is ContentPresenter contentPresenter)
-                    {
-                        contentPresenter.ContentTransitions = new TransitionCollection();
-                    }
-
-                    if (current is Panel panel)
-                    {
-                        panel.ChildrenTransitions = new TransitionCollection();
-                    }
-
-                    if (current is ListViewBase listView)
-                    {
-                        listView.ItemContainerTransitions = new TransitionCollection();
-                    }
-
-                    // Enumerate children by index: the count lookup can fail
-                    // mid-layout for composition-backed elements, which must not
-                    // abort the walk before the tab list is reached.
-                    for (int i = 0; i < 64; i++)
-                    {
-                        DependencyObject child;
-                        try
-                        {
-                            child = VisualTreeHelper.GetChild(current, i);
-                        }
-                        catch
-                        {
-                            break;
-                        }
-
-                        queue.Enqueue(child);
-                    }
-                }
-            }
-            catch
-            {
-                // Disabling an animation is best-effort; it must never affect editor startup.
-            }
         }
 
         private static void ApplyEditorSurfaceToTabViewTemplate(TabView tabView, Windows.UI.Color color)

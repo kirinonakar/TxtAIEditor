@@ -965,15 +965,12 @@ namespace TxtAIEditor.Controls
             }
 
             bool wasSelected = ReferenceEquals(ownerTabView.SelectedItem, oldItem);
-            _editorWorkspace.DisableTabItemTransitions();
             ownerTabView.TabItems.RemoveAt(index);
             ownerTabView.TabItems.Insert(index, newItem);
             if (wasSelected)
             {
                 ownerTabView.SelectedItem = newItem;
             }
-
-            _editorWorkspace.DisableTabItemTransitions();
         }
 
         private static void ApplyViewerHexFlags(OpenedTab tab, ViewerHexViewState state)
@@ -1472,7 +1469,6 @@ namespace TxtAIEditor.Controls
                 };
             }
 
-            _editorWorkspace.DisableTabItemTransitions();
             if (targetIndex >= 0 && targetIndex <= targetTabView.TabItems.Count)
             {
                 targetTabView.TabItems.Insert(targetIndex, tabItem);
@@ -1489,14 +1485,12 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
-            _editorWorkspace.DisableTabItemTransitions();
             _dispatcherQueue.TryEnqueue(
                 DispatcherQueuePriority.Low,
                 () =>
                 {
                     _editorWorkspace.SetEditorSurfaceBackground(
                         WebViewAppearanceService.ResolveEditorBackgroundColor(_settingsService.CurrentSettings));
-                    _editorWorkspace.DisableTabItemTransitions();
                 });
         }
 

@@ -22,7 +22,6 @@ namespace TxtAIEditor.Controls
         private readonly IFileService _fileService;
         private readonly ISettingsService _settingsService;
         private readonly MainWindowViewModel _viewModel;
-        private readonly EditorWorkspacePane _editorWorkspace;
         private readonly TabView _editorTabView;
         private readonly IDictionary<string, (WebView2 WebView, CustomEditorBridge Bridge)> _tabBridges;
         private readonly Func<string, string, string> _getString;
@@ -50,7 +49,6 @@ namespace TxtAIEditor.Controls
             ISettingsService settingsService,
             Func<string, int, Task> openFileAsync,
             MainWindowViewModel viewModel,
-            EditorWorkspacePane editorWorkspace,
             TabView editorTabView,
             IDictionary<string, (WebView2 WebView, CustomEditorBridge Bridge)> tabBridges,
             Func<string, string, string> getString,
@@ -62,7 +60,6 @@ namespace TxtAIEditor.Controls
             _settingsService = settingsService;
             _openFileAsync = openFileAsync;
             _viewModel = viewModel;
-            _editorWorkspace = editorWorkspace;
             _editorTabView = editorTabView;
             _tabBridges = tabBridges;
             _getString = getString;
@@ -254,7 +251,6 @@ namespace TxtAIEditor.Controls
             diffWebView.Source = new Uri($"http://{PreviewWebResourceService.ResourceHostName}/diff.html");
 
             _tabBridges[tab.Id] = (diffWebView, null!);
-            _editorWorkspace.DisableTabItemTransitions();
             _editorTabView.TabItems.Add(tabItem);
             _editorTabView.SelectedItem = tabItem;
         }

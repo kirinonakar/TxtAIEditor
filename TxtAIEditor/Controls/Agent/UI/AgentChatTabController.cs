@@ -197,7 +197,6 @@ namespace TxtAIEditor.Controls
             _workspace.AgentChatAttachmentDropHitTest = HitTestAttachmentDrop;
             _tabBridges[tab.Id] = (webView, null!);
             _viewModel.Tabs.Add(tab);
-            _workspace.DisableTabItemTransitions();
             tabView.TabItems.Add(item);
             tabView.SelectedItem = item;
             UpdateToggleState();

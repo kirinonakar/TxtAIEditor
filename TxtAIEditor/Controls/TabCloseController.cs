@@ -247,9 +247,7 @@ namespace TxtAIEditor.Controls
             _viewModel.Tabs.Remove(tab);
             _forgetEncryptionPassword(tab);
 
-            // Remove the tab before any WebView2 teardown. The workspace disables
-            // the native tab transitions before the mutation and forces the
-            // affected TabView layout immediately.
+            // Remove the tab before teardown so the next layout uses the final tab list.
             _editorWorkspace.RemoveTabItemImmediately(tabItem);
 
             WebView2? bridgeWebView = null;

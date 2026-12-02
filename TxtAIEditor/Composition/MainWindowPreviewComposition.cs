@@ -82,7 +82,6 @@ namespace TxtAIEditor.Composition
                 commonServices.SettingsService,
                 callbacks.LoadFileAsync,
                 viewModel,
-                ui.EditorWorkspace,
                 ui.EditorTabView,
                 tabBridges,
                 callbacks.GetLocalizedString,
