@@ -94,7 +94,15 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
+            // Returning from the browser focuses the same WebView again. Only a pane
+            // switch or a pending reload needs the tab selection pipeline here.
+            bool samePane = ReferenceEquals(_editorWorkspace.ActiveTabView, tabView);
             _editorWorkspace.ActiveTabView = tabView;
+            if (samePane && _getActiveTab()?.IsPendingReload != true)
+            {
+                return;
+            }
+
             if (IsWithinPdfFindControl(originalSource))
             {
                 return;

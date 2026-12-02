@@ -32,28 +32,28 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        public Task<bool> CanOpenAsync(string text, bool isUrl, bool isPath)
+        public async Task<bool> CanOpenAsync(string text, bool isUrl, bool isPath)
         {
             if (isUrl)
             {
-                return Task.FromResult(Uri.TryCreate(text, UriKind.Absolute, out var uri) &&
-                    (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps));
+                return Uri.TryCreate(text, UriKind.Absolute, out var uri) &&
+                    (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
             }
 
             if (!isPath)
             {
-                return Task.FromResult(false);
+                return false;
             }
 
             try
             {
                 string resolvedPath = ResolvePath(text);
-                return Task.FromResult(File.Exists(resolvedPath) || Directory.Exists(resolvedPath));
+                return await Task.Run(() => File.Exists(resolvedPath) || Directory.Exists(resolvedPath));
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Failed to validate openable path: {ex.Message}");
-                return Task.FromResult(false);
+                return false;
             }
         }
 
@@ -77,16 +77,12 @@ namespace TxtAIEditor.Controls
             try
             {
                 string resolvedPath = ResolvePath(text);
-                if (File.Exists(resolvedPath) || Directory.Exists(resolvedPath))
+                string? targetFolder = await Task.Run(() => Directory.Exists(resolvedPath)
+                    ? resolvedPath
+                    : File.Exists(resolvedPath) ? Path.GetDirectoryName(resolvedPath) : null);
+                if (!string.IsNullOrEmpty(targetFolder))
                 {
-                    string targetFolder = File.Exists(resolvedPath)
-                        ? Path.GetDirectoryName(resolvedPath) ?? resolvedPath
-                        : resolvedPath;
-
-                    if (Directory.Exists(targetFolder))
-                    {
-                        await _navigateExplorerToFolderAsync(targetFolder);
-                    }
+                    await _navigateExplorerToFolderAsync(targetFolder);
                 }
             }
             catch (Exception ex)

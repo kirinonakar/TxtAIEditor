@@ -80,8 +80,9 @@ namespace TxtAIEditor.Controls
             long? hexOffset,
             long? hexLength)
         {
-            ActivateOwnerTab(tab);
-
+            // A selection query can return after focus moved to another pane.
+            // Activating its sender here requests another selection and can make
+            // the two panes repeatedly reactivate one another.
             if (_activeTabProvider() == tab)
             {
                 if (tab.IsHexViewer)

@@ -213,30 +213,30 @@ export function bindPointerSelectionEvents({
         const token = value.slice(tokenStart, tokenEnd);
         if (!token) return null;
 
+        // A URL query can itself contain a drive path. Hover and click must
+        // agree on the whole URL regardless of which character was hit.
+        if (/^https?:\/\/.+/i.test(token)) {
+            return { text: token, start: tokenStart, end: tokenEnd, isUrl: true, isPath: false };
+        }
+
         const expandedPathToken = findExpandedPathToken(col);
         if (expandedPathToken) {
             return expandedPathToken;
         }
 
-        const isUrl = /^https?:\/\/[^\s\)\(\]\[\}\{\>\<\"\']+/i.test(token);
         const isBareRootSeparator = token === '/' || token === '\\';
-        const isPath = !isBareRootSeparator &&
-                       (/^[a-zA-Z]:[\/\\]/.test(token) ||
-                        /^[\/\\]/.test(token) ||
-                        /^\.\.?[\/\\]/.test(token) ||
-                        ((token.includes('/') || token.includes('\\')) && !isUrl));
-
-        if (!isUrl && !isPath) return null;
+        if (isBareRootSeparator || !/[\\/]/.test(token)) return null;
 
         return {
             text: token,
             start: tokenStart,
             end: tokenEnd,
-            isUrl,
-            isPath
+            isUrl: false,
+            isPath: true
         };
     }
 
+    let pendingLinkClick = null;
     let openableHoverElement = null;
     let openableHoverRequestSeq = 0;
     let pendingOpenableHover = null;
@@ -959,6 +959,7 @@ export function bindPointerSelectionEvents({
     }, true);
 
     scrollContainer.addEventListener('pointerdown', event => {
+        pendingLinkClick = null;
         cancelPostEditFocusFollowUps();
         if (csvTableMode.isEnabled) return;
         if (event.button !== 0 || findPanel.contains(event.target)) return;
@@ -1004,12 +1005,7 @@ export function bindPointerSelectionEvents({
                     event.preventDefault();
                     event.stopPropagation();
                     cancelOpenableHoverValidation();
-                    post({
-                        type: 'ctrlClick',
-                        text: token.text,
-                        isUrl: token.isUrl,
-                        isPath: token.isPath
-                    });
+                    pendingLinkClick = { line: position.line, token, pointerId: event.pointerId };
                     return;
                 }
             }
@@ -1656,6 +1652,7 @@ export function bindPointerSelectionEvents({
     });
 
     window.addEventListener('pointercancel', event => {
+        pendingLinkClick = null;
         if (livePreviewPointer) {
             cancelLivePreviewPointer();
             return;
@@ -1665,6 +1662,7 @@ export function bindPointerSelectionEvents({
     });
 
     window.addEventListener('blur', () => {
+        pendingLinkClick = null;
         cancelOpenableHoverValidation();
         cancelLivePreviewPointer();
         cancelActiveSelectionInteraction();
@@ -1672,6 +1670,7 @@ export function bindPointerSelectionEvents({
 
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+            pendingLinkClick = null;
             cancelOpenableHoverValidation();
             cancelLivePreviewPointer();
             cancelActiveSelectionInteraction();
@@ -1688,6 +1687,24 @@ export function bindPointerSelectionEvents({
             if (!window.getSelection()?.toString()) clearNativeSelection();
         }
     });
+
+    // Finish the pointer gesture before the OS can transfer focus to the browser.
+    // Consume the click so an inline preview anchor cannot navigate a second time.
+    scrollContainer.addEventListener('click', event => {
+        const pending = pendingLinkClick;
+        pendingLinkClick = null;
+        if (!pending || pending.pointerId !== event.pointerId || event.button !== 0) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        const position = positionFromPointer(event);
+        if (position?.line !== pending.line) return;
+        const text = state.cache.get(position.line) ?? lineTextFromElement(position.element);
+        const token = getOpenableTokenAtColumn(text, position.column);
+        if (token?.start === pending.token.start && token.text === pending.token.text) {
+            post({ type: 'ctrlClick', text: token.text, isUrl: token.isUrl, isPath: token.isPath });
+        }
+    }, true);
 
     viewport.addEventListener('click', event => {
         if (event.target.matches?.('input[data-markdown-task-line]')) {

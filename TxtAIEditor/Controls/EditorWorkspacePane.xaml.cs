@@ -1167,11 +1167,6 @@ namespace TxtAIEditor.Controls
 
         private void OnTabViewGotFocus(object sender, RoutedEventArgs e)
         {
-            if (sender is TabView tabView)
-            {
-                ActiveTabView = tabView;
-            }
-
             TabViewGotFocus?.Invoke(sender, e);
         }
 
