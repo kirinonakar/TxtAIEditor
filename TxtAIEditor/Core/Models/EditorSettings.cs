@@ -6,7 +6,7 @@ namespace TxtAIEditor.Core.Models
 {
     public class EditorSettings
     {
-        public const int MaxSubagentLimit = 8;
+        public const int MaxSubagentLimit = 20;
         public const string DefaultExternalViewerPath = "uviewer";
         public const int DefaultWindowWidth = 1200;
         public const int DefaultWindowHeight = 800;
