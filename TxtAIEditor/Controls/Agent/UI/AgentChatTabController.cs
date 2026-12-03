@@ -48,6 +48,7 @@ namespace TxtAIEditor.Controls
         private OpenedTab? _tab;
         private TabViewItem? _item;
         private CoreWebView2? _readyWebView;
+        private Guid? _pendingPromptImeFocusEntry;
         private AgentChatSnapshot? _lastSnapshot;
         private IReadOnlyList<AgentOpenSessionItemViewModel>? _lastSessionItems;
         private string? _imageWorkspaceKey;
@@ -194,6 +195,21 @@ namespace TxtAIEditor.Controls
             item.RightTapped += OnChatTabRightTapped;
             _tab = tab;
             _item = item;
+            webView.GettingFocus += (_, args) =>
+            {
+                if (_tab == tab)
+                {
+                    _pendingPromptImeFocusEntry = args.FocusState == FocusState.Pointer &&
+                        args.OldFocusedElement is TextBox ? args.CorrelationId : null;
+                }
+            };
+            webView.LostFocus += (_, _) =>
+            {
+                if (_tab == tab)
+                {
+                    _pendingPromptImeFocusEntry = null;
+                }
+            };
             _workspace.AgentChatAttachmentDropHitTest = HitTestAttachmentDrop;
             _tabBridges[tab.Id] = (webView, null!);
             _viewModel.Tabs.Add(tab);
@@ -591,6 +607,13 @@ namespace TxtAIEditor.Controls
                             QueueSessionAction(tab, core, () => stopAgent.StopChatPrompt(stopSessionId));
                         }
                         break;
+                    case "promptClicked":
+                        if (message.TryGetProperty("requestId", out var focusRequest) &&
+                            focusRequest.ValueKind == JsonValueKind.Number && focusRequest.TryGetInt32(out int focusRequestId))
+                        {
+                            QueuePromptImeFocusHandoff(tab, core, focusRequestId);
+                        }
+                        break;
                     case "submit":
                         string? sessionId = ReadString(message, "sessionId");
                         string? prompt = ReadString(message, "prompt");
@@ -623,6 +646,26 @@ namespace TxtAIEditor.Controls
             {
                 Debug.WriteLine(ex);
             }
+        }
+
+        private void QueuePromptImeFocusHandoff(OpenedTab tab, CoreWebView2 core, int requestId)
+        {
+            if (_pendingPromptImeFocusEntry is not { } focusEntry || _item?.Content is not WebView2 webView)
+            {
+                return;
+            }
+
+            // WebView2 forwards the mouse press while entering XAML focus. Wait for its
+            // GotFocus handler to finish moving focus into the browser controller.
+            _pane.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                if (_tab == tab && _readyWebView == core && _pendingPromptImeFocusEntry == focusEntry &&
+                    webView.XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), webView))
+                {
+                    _pendingPromptImeFocusEntry = null;
+                    Post(new { action = "handoffPromptImeFocus", requestId });
+                }
+            });
         }
 
         private void QueueSessionAction(OpenedTab tab, CoreWebView2 core, Action action)
@@ -1208,6 +1251,7 @@ namespace TxtAIEditor.Controls
             _tab = null;
             _item = null;
             _readyWebView = null;
+            _pendingPromptImeFocusEntry = null;
             _lastSnapshot = null;
             _lastSessionItems = null;
             _imageWorkspaceKey = null;

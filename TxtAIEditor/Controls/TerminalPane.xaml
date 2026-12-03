@@ -121,12 +121,14 @@
         <WebView2 x:Name="TerminalWebView"
                   Grid.Row="1"
                   Grid.Column="0"
-                  Grid.RowSpan="2"
                   HorizontalAlignment="Stretch"
                   VerticalAlignment="Stretch"
                   DefaultBackgroundColor="Black"
                   UseSystemFocusVisuals="False"
                   SizeChanged="OnTerminalWebViewSizeChanged"/>
+
+        <InfoBar x:Name="TerminalDisplayError" Grid.Row="2" Grid.Column="0"
+                 Severity="Warning" IsClosable="False"/>
 
         <Border Grid.Row="1"
                 Grid.Column="1"

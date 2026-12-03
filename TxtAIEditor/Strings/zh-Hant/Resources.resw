@@ -2204,6 +2204,9 @@
   <data name="TerminalStartFailed" xml:space="preserve">
     <value>無法啟動終端</value>
   </data>
+  <data name="TerminalDisplayFailed" xml:space="preserve">
+    <value>無法載入終端畫面。請關閉面板後重新開啟。</value>
+  </data>
   <data name="TerminalHasExited" xml:space="preserve">
     <value>終端已退出</value>
   </data>

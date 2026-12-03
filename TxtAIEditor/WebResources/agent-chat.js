@@ -205,6 +205,7 @@ let canSubmit = false;
 let sendLabel = '';
 let stopLabel = '';
 let composing = false;
+let promptFocusRevision = 0;
 let followOutput = true;
 let theme = '';
 let usePele = false;
@@ -1761,6 +1762,27 @@ function update(message) {
     scrollToEnd();
 }
 
+function handoffPromptImeFocus(requestId) {
+    if (requestId !== promptFocusRevision || composing || !document.hasFocus() ||
+        document.activeElement !== promptBox) return;
+
+    const focusTarget = selectedSession?.isConnected && !selectedSession.disabled ? selectedSession : addButton;
+    if (focusTarget.disabled) return;
+    const activeSession = composerSessionId;
+    // Keep a non-editable control focused for a rendering turn so WebView2 can publish
+    // the end of the text input session before the textarea starts a new one.
+    focusTarget.focus({ preventScroll: true });
+    const revision = promptFocusRevision;
+    requestAnimationFrame(() => setTimeout(() => {
+        if (revision === promptFocusRevision && activeSession === composerSessionId &&
+            !composing && !promptBox.disabled && document.hasFocus() && document.activeElement === focusTarget) {
+            promptBox.focus({ preventScroll: true });
+        }
+    }, 0));
+}
+
+window.addEventListener('blur', () => { promptFocusRevision++; });
+
 clearButton.addEventListener('click', () => {
     if (composing) return;
     closeSlashPalette();
@@ -1777,6 +1799,7 @@ promptBox.addEventListener('input', () => {
     syncSlashPalette();
 });
 promptBox.addEventListener('compositionstart', () => {
+    promptFocusRevision++;
     composing = true;
     syncComposer();
 });
@@ -1787,7 +1810,10 @@ promptBox.addEventListener('compositionend', () => {
         syncSlashPalette();
     });
 });
-promptBox.addEventListener('blur', () => requestAnimationFrame(syncComposer));
+promptBox.addEventListener('blur', () => {
+    promptFocusRevision++;
+    requestAnimationFrame(syncComposer);
+});
 window.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing || composing || event.keyCode === 229) return;
     if (event.key === 'F7') {
@@ -1811,8 +1837,12 @@ promptBox.addEventListener('keydown', event => {
 promptBox.addEventListener('keyup', () => {
     if (!composing) syncSlashPalette();
 });
-promptBox.addEventListener('click', () => {
-    if (!composing) syncSlashPalette();
+promptBox.addEventListener('click', event => {
+    if (composing) return;
+    syncSlashPalette();
+    if (event.isTrusted && event.detail > 0) {
+        host.postMessage({ action: 'promptClicked', requestId: promptFocusRevision });
+    }
 });
 promptBox.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.key !== 'Enter' || event.shiftKey || event.isComposing || composing || event.keyCode === 229) return;
@@ -1871,6 +1901,9 @@ window.addEventListener('drop', event => {
 
 host.addEventListener('message', ({ data }) => {
     switch (data.action) {
+        case 'handoffPromptImeFocus':
+            handoffPromptImeFocus(data.requestId);
+            break;
         case 'labels':
             document.title = data.title;
             history.setAttribute('aria-label', data.title);

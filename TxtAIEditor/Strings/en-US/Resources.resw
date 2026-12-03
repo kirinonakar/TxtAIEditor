@@ -2204,6 +2204,9 @@ Supports live preview, code &amp; formula templates, terminal interface, Git int
   <data name="TerminalStartFailed" xml:space="preserve">
     <value>Failed to start terminal</value>
   </data>
+  <data name="TerminalDisplayFailed" xml:space="preserve">
+    <value>Could not load the terminal display. Close and reopen the panel to try again.</value>
+  </data>
   <data name="TerminalHasExited" xml:space="preserve">
     <value>Terminal has exited</value>
   </data>

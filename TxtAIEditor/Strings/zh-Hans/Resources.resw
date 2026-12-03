@@ -2204,6 +2204,9 @@
   <data name="TerminalStartFailed" xml:space="preserve">
     <value>无法启动终端</value>
   </data>
+  <data name="TerminalDisplayFailed" xml:space="preserve">
+    <value>无法加载终端界面。请关闭面板后重新打开。</value>
+  </data>
   <data name="TerminalHasExited" xml:space="preserve">
     <value>终端已退出</value>
   </data>

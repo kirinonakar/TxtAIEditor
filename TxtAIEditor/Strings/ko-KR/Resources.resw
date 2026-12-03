@@ -2204,6 +2204,9 @@
   <data name="TerminalStartFailed" xml:space="preserve">
     <value>터미널을 시작하지 못했습니다</value>
   </data>
+  <data name="TerminalDisplayFailed" xml:space="preserve">
+    <value>터미널 화면을 불러오지 못했습니다. 패널을 닫았다가 다시 열어 주세요.</value>
+  </data>
   <data name="TerminalHasExited" xml:space="preserve">
     <value>터미널이 종료되었습니다</value>
   </data>

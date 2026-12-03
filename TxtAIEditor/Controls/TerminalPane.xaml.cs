@@ -23,6 +23,7 @@ namespace TxtAIEditor.Controls
     {
         private const int MaximumPendingOutputLength = 1_000_000;
         private const int MaximumOutputBatchLength = 16 * 1024;
+        private static readonly TimeSpan TerminalPageReadyTimeout = TimeSpan.FromSeconds(5);
 
         public event Action<Windows.System.VirtualKey>? FunctionKeyShortcutPressed;
 
@@ -38,6 +39,9 @@ namespace TxtAIEditor.Controls
         private bool _outputFlushStartQueued;
         private TerminalSession? _activeTerminalSession;
         private Func<string, string, string>? _getString;
+        private CoreWebView2? _terminalCore;
+        private Uri? _terminalPageUri;
+        private TaskCompletionSource<bool>? _terminalPageReady;
         private bool _webViewReady;
         private bool _webViewInitializing;
         private bool _resizeQueued;
@@ -87,6 +91,7 @@ namespace TxtAIEditor.Controls
             UpdateTitle();
             NewTerminalButton.Content = getString("NewTerminal", "새 터미널");
             CloseTerminalButton.Content = getString("CloseTerminal", "닫기");
+            TerminalDisplayError.Message = getString("TerminalDisplayFailed", "터미널 화면을 불러오지 못했습니다. 패널을 닫았다가 다시 열어 주세요.");
             BuildNewTerminalFlyout();
         }
 
@@ -249,6 +254,10 @@ namespace TxtAIEditor.Controls
 
         public void ResumeNativeWindows()
         {
+            if (HasSessions)
+            {
+                _ = EnsureTerminalWebViewAsync();
+            }
             QueueEmbeddedTerminalResize();
             FocusActiveTerminal();
         }
@@ -274,12 +283,6 @@ namespace TxtAIEditor.Controls
         public void ResizeEmbeddedTerminal()
         {
             PostTerminalMessage(new { type = "fit" });
-            if (_activeTerminalSession != null)
-            {
-                _activeTerminalSession.Terminal?.Resize(
-                    (short)Math.Clamp(_activeTerminalSession.Columns, 2, short.MaxValue),
-                    (short)Math.Clamp(_activeTerminalSession.Rows, 1, short.MaxValue));
-            }
         }
 
         public void QueueEmbeddedTerminalResize()
@@ -347,8 +350,6 @@ namespace TxtAIEditor.Controls
             string? initialCommand = null,
             bool activateVenv = true)
         {
-            await EnsureTerminalWebViewAsync();
-
             var session = new TerminalSession(workingDirectory, shellProfile);
             _terminalSessions.Add(session);
             RenumberTerminalSessions();
@@ -358,13 +359,10 @@ namespace TxtAIEditor.Controls
             {
                 short columns = (short)Math.Clamp(session.Columns, 2, short.MaxValue);
                 short rows = (short)Math.Clamp(session.Rows, 1, short.MaxValue);
-                var terminal = ConPtyTerminal.Start(shellProfile, workingDirectory, columns, rows);
-                session.Terminal = terminal;
-                session.Process = terminal.Process;
                 string? pendingPassword = authenticationPassword;
                 string authenticationPromptBuffer = string.Empty;
                 object authenticationLock = new();
-                terminal.OutputReceived += text =>
+                void OnOutput(ConPtyTerminal terminal, string text)
                 {
                     AppendTerminalOutput(session, text);
 
@@ -394,8 +392,12 @@ namespace TxtAIEditor.Controls
                     {
                         _ = terminal.WriteAsync(response + "\r");
                     }
-                };
-                terminal.Exited += () => CloseExitedTerminalSession(session);
+                }
+
+                var terminal = ConPtyTerminal.Start(shellProfile, workingDirectory, columns, rows,
+                    OnOutput, () => CloseExitedTerminalSession(session));
+                session.Terminal = terminal;
+                session.Process = terminal.Process;
 
                 if (activateVenv)
                 {
@@ -428,6 +430,8 @@ namespace TxtAIEditor.Controls
             {
                 AppendTerminalOutput(session, $"{_getString?.Invoke("TerminalStartFailed", "터미널을 시작하지 못했습니다") ?? "터미널을 시작하지 못했습니다"}: {ex.Message}\r\n");
             }
+
+            await EnsureTerminalWebViewAsync();
         }
 
         private async Task EnsureTerminalWebViewAsync()
@@ -440,46 +444,102 @@ namespace TxtAIEditor.Controls
             _webViewInitializing = true;
             try
             {
-                var env = await WebViewEnvironmentProvider.GetSharedAsync();
-                await TerminalWebView.EnsureCoreWebView2Async(env);
-                TerminalWebView.CoreWebView2.Settings.IsWebMessageEnabled = true;
-                TerminalWebView.CoreWebView2.Settings.IsScriptEnabled = true;
-                TerminalWebView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
-                TerminalWebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-                TerminalWebView.CoreWebView2.Settings.AreDevToolsEnabled = false;
-                TerminalWebView.CoreWebView2.WebMessageReceived += OnTerminalWebMessageReceived;
-                TerminalWebView.NavigationCompleted += OnTerminalNavigationCompleted;
+                TerminalDisplayError.IsOpen = false;
+                for (int attempt = 0; attempt < 2 && HasSessions; attempt++)
+                {
+                    try
+                    {
+                        await LoadTerminalPageAsync();
+                        _webViewReady = true;
+                        UpdateAllTerminalThemes();
+                        PostActiveSession();
+                        if (Visibility == Visibility.Visible && HasSessions)
+                        {
+                            FocusActiveTerminal();
+                        }
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        _webViewReady = false;
+                        Debug.WriteLine($"Terminal WebView2 initialization failed: {ex.Message}");
+                    }
+                }
 
-                string webResourcesPath = Path.Combine(AppContext.BaseDirectory, "WebResources");
-                TerminalWebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                    "TxtAIEditor-terminal.local",
-                    webResourcesPath,
-                    CoreWebView2HostResourceAccessKind.Allow);
-                TerminalWebView.Source = new Uri($"https://TxtAIEditor-terminal.local/terminal.html?v={Environment.TickCount64}");
-                ApplyWebViewBackground();
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Terminal WebView2 initialization failed: {ex.Message}");
+                TerminalDisplayError.IsOpen = HasSessions;
             }
             finally
             {
+                _terminalPageReady = null;
                 _webViewInitializing = false;
             }
         }
 
-        private void OnTerminalNavigationCompleted(WebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+        private async Task LoadTerminalPageAsync()
         {
-            _webViewReady = args.IsSuccess;
-            UpdateAllTerminalThemes();
-            if (_activeTerminalSession != null)
+            if (TerminalWebView.CoreWebView2 == null)
             {
-                PostActiveSession();
+                var environment = await WebViewEnvironmentProvider.GetSharedAsync();
+                await TerminalWebView.EnsureCoreWebView2Async(environment);
             }
+
+            var core = TerminalWebView.CoreWebView2 ?? throw new InvalidOperationException("Terminal WebView2 is unavailable.");
+            if (_terminalCore != core)
+            {
+                core.Settings.IsWebMessageEnabled = true;
+                core.Settings.IsScriptEnabled = true;
+                core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                core.Settings.AreDefaultContextMenusEnabled = false;
+                core.Settings.AreDevToolsEnabled = false;
+                core.SetVirtualHostNameToFolderMapping(
+                    "TxtAIEditor-terminal.local",
+                    Path.Combine(AppContext.BaseDirectory, "WebResources"),
+                    CoreWebView2HostResourceAccessKind.Allow);
+                core.WebMessageReceived += OnTerminalWebMessageReceived;
+                core.ProcessFailed += OnTerminalWebViewProcessFailed;
+                _terminalCore = core;
+            }
+
+            ApplyWebViewBackground();
+            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _terminalPageReady = ready;
+            _terminalPageUri = new Uri($"https://TxtAIEditor-terminal.local/terminal.html?v={Guid.NewGuid():N}");
+            TerminalWebView.Source = _terminalPageUri;
+            if (!await ready.Task.WaitAsync(TerminalPageReadyTimeout))
+            {
+                throw new InvalidOperationException("The terminal renderer exited.");
+            }
+        }
+
+        private void OnTerminalWebViewProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
+        {
+            if (sender != _terminalCore || args.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited)
+            {
+                return;
+            }
+
+            _webViewReady = false;
+            if (_terminalPageReady?.TrySetResult(false) == true)
+            {
+                return;
+            }
+
+            _dispatcherQueue.TryEnqueue(() =>
+            {
+                if (IsLoaded && Visibility == Visibility.Visible && HasSessions)
+                {
+                    _ = EnsureTerminalWebViewAsync();
+                }
+            });
         }
 
         private void OnTerminalWebMessageReceived(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
         {
+            if (args.Source != _terminalPageUri?.AbsoluteUri)
+            {
+                return;
+            }
+
             try
             {
                 using var document = JsonDocument.Parse(args.WebMessageAsJson);
@@ -488,9 +548,12 @@ namespace TxtAIEditor.Controls
 
                 if (type.Equals("ready", StringComparison.OrdinalIgnoreCase))
                 {
-                    _webViewReady = true;
-                    UpdateDimensionsFromMessage(root);
-                    PostActiveSession();
+                    _terminalPageReady?.TrySetResult(true);
+                    return;
+                }
+
+                if (!_webViewReady)
+                {
                     return;
                 }
 
@@ -565,7 +628,10 @@ namespace TxtAIEditor.Controls
             columns = Math.Clamp(columns, 2, short.MaxValue);
             rows = Math.Clamp(rows, 1, short.MaxValue);
 
-            if (_activeTerminalSession == null)
+            if (_activeTerminalSession == null ||
+                !root.TryGetProperty("sessionId", out var sessionId) ||
+                sessionId.GetString() != _activeTerminalSession.WindowTitle ||
+                (_activeTerminalSession.Columns == columns && _activeTerminalSession.Rows == rows))
             {
                 return;
             }
@@ -731,6 +797,11 @@ namespace TxtAIEditor.Controls
 
         private void PostActiveSession()
         {
+            if (!_webViewReady)
+            {
+                return;
+            }
+
             TerminalSession? session;
             string existingOutput;
             lock (_outputLock)
@@ -754,7 +825,7 @@ namespace TxtAIEditor.Controls
 
             PostTerminalSessionSettings(session);
 
-            if (_webViewReady && !string.IsNullOrEmpty(existingOutput))
+            if (!string.IsNullOrEmpty(existingOutput))
             {
                 _outputFlushTimer.Start();
             }
@@ -792,6 +863,11 @@ namespace TxtAIEditor.Controls
 
         private void FocusActiveTerminal()
         {
+            if (!_webViewReady)
+            {
+                return;
+            }
+
             TerminalWebView.Focus(FocusState.Programmatic);
             PostTerminalMessage(new { type = "focus" });
         }
@@ -862,6 +938,7 @@ namespace TxtAIEditor.Controls
 
         private void ShowEmptyState()
         {
+            TerminalDisplayError.IsOpen = false;
             UpdateTitle();
             PostTerminalMessage(new
             {

@@ -48,10 +48,14 @@ namespace TxtAIEditor.Core.Services
         }
 
         public Process Process { get; }
-        public event Action<string>? OutputReceived;
-        public event Action? Exited;
 
-        public static ConPtyTerminal Start(TerminalShellProfile profile, string workingDirectory, short columns, short rows)
+        public static ConPtyTerminal Start(
+            TerminalShellProfile profile,
+            string workingDirectory,
+            short columns,
+            short rows,
+            Action<ConPtyTerminal, string> onOutput,
+            Action onExited)
         {
             if (!profile.IsAvailable)
             {
@@ -158,15 +162,23 @@ namespace TxtAIEditor.Core.Services
                 processHandle = processInfo.hProcess;
                 threadHandle = processInfo.hThread;
                 var process = Process.GetProcessById(processInfo.dwProcessId);
-                process.EnableRaisingEvents = true;
 
                 var terminal = new ConPtyTerminal(pseudoConsole, inputWrite, outputRead, process);
                 pseudoConsole = IntPtr.Zero;
                 inputWrite = null!;
                 outputRead = null!;
-                process.Exited += (_, __) => terminal.Exited?.Invoke();
-                terminal.StartReadLoop();
-                return terminal;
+                try
+                {
+                    process.Exited += (_, _) => onExited();
+                    process.EnableRaisingEvents = true;
+                    terminal.StartReadLoop(text => onOutput(terminal, text));
+                    return terminal;
+                }
+                catch
+                {
+                    terminal.Dispose();
+                    throw;
+                }
             }
             finally
             {
@@ -286,7 +298,7 @@ namespace TxtAIEditor.Core.Services
             }
         }
 
-        private void StartReadLoop()
+        private void StartReadLoop(Action<string> onOutput)
         {
             _ = Task.Run(async () =>
             {
@@ -318,7 +330,7 @@ namespace TxtAIEditor.Core.Services
                     }
 
                     string text = Encoding.UTF8.GetString(buffer, 0, read);
-                    OutputReceived?.Invoke(text);
+                    onOutput(text);
                 }
             });
         }

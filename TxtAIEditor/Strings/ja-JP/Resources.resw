@@ -2204,6 +2204,9 @@
   <data name="TerminalStartFailed" xml:space="preserve">
     <value>ターミナルの起動に失敗しました</value>
   </data>
+  <data name="TerminalDisplayFailed" xml:space="preserve">
+    <value>ターミナル画面を読み込めませんでした。パネルを閉じてから、もう一度開いてください。</value>
+  </data>
   <data name="TerminalHasExited" xml:space="preserve">
     <value>ターミナルが終了しました</value>
   </data>

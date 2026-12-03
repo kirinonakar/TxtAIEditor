@@ -179,7 +179,6 @@
     term.loadAddon(fitAddon);
     term.open(terminalElement);
     term.onData(data => vscodeBridge?.postMessage({ type: 'input', sessionId: activeSessionId, data }));
-    term.onResize(size => vscodeBridge?.postMessage({ type: 'resize', sessionId: activeSessionId, cols: size.cols, rows: size.rows }));
 
     terminalElement.addEventListener('contextmenu', event => {
       event.preventDefault();
@@ -303,15 +302,16 @@
     function fitAndNotify() {
       cancelAnimationFrame(pendingFit);
       pendingFit = requestAnimationFrame(() => {
-        const proposed = typeof fitAddon.proposeDimensions === 'function'
-          ? fitAddon.proposeDimensions()
-          : null;
-        if (proposed) {
-          term.resize(Math.max(2, proposed.cols - 1), Math.max(2, proposed.rows - 1));
-        } else {
-          fitAddon.fit();
-          term.resize(Math.max(2, term.cols - 1), Math.max(2, term.rows - 1));
+        if (!activeSessionId || !terminalElement.clientWidth || !terminalElement.clientHeight) {
+          return;
         }
+
+        const proposed = fitAddon.proposeDimensions();
+        if (!Number.isFinite(proposed?.cols) || !Number.isFinite(proposed?.rows)) {
+          return;
+        }
+
+        term.resize(Math.max(2, proposed.cols - 1), Math.max(2, proposed.rows - 1));
         refreshTerminalRows();
         vscodeBridge?.postMessage({ type: 'resize', sessionId: activeSessionId, cols: term.cols, rows: term.rows });
       });
@@ -350,7 +350,6 @@
           // Reset between queued writes so output from the previous session is cleared.
           term.write('', () => term.reset());
           applySettings(message);
-          term.focus();
           break;
         case 'output': {
           if (message.sessionId && message.sessionId !== activeSessionId) {
@@ -389,10 +388,7 @@
       resizeObserver.observe(terminalElement);
     }
     window.addEventListener('focus', () => term.focus());
-    setTimeout(() => {
-      fitAndNotify();
-      vscodeBridge?.postMessage({ type: 'ready', cols: term.cols, rows: term.rows });
-    }, 0);
+    vscodeBridge?.postMessage({ type: 'ready' });
   </script>
 </body>
 </html>
