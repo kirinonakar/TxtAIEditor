@@ -219,6 +219,7 @@ export function createHostMessageHandler({
     findEditablePreviewBlockContaining,
     clearPendingInlineLivePreviewFocus,
     ensureInlinePreviewDependencies,
+    handleBackspaceKeyState,
     handleOpenableHoverResult
 }) {
     return function handleCsharpMessage(msg) {
@@ -228,6 +229,9 @@ export function createHostMessageHandler({
         return;
     }
     switch (msg.action) {
+        case 'backspaceKeyState':
+            handleBackspaceKeyState(msg);
+            break;
         case 'releaseHighlightCache':
             state.cache.clearDerivedContexts();
             break;

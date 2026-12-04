@@ -1703,6 +1703,7 @@ const {
     normalizedModelRepeatKey,
     releaseModelRepeatKey,
     resetModelRepeatState,
+    runBackspaceRepeatFromHost,
     scheduleModelRepeatEdit,
     shouldSuppressNativeBeforeInput
 } = createKeyboardRepeatController({
@@ -1981,6 +1982,7 @@ export {
     replaceSelectionWith,
     runPendingLineActions,
     resetModelRepeatState,
+    runBackspaceRepeatFromHost,
     scheduleModelRepeatEdit,
     selectAll,
     selectWordAtPointer,

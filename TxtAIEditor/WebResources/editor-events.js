@@ -46,7 +46,7 @@ export function bindEditorEvents({
     bindMarkdownTableEvents();
     bindTextInputEvents({ renderer });
     const pointerEvents = bindPointerSelectionEvents({ getPreciseLivePreviewPosition, renderer });
-    bindKeyboardEvents({
+    const keyboardEvents = bindKeyboardEvents({
         openFindPanel,
         cancelDragInteraction: pointerEvents.cancelDragInteraction
     });
@@ -302,6 +302,7 @@ export function bindEditorEvents({
     return {
         suppressNativePaste: clipboardEvents.suppressNativePaste,
         beginProgrammaticScroll,
+        handleBackspaceKeyState: keyboardEvents.handleBackspaceKeyState,
         handleOpenableHoverResult: pointerEvents.handleOpenableHoverResult,
         syncHostScroll
     };

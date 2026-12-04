@@ -156,6 +156,7 @@ const handleCsharpMessage = createHostMessageHandler({
     findEditablePreviewBlockContaining,
     clearPendingInlineLivePreviewFocus,
     ensureInlinePreviewDependencies,
+    handleBackspaceKeyState: editorEvents.handleBackspaceKeyState,
     handleOpenableHoverResult: editorEvents.handleOpenableHoverResult
 });
 

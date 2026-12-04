@@ -4,6 +4,7 @@ import {
 } from './editor-dom.js';
 import {
     activeEditableElement,
+    containsHangulInputText,
     csvTableMode,
     dragDropController,
     hexEditorMode,
@@ -40,6 +41,7 @@ import {
     insertPlainTextByModel,
     isModelRepeatKey,
     lineElementFromEvent,
+    lineTextFromElement,
     markNativeBeforeInputHandled,
     moveCaretHorizontal,
     moveCaretVertical,
@@ -50,6 +52,7 @@ import {
     prepareMultilineCompositionHost,
     releaseModelRepeatKey,
     resetModelRepeatState,
+    runBackspaceRepeatFromHost,
     scheduleModelRepeatEdit,
     selectAll,
     submitHexEdit,
@@ -66,8 +69,104 @@ import {
 } from './editor-autocomplete.js';
 import { cancelPostEditFocusFollowUps } from './editor-edit-focus.js';
 import { usesMarkdownPreviewEditing } from './editor-markdown-preview-edit.js';
+import { isBackspaceKey, MODEL_REPEAT_INTERVAL_MS } from './editor-repeat-input.js';
+
+const BACKSPACE_FALLBACK_DELAY_MS = 400;
+const IME_BACKSPACE_TAP_WINDOW_MS = 150;
+const IME_BACKSPACE_REPLY_TIMEOUT_MS = 160;
 
 export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
+    let imeBackspaceHeld = false;
+    let imeBackspaceProbe = null;
+    let backspaceRequestId = 0;
+
+    function canProbeImeBackspace(probe) {
+        const active = document.activeElement;
+        return !document.hidden && document.hasFocus() &&
+            !state.readOnly && !csvTableMode.isEnabled && state.language !== 'hex' &&
+            probe.documentId === state.hostDocumentId && probe.viewId === state.viewId &&
+            (active?.id === 'ime-bypass-textarea' ||
+                active?.matches?.('.line-text[contenteditable="true"]'));
+    }
+
+    function stopImeBackspaceProbe() {
+        const probe = imeBackspaceProbe;
+        if (!probe) return;
+        imeBackspaceProbe = null;
+        clearTimeout(probe.timer);
+        if (probe.repeating) releaseModelRepeatKey('Backspace');
+    }
+
+    function requestImeBackspaceState(probe) {
+        if (imeBackspaceProbe !== probe) return;
+        if (!canProbeImeBackspace(probe)) {
+            stopImeBackspaceProbe();
+            return;
+        }
+
+        probe.requestId = ++backspaceRequestId;
+        probe.requestedAt = performance.now();
+        probe.timer = setTimeout(() => {
+            if (imeBackspaceProbe === probe) stopImeBackspaceProbe();
+        }, IME_BACKSPACE_REPLY_TIMEOUT_MS);
+        post({ type: 'requestBackspaceKeyState', requestId: probe.requestId });
+    }
+
+    function startImeBackspaceProbe(repeatDelayMs = BACKSPACE_FALLBACK_DELAY_MS) {
+        const repeatAt = performance.now() + repeatDelayMs;
+        if (imeBackspaceProbe) {
+            imeBackspaceProbe.repeatAt = Math.min(imeBackspaceProbe.repeatAt, repeatAt);
+            return;
+        }
+        if (!window.chrome?.webview || !state.hostDocumentId) return;
+
+        // The IME can consume the Backspace that ends composition and leave no
+        // usable DOM repeat. Confirm the physical key through the editor host.
+        imeBackspaceProbe = {
+            documentId: state.hostDocumentId,
+            viewId: state.viewId,
+            repeatAt,
+            repeating: false,
+            requestId: 0,
+            requestedAt: 0,
+            timer: 0
+        };
+        requestImeBackspaceState(imeBackspaceProbe);
+    }
+
+    function handleBackspaceKeyState({ requestId, isDown }) {
+        const probe = imeBackspaceProbe;
+        if (!probe || requestId !== probe.requestId) return;
+        clearTimeout(probe.timer);
+        probe.requestId = 0;
+
+        if (!isDown || !canProbeImeBackspace(probe)) {
+            stopImeBackspaceProbe();
+            if (!isDown) {
+                imeBackspaceHeld = false;
+                releaseModelRepeatKey('Backspace');
+            }
+            return;
+        }
+
+        // Include the host round trip in the repeat interval. Recheck promptly
+        // when a reply lands just before the next edit is due.
+        const now = performance.now();
+        let delay = Math.max(0, probe.requestedAt + MODEL_REPEAT_INTERVAL_MS - now);
+        if (now < probe.repeatAt) {
+            delay = Math.min(delay, probe.repeatAt - now);
+        } else if (!imeController.isComposing) {
+            const nextEditDelay = runBackspaceRepeatFromHost();
+            if (nextEditDelay === null) {
+                stopImeBackspaceProbe();
+                return;
+            }
+            probe.repeating = true;
+            delay = Math.min(delay, nextEditDelay);
+        }
+        probe.timer = setTimeout(() => requestImeBackspaceState(probe), delay);
+    }
+
     function samePosition(a, b) {
         return !!a && !!b && a.line === b.line && a.column === b.column;
     }
@@ -329,6 +428,13 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
     }
 
     document.addEventListener('keydown', event => {
+        const backspace = isBackspaceKey(event);
+        const unidentifiedImeKey = (!event.code || event.code === 'Unidentified') &&
+            (event.key === 'Process' || event.keyCode === 229);
+        if (!backspace && !unidentifiedImeKey) {
+            stopImeBackspaceProbe();
+        }
+
         // A delayed caret restore from an accepted completion must never move the
         // caret after the user has started the next physical key or IME input.
         cancelAutocompleteCaretRestore();
@@ -379,7 +485,7 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
 
         if (autocompleteState.isOpen) {
             if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' ||
-                event.key === 'Backspace' || event.key === 'Delete') {
+                backspace || event.key === 'Delete') {
                 hideAutocomplete();
             }
             if ((event.key === ' ' || event.code === 'Space') && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -427,7 +533,18 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
             }
         }
 
-        if (isHangulImeKeyEvent(event)) {
+        if (backspace && (event.isComposing || imeController.isComposing)) {
+            // Let the IME edit the composition and remember the held key so
+            // the first repeat after compositionend can continue deleting.
+            imeBackspaceHeld = !csvTableMode.isEnabled && !state.readOnly &&
+                !event.ctrlKey && !event.metaKey && !event.altKey &&
+                (lineElementFromEvent(event)?.getAttribute('contenteditable') === 'true' ||
+                    activeTarget?.id === 'ime-bypass-textarea');
+            if (imeBackspaceHeld) startImeBackspaceProbe(event.repeat ? 0 : IME_BACKSPACE_TAP_WINDOW_MS);
+            return;
+        }
+
+        if (!backspace && isHangulImeKeyEvent(event)) {
             const active = document.activeElement;
             const isFindOrInput = active && (
                 active.closest?.('#find-panel') ||
@@ -805,17 +922,28 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
             if (keyName === 'Enter') {
                 markNativeBeforeInputHandled(['insertLineBreak', 'insertParagraph'], 120);
             } else {
+                const column = getCaretOffset(element);
                 state.lastDeleteKeyDown = {
                     key: keyName,
                     line: Number(element.dataset.line || state.currentLine || 1),
-                    column: getCaretOffset(element),
+                    column,
                     time: performance.now()
                 };
                 markNativeBeforeInputHandled(keyName === 'Backspace'
                     ? ['deleteContentBackward']
                     : ['deleteContentForward']);
+                if (backspace && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
+                    (event.keyCode === 229 || event.key === 'Process' ||
+                        containsHangulInputText(lineTextFromElement(element)[column - 1]))) {
+                    startImeBackspaceProbe();
+                }
             }
-            scheduleModelRepeatEdit(keyName, event.repeat);
+            const continueImeBackspace = backspace && imeBackspaceHeld;
+            if (backspace) imeBackspaceHeld = false;
+            if (backspace && event.repeat && imeBackspaceProbe) startImeBackspaceProbe(0);
+            if (!backspace || !imeBackspaceProbe?.repeating) {
+                scheduleModelRepeatEdit(keyName, event.repeat, { continueImeBackspace });
+            }
             return;
         }
 
@@ -937,7 +1065,11 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
     });
 
     document.addEventListener('keyup', event => {
-        if (isModelRepeatKey(event)) {
+        if (isBackspaceKey(event)) {
+            imeBackspaceHeld = false;
+            stopImeBackspaceProbe();
+            releaseModelRepeatKey('Backspace');
+        } else if (isModelRepeatKey(event)) {
             releaseModelRepeatKey(normalizedModelRepeatKey(event));
         }
 
@@ -955,14 +1087,36 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
         }
     });
 
+    document.addEventListener('compositionstart', () => {
+        imeBackspaceHeld = false;
+        stopImeBackspaceProbe();
+    }, true);
+    document.addEventListener('compositionend', event => {
+        if (lineElementFromEvent(event) || event.target?.id === 'ime-bypass-textarea') {
+            startImeBackspaceProbe(IME_BACKSPACE_TAP_WINDOW_MS);
+        }
+    });
+    viewport.addEventListener('beforeinput', event => {
+        if (event.inputType === 'deleteContentBackward' && !event.isComposing && lineElementFromEvent(event)) {
+            startImeBackspaceProbe();
+        }
+    });
+    document.addEventListener('pointerdown', stopImeBackspaceProbe, true);
+
     window.addEventListener('blur', () => {
+        imeBackspaceHeld = false;
+        stopImeBackspaceProbe();
         stopKeyboardVerticalRepeat();
         resetModelRepeatState();
     });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+            imeBackspaceHeld = false;
+            stopImeBackspaceProbe();
             stopKeyboardVerticalRepeat();
             resetModelRepeatState();
         }
     });
+
+    return { handleBackspaceKeyState };
 }

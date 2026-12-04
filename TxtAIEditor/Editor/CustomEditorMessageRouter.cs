@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using TxtAIEditor.Core.Models;
+using TxtAIEditor.Core.Services;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace TxtAIEditor.Editor
@@ -157,6 +158,14 @@ namespace TxtAIEditor.Editor
                     break;
                 case "shortcut":
                     HandleShortcut(root);
+                    break;
+                case "requestBackspaceKeyState":
+                    _ = _sendMessageAsync(new
+                    {
+                        action = "backspaceKeyState",
+                        requestId = GetInt32(root, "requestId"),
+                        isDown = TextInputModeService.IsUnmodifiedBackspaceDown()
+                    });
                     break;
                 case "requestUndoRedoState":
                     var history = UndoRedoStateRequested?.Invoke() ?? (CanUndo: false, CanRedo: false);

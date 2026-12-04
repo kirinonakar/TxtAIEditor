@@ -1,4 +1,10 @@
 const MAX_MODEL_REPEAT_EDITS_PER_PRESS = 100;
+export const MODEL_REPEAT_INTERVAL_MS = 32;
+const HOST_REPEAT_JITTER_MS = 8;
+
+export function isBackspaceKey(event) {
+    return event.key === 'Backspace' || event.code === 'Backspace';
+}
 
 export function createKeyboardRepeatController({
     activeEditableElement,
@@ -27,7 +33,7 @@ export function createKeyboardRepeatController({
         hasPhysicalRepeatSignal: false,
         lastKeyDownAt: 0,
         keyDownSilenceMs: 350,
-        intervalMs: 32,
+        intervalMs: MODEL_REPEAT_INTERVAL_MS,
         lineBoundaryHoldMs: 65,
         lineBoundaryUntil: 0,
         releaseGuardMs: 250,
@@ -50,7 +56,7 @@ export function createKeyboardRepeatController({
             return !event.ctrlKey && !event.metaKey && !event.altKey;
         }
 
-        const isDelOrBack = event.key === 'Backspace' || event.key === 'Delete';
+        const isDelOrBack = isBackspaceKey(event) || event.key === 'Delete';
         if (!isDelOrBack) return false;
         if (event.ctrlKey || event.metaKey || event.altKey) {
             return hasCustomSelection();
@@ -60,8 +66,8 @@ export function createKeyboardRepeatController({
 
     function normalizedModelRepeatKey(event) {
         if (event.key === ' ' || event.code === 'Space' || event.key === 'Spacebar') return 'Space';
+        if (isBackspaceKey(event)) return 'Backspace';
         if (isPlainTextKey(event)) return `Text:${event.key}`;
-        if (event.key === 'Backspace') return 'Backspace';
         if (event.key === 'Delete') return 'Delete';
         if (event.key === 'Enter') return 'Enter';
         return event.key;
@@ -226,10 +232,35 @@ export function createKeyboardRepeatController({
         }
     }
 
-    function repeatEditDelayFromNow() {
+    function runBackspaceRepeatFromHost() {
+        const key = 'Backspace';
+        if (isReadOnly() || isImeComposing() || isReleaseGuardedRepeatKey(key) ||
+            (repeatState.continuousKey && repeatState.continuousKey !== key)) return null;
+        if (repeatState.stoppedUntilReleaseKeys.has(key)) return MODEL_REPEAT_INTERVAL_MS;
+
+        // The host confirms each edit separately. Stop the DOM repeat timer
+        // when taking over and keep its edit count for this press.
+        if (repeatState.continuousTimer) {
+            repeatState.generation++;
+            clearTimeout(repeatState.continuousTimer);
+            repeatState.continuousTimer = 0;
+        }
+        repeatState.continuousKey = key;
+        // Allow for small differences in native reply timing. Keep the full
+        // line-boundary pause so the next line can receive focus.
+        const wait = repeatEditDelayFromNow(MODEL_REPEAT_INTERVAL_MS - HOST_REPEAT_JITTER_MS);
+        if (wait > 0) return wait;
+
+        repeatState.lastRunAt = performance.now();
+        repeatState.hasContinuousRun = true;
+        runCountedModelRepeatEdit(key);
+        return repeatEditDelayFromNow();
+    }
+
+    function repeatEditDelayFromNow(intervalMs = repeatState.intervalMs) {
         const now = performance.now();
         const boundaryWait = Math.max(0, repeatState.lineBoundaryUntil - now);
-        const intervalWait = Math.max(0, repeatState.intervalMs - (now - repeatState.lastRunAt));
+        const intervalWait = Math.max(0, intervalMs - (now - repeatState.lastRunAt));
         return Math.max(boundaryWait, intervalWait);
     }
 
@@ -272,7 +303,7 @@ export function createKeyboardRepeatController({
         repeatState.continuousTimer = timerId;
     }
 
-    function scheduleModelRepeatEdit(key, isRepeat) {
+    function scheduleModelRepeatEdit(key, isRepeat, { continueImeBackspace = false } = {}) {
         if (isReadOnly() || isImeComposing()) return;
         if (repeatState.stoppedUntilReleaseKeys.has(key)) return;
         if (isRepeat && isReleaseGuardedRepeatKey(key)) return;
@@ -294,10 +325,9 @@ export function createKeyboardRepeatController({
             return;
         }
 
-        // A delayed OS repeat event from an earlier press must never create a
-        // new session. Only a fresh physical keydown (repeat === false) can arm
-        // model repetition again.
-        if (isRepeat) return;
+        // Start from a fresh keydown or continue a Backspace press handed over
+        // by the IME. Ignore late repeat events from a released key.
+        if (isRepeat && !continueImeBackspace) return;
 
         clearPendingRepeatEdit(null, false);
         repeatState.continuousKey = key;
@@ -368,6 +398,7 @@ export function createKeyboardRepeatController({
         normalizedModelRepeatKey,
         releaseModelRepeatKey,
         resetModelRepeatState,
+        runBackspaceRepeatFromHost,
         scheduleModelRepeatEdit,
         shouldSuppressNativeBeforeInput
     };
