@@ -11,7 +11,8 @@ namespace TxtAIEditor.Core.Services.LLM
             bool isPlanningMode = false,
             string? targetLanguage = null,
             bool hasEnabledSkills = false,
-            bool hasEnabledMcp = false)
+            bool hasEnabledMcp = false,
+            string? customSystemPrompt = null)
         {
             string outputLanguage = languageCode switch
             {
@@ -83,6 +84,14 @@ namespace TxtAIEditor.Core.Services.LLM
                     - Write the Markdown in {{outputLanguage}}. Include the goal, current context or cause, target files, scope and exclusions, implementation steps, verification, and rollback or failure criteria.
                     """);
             }
+
+            if (!string.IsNullOrWhiteSpace(customSystemPrompt))
+            {
+                builder.AppendLine();
+                builder.AppendLine("Additional user instructions");
+                builder.AppendLine(customSystemPrompt.ReplaceLineEndings());
+            }
+
             return builder.ToString();
         }
 

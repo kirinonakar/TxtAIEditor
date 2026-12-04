@@ -2853,6 +2853,12 @@
   <data name="SettingsLlmAgentVerbose" xml:space="preserve">
     <value>Agentの詳細出力を有効にする (Verbose)</value>
   </data>
+  <data name="SettingsLlmSystemPrompt" xml:space="preserve">
+    <value>システムプロンプト</value>
+  </data>
+  <data name="SettingsLlmSystemPromptPlaceholder" xml:space="preserve">
+    <value>エージェントに追加する指示（任意）</value>
+  </data>
   <data name="SettingsLlmRetainThinking" xml:space="preserve">
     <value>推論を履歴に保持して次のターンへ渡す</value>
   </data>

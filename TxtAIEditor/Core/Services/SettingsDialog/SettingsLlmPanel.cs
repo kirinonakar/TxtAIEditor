@@ -32,6 +32,7 @@ namespace TxtAIEditor.Core.Services
         private readonly ComboBox _webSearchProviderCombo;
         private readonly PasswordBox _exaApiKeyBox;
         private readonly PasswordBox _keenableApiKeyBox;
+        private readonly TextBox _systemPromptBox;
         private readonly CheckBox _confirmBeforeSendingCheck;
         private readonly CheckBox _agentVerboseCheck;
         private readonly CheckBox _retainThinkingCheck;
@@ -103,6 +104,17 @@ namespace TxtAIEditor.Core.Services
                 PlaceholderText = getString("SettingsKeenableApiKeyPlaceholder", "Keenable API Key 입력 (비워두면 저장된 Key 삭제)"),
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
+
+            _systemPromptBox = new TextBox
+            {
+                Header = getString("SettingsLlmSystemPrompt", "시스템 프롬프트"),
+                PlaceholderText = getString("SettingsLlmSystemPromptPlaceholder", "에이전트에 추가할 지침 (선택 사항)"),
+                Text = settings.LlmSystemPrompt ?? string.Empty,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                Height = 120
+            };
+            ScrollViewer.SetVerticalScrollBarVisibility(_systemPromptBox, ScrollBarVisibility.Auto);
 
             _confirmBeforeSendingCheck = new CheckBox { Content = getString("SettingsLlmConfirmBeforeSending", "전송 전 확인"), IsChecked = settings.LlmConfirmBeforeSending };
             _agentVerboseCheck = new CheckBox { Content = getString("SettingsLlmAgentVerbose", "Agent 상세 출력 활성화 (Verbose)"), IsChecked = settings.LlmAgentVerbose };
@@ -265,6 +277,7 @@ namespace TxtAIEditor.Core.Services
                 ? selectedVisionFallbackModelText
                 : (_visionFallbackModelCombo.SelectedItem as string ?? settings.LlmVisionFallbackModel)).Trim();
             settings.LlmVisionFallbackThinkingLevel = GetThinkingLevel(_visionFallbackThinkingLevelCombo);
+            settings.LlmSystemPrompt = _systemPromptBox.Text;
             settings.LlmConfirmBeforeSending = _confirmBeforeSendingCheck.IsChecked == true;
             settings.LlmAgentVerbose = _agentVerboseCheck.IsChecked == true;
             settings.LlmRetainThinking = _retainThinkingCheck.IsChecked == true;
@@ -490,6 +503,7 @@ namespace TxtAIEditor.Core.Services
         {
             var content = new StackPanel { Spacing = 6 };
 
+            content.Children.Add(_systemPromptBox);
             content.Children.Add(_confirmBeforeSendingCheck);
             content.Children.Add(_agentVerboseCheck);
             content.Children.Add(_retainThinkingCheck);

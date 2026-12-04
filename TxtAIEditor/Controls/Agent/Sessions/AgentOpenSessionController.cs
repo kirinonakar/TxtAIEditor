@@ -224,7 +224,9 @@ namespace TxtAIEditor.Controls
         public Task<EditorSettings> ResolveRunSessionSettingsAsync(AgentOpenSessionState session)
         {
             session.LlmSettings ??= CreateSessionSettingsSnapshot();
-            return Task.FromResult(CloneSessionSettings(session.LlmSettings));
+            var runSettings = CloneSessionSettings(session.LlmSettings);
+            runSettings.LlmSystemPrompt = _settingsService.CurrentSettings.LlmSystemPrompt;
+            return Task.FromResult(runSettings);
         }
 
         public void SavePromptTitleFromUI()
@@ -1783,6 +1785,7 @@ namespace TxtAIEditor.Controls
                 LlmModel = settings.LlmModel,
                 LlmApiFormat = settings.LlmApiFormat,
                 LlmMaxContextLength = settings.LlmMaxContextLength,
+                LlmSystemPrompt = settings.LlmSystemPrompt,
                 LlmModelGemini = settings.LlmModelGemini,
                 LlmModelOpenAI = settings.LlmModelOpenAI,
                 LlmModelOpenAIOAuth = settings.LlmModelOpenAIOAuth,

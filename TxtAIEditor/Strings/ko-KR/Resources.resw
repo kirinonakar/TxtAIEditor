@@ -2853,6 +2853,12 @@
   <data name="SettingsLlmAgentVerbose" xml:space="preserve">
     <value>Agent 상세 출력 활성화 (Verbose)</value>
   </data>
+  <data name="SettingsLlmSystemPrompt" xml:space="preserve">
+    <value>시스템 프롬프트</value>
+  </data>
+  <data name="SettingsLlmSystemPromptPlaceholder" xml:space="preserve">
+    <value>에이전트에 추가할 지침 (선택 사항)</value>
+  </data>
   <data name="SettingsLlmRetainThinking" xml:space="preserve">
     <value>추론 유지 (thinking을 history와 다음 turn에 전달)</value>
   </data>

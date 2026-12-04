@@ -158,7 +158,8 @@ namespace TxtAIEditor.Controls
                 planningMode,
                 targetLanguage,
                 hasEnabledSkills,
-                hasEnabledMcp);
+                hasEnabledMcp,
+                settings.LlmSystemPrompt);
             string userContent = AgentPromptBuilder.BuildUserContent(
                 fixedPromptContext,
                 requestTranscript,

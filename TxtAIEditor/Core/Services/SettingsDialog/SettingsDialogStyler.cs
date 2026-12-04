@@ -49,7 +49,7 @@ namespace TxtAIEditor.Core.Services
                     ddb.Padding = new Thickness(6, 2, 6, 2);
                     ddb.VerticalAlignment = VerticalAlignment.Center;
                 }
-                else if (ctrl is ComboBox || ctrl is TextBox || ctrl is PasswordBox || ctrl is Button)
+                else if (ctrl is ComboBox or TextBox { AcceptsReturn: false } or PasswordBox or Button)
                 {
                     bool isThinkingLevelCombo = ctrl.Tag as string == ThinkingLevelComboTag;
                     ctrl.MinHeight = isThinkingLevelCombo ? 32 : 26;

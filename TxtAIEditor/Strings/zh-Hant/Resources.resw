@@ -2853,6 +2853,12 @@
   <data name="SettingsLlmAgentVerbose" xml:space="preserve">
     <value>啟用 Agent 詳細輸出（Verbose）</value>
   </data>
+  <data name="SettingsLlmSystemPrompt" xml:space="preserve">
+    <value>系統提示詞</value>
+  </data>
+  <data name="SettingsLlmSystemPromptPlaceholder" xml:space="preserve">
+    <value>為代理程式新增指示（選填）</value>
+  </data>
   <data name="SettingsLlmRetainThinking" xml:space="preserve">
     <value>在歷史記錄中保留推理並傳遞到下一輪</value>
   </data>

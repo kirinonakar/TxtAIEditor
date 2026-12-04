@@ -227,7 +227,8 @@ namespace TxtAIEditor.Controls
                 _agentPane.PlanningMode,
                 targetLanguage,
                 _hasEnabledSkillsProvider(),
-                _hasEnabledMcpProvider());
+                _hasEnabledMcpProvider(),
+                _settingsService.CurrentSettings.LlmSystemPrompt);
 
             string instruction = _buildAgentInstruction(promptText);
             string workspaceContext = _buildWorkspaceContext(instruction);

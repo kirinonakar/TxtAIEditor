@@ -100,6 +100,7 @@ namespace TxtAIEditor.Core.Models
         public string LlmThinkingLevel { get; set; } = "default";
         public string LlmApiFormat { get; set; } = "auto";
         public string LlmMaxContextLength { get; set; } = "auto";
+        public string LlmSystemPrompt { get; set; } = string.Empty;
         public bool LlmConfirmBeforeSending { get; set; } = false;
         public bool LlmAgentVerbose { get; set; } = false;
         public bool LlmRetainThinking { get; set; } = true;
