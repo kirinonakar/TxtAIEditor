@@ -3369,19 +3369,19 @@
      <value>文書テキストの抽出が完了しました</value>
    </data>
    <data name="AgentExtractDocumentEmptyPath" xml:space="preserve">
-     <value>extract_document 失敗: パスが空です。PDF、DOCX、PPTX、XLSX、HWPX、DOC、XLS、または PPT ファイルのパスを指定してください。</value>
+     <value>extract_document 失敗: パスが空です。PDF、DOCX、PPTX、XLSX、HWPX、DOC、XLS、PPT、または RTF ファイルのパスを指定してください。</value>
    </data>
    <data name="AgentExtractDocumentEmptyPathRdocs2md" xml:space="preserve">
-     <value>extract_document 失敗: パスが空です。PDF、DOCX、PPTX、XLSX、HWPX、HWP、EPUB、DOC、XLS、または PPT ファイルのパスを指定してください。</value>
+     <value>extract_document 失敗: パスが空です。PDF、DOCX、PPTX、XLSX、HWPX、HWP、EPUB、DOC、XLS、PPT、または RTF ファイルのパスを指定してください。</value>
    </data>
    <data name="AgentExtractDocumentFailedFormat" xml:space="preserve">
      <value>extract_document 失敗: {0}</value>
    </data>
    <data name="AgentExtractDocumentUnsupportedTypeFormat" xml:space="preserve">
-     <value>extract_document 失敗: サポートされていないファイル形式です: '{0}'。対応形式: .pdf, .docx, .pptx, .xlsx, .hwpx, .doc, .xls, .ppt。</value>
+     <value>extract_document 失敗: サポートされていないファイル形式です: '{0}'。対応形式: .pdf, .docx, .pptx, .xlsx, .hwpx, .doc, .xls, .ppt, .rtf。</value>
    </data>
    <data name="AgentExtractDocumentUnsupportedTypeFormatRdocs2md" xml:space="preserve">
-     <value>extract_document 失敗: サポートされていないファイル形式です: '{0}'。対応形式: .pdf, .docx, .pptx, .xlsx, .hwpx, .hwp, .epub, .doc, .xls, .ppt。</value>
+     <value>extract_document 失敗: サポートされていないファイル形式です: '{0}'。対応形式: .pdf, .docx, .pptx, .xlsx, .hwpx, .hwp, .epub, .doc, .xls, .ppt, .rtf。</value>
    </data>
    <data name="AgentExtractDocumentSheetUnsupportedFormat" xml:space="preserve">
      <value>extract_document 失敗: シートの選択は Excel ブック (.xlsx, .xls) でのみサポートされます。'{0}' はサポートされていません。</value>

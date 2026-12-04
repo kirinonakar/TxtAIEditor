@@ -624,7 +624,8 @@ namespace TxtAIEditor.Controls
                 extension.Equals(".hwpx", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".doc", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".xls", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".ppt", StringComparison.OrdinalIgnoreCase);
+                extension.Equals(".ppt", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".rtf", StringComparison.OrdinalIgnoreCase);
         }
 
         private string? TryGetSkillNameFromPath(string path)

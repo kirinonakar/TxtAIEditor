@@ -143,7 +143,7 @@ namespace TxtAIEditor.Controls
                 new LlmTool
                 {
                     Name = "extract_document",
-                    Description = "Extract PDF, Word, PowerPoint, Excel, or HWPX content to TXT or CSV. Set sheet to convert spreadsheet sheets to CSV.",
+                    Description = "Extract PDF, Word, PowerPoint, Excel, HWPX, or RTF content to TXT or CSV. Set sheet to convert spreadsheet sheets to CSV.",
                     Parameters = new
                     {
                         type = "object",

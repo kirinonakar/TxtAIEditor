@@ -193,6 +193,7 @@ namespace TxtAIEditor.Controls
                 extension.Equals(".doc", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".xls", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".ppt", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".rtf", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||

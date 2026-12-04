@@ -3369,19 +3369,19 @@
      <value>已完成文档文本提取</value>
    </data>
    <data name="AgentExtractDocumentEmptyPath" xml:space="preserve">
-     <value>extract_document 失败：路径为空。提供 PDF、DOCX、PPTX、XLSX、HWPX、DOC、XLS 或 PPT 文件路径。</value>
+     <value>extract_document 失败：路径为空。提供 PDF、DOCX、PPTX、XLSX、HWPX、DOC、XLS、PPT 或 RTF 文件路径。</value>
    </data>
    <data name="AgentExtractDocumentEmptyPathRdocs2md" xml:space="preserve">
-     <value>extract_document 失败：路径为空。提供 PDF、DOCX、PPTX、XLSX、HWPX、HWP、EPUB、DOC、XLS 或 PPT 文件路径。</value>
+     <value>extract_document 失败：路径为空。提供 PDF、DOCX、PPTX、XLSX、HWPX、HWP、EPUB、DOC、XLS、PPT 或 RTF 文件路径。</value>
    </data>
    <data name="AgentExtractDocumentFailedFormat" xml:space="preserve">
      <value>提取文档失败：{0}</value>
    </data>
    <data name="AgentExtractDocumentUnsupportedTypeFormat" xml:space="preserve">
-     <value>extract_document 失败：不支持的文件类型“{0}”。支持的类型：.pdf、.docx、.pptx、.xlsx、.hwpx、.doc、.xls、.ppt。</value>
+     <value>extract_document 失败：不支持的文件类型“{0}”。支持的类型：.pdf、.docx、.pptx、.xlsx、.hwpx、.doc、.xls、.ppt、.rtf。</value>
    </data>
    <data name="AgentExtractDocumentUnsupportedTypeFormatRdocs2md" xml:space="preserve">
-     <value>extract_document 失败：不支持的文件类型“{0}”。支持的类型：.pdf、.docx、.pptx、.xlsx、.hwpx、.hwp、.epub、.doc、.xls、.ppt。</value>
+     <value>extract_document 失败：不支持的文件类型“{0}”。支持的类型：.pdf、.docx、.pptx、.xlsx、.hwpx、.hwp、.epub、.doc、.xls、.ppt、.rtf。</value>
    </data>
    <data name="AgentExtractDocumentSheetUnsupportedFormat" xml:space="preserve">
      <value>extract_document 失败：仅支持在 Excel 工作簿（.xlsx、.xls）中选择工作表，不支持“{0}”。</value>

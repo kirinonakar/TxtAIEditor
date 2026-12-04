@@ -162,7 +162,7 @@ namespace TxtAIEditor.Core.Services
                 ".ppt" or ".pptx" => ExtractPptxTextAsync(filePath, maxChars, progress, cancellationToken),
                 ".xls" or ".xlsx" => ExtractXlsxTextAsync(filePath, maxChars, progress, cancellationToken, limitSpreadsheetText),
                 ".hwpx" => ExtractHwpxTextAsync(filePath, maxChars, progress, cancellationToken),
-                ".rtf" => Task.FromResult(Truncate(OfficeRtfDocumentHtmlRenderer.ExtractPlainText(filePath), maxChars)),
+                ".rtf" => Task.Run(() => Truncate(OfficeRtfDocumentHtmlRenderer.ExtractPlainText(filePath), maxChars), cancellationToken),
                 _ => Task.FromResult(string.Empty)
             };
         }

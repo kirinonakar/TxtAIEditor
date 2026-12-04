@@ -39,8 +39,8 @@ namespace TxtAIEditor.Controls
             if (string.IsNullOrWhiteSpace(path))
             {
                 return Rdocs2mdConverter.IsAvailable
-                    ? _getString("AgentExtractDocumentEmptyPathRdocs2md", "extract_document failed: path is empty. Provide a PDF, DOCX, PPTX, XLSX, HWPX, HWP, EPUB, DOC, XLS, or PPT file path.")
-                    : _getString("AgentExtractDocumentEmptyPath", "extract_document failed: path is empty. Provide a PDF, DOCX, PPTX, XLSX, HWPX, DOC, XLS, or PPT file path.");
+                    ? _getString("AgentExtractDocumentEmptyPathRdocs2md", "extract_document failed: path is empty. Provide a PDF, DOCX, PPTX, XLSX, HWPX, HWP, EPUB, DOC, XLS, PPT, or RTF file path.")
+                    : _getString("AgentExtractDocumentEmptyPath", "extract_document failed: path is empty. Provide a PDF, DOCX, PPTX, XLSX, HWPX, DOC, XLS, PPT, or RTF file path.");
             }
 
             string fullPath;
@@ -62,8 +62,8 @@ namespace TxtAIEditor.Controls
             {
                 return string.Format(
                     Rdocs2mdConverter.IsAvailable
-                        ? _getString("AgentExtractDocumentUnsupportedTypeFormatRdocs2md", "extract_document failed: unsupported file type '{0}'. Supported types: .pdf, .docx, .pptx, .xlsx, .hwpx, .hwp, .epub, .doc, .xls, .ppt.")
-                        : _getString("AgentExtractDocumentUnsupportedTypeFormat", "extract_document failed: unsupported file type '{0}'. Supported types: .pdf, .docx, .pptx, .xlsx, .hwpx, .doc, .xls, .ppt."),
+                        ? _getString("AgentExtractDocumentUnsupportedTypeFormatRdocs2md", "extract_document failed: unsupported file type '{0}'. Supported types: .pdf, .docx, .pptx, .xlsx, .hwpx, .hwp, .epub, .doc, .xls, .ppt, .rtf.")
+                        : _getString("AgentExtractDocumentUnsupportedTypeFormat", "extract_document failed: unsupported file type '{0}'. Supported types: .pdf, .docx, .pptx, .xlsx, .hwpx, .doc, .xls, .ppt, .rtf."),
                     Path.GetExtension(fullPath));
             }
 
