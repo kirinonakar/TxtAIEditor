@@ -446,35 +446,24 @@ namespace TxtAIEditor.Controls
             int limitCurr = current.Count - suffixMatchCount;
 
             int scanLimit = Math.Max(100, Math.Abs(unmatchedOrigCount - unmatchedCurrentCount) + 10);
+            // Index the unmatched region once. A large edit can make the
+            // lookahead span thousands of lines at each mismatch.
+            var originalPositions = IndexLinePositions(orig, prefixMatchCount, limitOrig);
+            var currentPositions = IndexLinePositions(current, prefixMatchCount, limitCurr);
 
             while (oi < limitOrig && ci < limitCurr)
             {
-                if (orig[oi] == current[ci])
+                string originalLine = orig[oi];
+                string currentLine = current[ci];
+                if (originalLine == currentLine)
                 {
                     oi++;
                     ci++;
                 }
                 else
                 {
-                    int aheadOrig = -1;
-                    for (int s = oi + 1; s < Math.Min(oi + scanLimit, limitOrig); s++)
-                    {
-                        if (orig[s] == current[ci])
-                        {
-                            aheadOrig = s;
-                            break;
-                        }
-                    }
-
-                    int aheadCurr = -1;
-                    for (int s = ci + 1; s < Math.Min(ci + scanLimit, limitCurr); s++)
-                    {
-                        if (current[s] == orig[oi])
-                        {
-                            aheadCurr = s;
-                            break;
-                        }
-                    }
+                    int aheadOrig = FindNextLine(originalPositions, currentLine, oi, scanLimit);
+                    int aheadCurr = FindNextLine(currentPositions, originalLine, ci, scanLimit);
 
                     if (aheadOrig >= 0 && (aheadCurr < 0 || (aheadOrig - oi) < (aheadCurr - ci)))
                     {
@@ -511,6 +500,40 @@ namespace TxtAIEditor.Controls
             }
 
             return markers;
+        }
+
+        private static Dictionary<string, List<int>> IndexLinePositions(IReadOnlyList<string> lines, int start, int end)
+        {
+            var positions = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            for (int index = start; index < end; index++)
+            {
+                string line = lines[index];
+                if (!positions.TryGetValue(line, out var matches))
+                {
+                    matches = new List<int>();
+                    positions.Add(line, matches);
+                }
+
+                matches.Add(index);
+            }
+
+            return positions;
+        }
+
+        private static int FindNextLine(Dictionary<string, List<int>> positions, string line, int index, int scanLimit)
+        {
+            if (!positions.TryGetValue(line, out var matches))
+            {
+                return -1;
+            }
+
+            int next = matches.BinarySearch(index + 1);
+            if (next < 0)
+            {
+                next = ~next;
+            }
+
+            return next < matches.Count && matches[next] - index < scanLimit ? matches[next] : -1;
         }
 
         private static string? NormalizeTabPath(string? filePath)

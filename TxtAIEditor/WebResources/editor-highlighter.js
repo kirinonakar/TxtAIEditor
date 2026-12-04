@@ -797,9 +797,15 @@ function highlightLine(text, language, lineNumber = null, startCharIndex = 0) {
         return highlightInnoSetupLine(text, lineNumber, startCharIndex);
     }
 
+    // Pasted text can contain the same marker used for internal tokens.
+    const tokenPrefix = '\u0002_TOKEN_';
+    if (text.includes(tokenPrefix)) {
+        return escapeHtml(text);
+    }
+
     const tokens = [];
     function stash(html) {
-        const placeholder = `\u0002_TOKEN_${tokens.length}_\u0002`;
+        const placeholder = `${tokenPrefix}${tokens.length}_\u0002`;
         tokens.push(html);
         return placeholder;
     }
@@ -1204,9 +1210,12 @@ function highlightLine(text, language, lineNumber = null, startCharIndex = 0) {
         });
     }
 
-    while (escapedText.includes('\u0002_TOKEN_')) {
+    // Highlighting rules can wrap earlier tokens. Each pass can expose an
+    // earlier marker, so there are at most as many passes as stashed tokens.
+    for (let pass = 0; pass < tokens.length && escapedText.includes(tokenPrefix); pass++) {
         escapedText = escapedText.replace(/\u0002_TOKEN_(\d+)_\u0002/g, (match, idx) => {
             let tokenHtml = tokens[Number(idx)];
+            if (tokenHtml === undefined) return match;
             if (state.bracketPairColorization && lineNumber !== null) {
                 tokenHtml = colorizeBrackets(tokenHtml, currentLineStack);
             }
@@ -1214,7 +1223,7 @@ function highlightLine(text, language, lineNumber = null, startCharIndex = 0) {
         });
     }
 
-    return escapedText;
+    return escapedText.includes(tokenPrefix) ? escapeHtml(text) : escapedText;
 }
 
 const MAX_JSON_SYNTAX_HIGHLIGHT_CHARS = 1000;
