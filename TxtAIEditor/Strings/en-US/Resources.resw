@@ -3542,6 +3542,9 @@ Plan: {0}</value>
   <data name="OfficeViewerDocxStructureError" xml:space="preserve">
     <value>Could not read the DOCX document structure.</value>
   </data>
+  <data name="OfficeViewerRtfReadError" xml:space="preserve">
+    <value>Could not read the RTF document.</value>
+  </data>
   <data name="OfficeViewerHwpxStructureError" xml:space="preserve">
     <value>Could not read the HWPX document structure.</value>
   </data>

@@ -113,7 +113,8 @@ namespace TxtAIEditor.Controls
             ".xlsx",
             ".doc",
             ".xls",
-            ".ppt"
+            ".ppt",
+            ".rtf"
         };
 
         public static readonly string[] NotebookFileExtensions =

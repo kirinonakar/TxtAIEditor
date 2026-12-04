@@ -261,6 +261,7 @@ namespace TxtAIEditor
                 ".docx" => "\uE161",
                 ".doc" => "\uE161",
                 ".hwpx" => "\uE161",
+                ".rtf" => "\uE161",
                 ".lnk" => "\uE71B",
                 _ => "\uE160"       // Generic file icon
             };

@@ -37,6 +37,7 @@ namespace TxtAIEditor.Core.Services
                     ".ppt" or ".pptx" => await OfficePresentationDocumentHtmlRenderer.BuildAsync(filePath, _getString).ConfigureAwait(false),
                     ".xls" or ".xlsx" => await OfficeWorkbookDocumentHtmlRenderer.BuildAsync(filePath, _getString).ConfigureAwait(false),
                     ".hwpx" => await OfficeTextDocumentHtmlRenderer.BuildHwpxAsync(filePath, _getString).ConfigureAwait(false),
+                    ".rtf" => await OfficeRtfDocumentHtmlRenderer.BuildAsync(filePath, _getString).ConfigureAwait(false),
                     _ => throw new NotSupportedException(_getString("OfficeViewerUnsupportedDocument", "Unsupported Office document."))
                 };
                 return forPdf ? html : AddFindPanel(html);
@@ -45,7 +46,7 @@ namespace TxtAIEditor.Core.Services
             {
                 return AddFindPanel(BuildErrorHtml(_getString("OfficeViewerLegacyEncrypted", "This Office document is password-encrypted.")));
             }
-            catch (Exception ex) when (!forPdf && (extension is ".doc" or ".ppt" or ".xls" or ".hwp" || ex is NotSupportedException))
+            catch (Exception ex) when (!forPdf && (extension is ".doc" or ".ppt" or ".xls" or ".hwp" or ".rtf" || ex is NotSupportedException))
             {
                 System.Diagnostics.Debug.WriteLine(ex);
                 string message = ex is NotSupportedException

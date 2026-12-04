@@ -3542,6 +3542,9 @@
   <data name="OfficeViewerDocxStructureError" xml:space="preserve">
     <value>無法讀取 DOCX 文檔結構。</value>
   </data>
+  <data name="OfficeViewerRtfReadError" xml:space="preserve">
+    <value>無法讀取 RTF 文檔。</value>
+  </data>
   <data name="OfficeViewerHwpxStructureError" xml:space="preserve">
     <value>無法讀取 HWPX 文檔結構。</value>
   </data>

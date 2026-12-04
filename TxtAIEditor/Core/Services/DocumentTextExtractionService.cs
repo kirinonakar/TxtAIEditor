@@ -162,6 +162,7 @@ namespace TxtAIEditor.Core.Services
                 ".ppt" or ".pptx" => ExtractPptxTextAsync(filePath, maxChars, progress, cancellationToken),
                 ".xls" or ".xlsx" => ExtractXlsxTextAsync(filePath, maxChars, progress, cancellationToken, limitSpreadsheetText),
                 ".hwpx" => ExtractHwpxTextAsync(filePath, maxChars, progress, cancellationToken),
+                ".rtf" => Task.FromResult(Truncate(OfficeRtfDocumentHtmlRenderer.ExtractPlainText(filePath), maxChars)),
                 _ => Task.FromResult(string.Empty)
             };
         }
@@ -178,7 +179,8 @@ namespace TxtAIEditor.Core.Services
                 (extension.Equals(".epub", StringComparison.OrdinalIgnoreCase) && Rdocs2mdConverter.IsAvailable) ||
                 extension.Equals(".doc", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".xls", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".ppt", StringComparison.OrdinalIgnoreCase);
+                extension.Equals(".ppt", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".rtf", StringComparison.OrdinalIgnoreCase);
         }
 
         private static async Task<TextReader?> TryOpenFolderSearchMarkdownAsync(string filePath, int maxChars,
