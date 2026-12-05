@@ -2,6 +2,7 @@ import { scrollContainer, viewport } from './editor-dom.js';
 import {
     configureEditorCoreRuntime,
     hexEditorMode,
+    imeController,
     lineAt,
     lineTop,
     post,
@@ -18,9 +19,12 @@ import {
 const {
     configureDiagramRenderer,
     ensureDiagramRenderer,
+    fencedCodeInfo,
     findEditablePreviewBlockContaining,
     inlineMarkdown,
+    isFencedCodeClose,
     listItemInfo,
+    markdownHeadingId,
     renderPreviewEmbeds,
     renderPreviewLineAt
 } = await import(`./markdown-preview-renderer.js?v=${encodeURIComponent(window.__TxtAIEditorVersion || Date.now())}`);
@@ -140,11 +144,15 @@ const getPreciseLivePreviewPosition = createLivePreviewPositionResolver({
     listItemInfo
 });
 
+const MARKDOWN_FRAGMENT_SCAN_BATCH_SIZE = 512;
+let pendingMarkdownFragment = null;
+
 const editorEvents = bindEditorEvents({
     findReplaceController,
     openFindPanel,
     getPreciseLivePreviewPosition,
-    renderer
+    renderer,
+    jumpToMarkdownFragment
 });
 
 const handleCsharpMessage = createHostMessageHandler({
@@ -157,8 +165,62 @@ const handleCsharpMessage = createHostMessageHandler({
     clearPendingInlineLivePreviewFocus,
     ensureInlinePreviewDependencies,
     handleBackspaceKeyState: editorEvents.handleBackspaceKeyState,
-    handleOpenableHoverResult: editorEvents.handleOpenableHoverResult
+    handleOpenableHoverResult: editorEvents.handleOpenableHoverResult,
+    resumeMarkdownFragmentNavigation
 });
+
+function jumpToMarkdownFragment(fragment) {
+    pendingMarkdownFragment = null;
+    let id;
+    try {
+        id = decodeURIComponent(fragment);
+    } catch {
+        return;
+    }
+    if (!id) {
+        revealLine(1, 0, 0, '', true);
+        return;
+    }
+    pendingMarkdownFragment = { id, line: 1, fence: null, version: state.documentVersion };
+    resumeMarkdownFragmentNavigation();
+}
+
+function resumeMarkdownFragmentNavigation(receivedStart) {
+    const pending = pendingMarkdownFragment;
+    if (!pending) return;
+    if (!state.inlineLivePreviewEnabled || imeController.isCompositionActive ||
+        pending.version !== state.documentVersion) {
+        pendingMarkdownFragment = null;
+        return;
+    }
+
+    // Heading rows can be outside both the viewport and the document cache.
+    for (; pending.line <= state.lineCount; pending.line++) {
+        const text = state.cache.get(pending.line);
+        if (text === undefined) {
+            if (receivedStart === undefined) {
+                requestLines(pending.line, Math.min(MARKDOWN_FRAGMENT_SCAN_BATCH_SIZE, state.lineCount - pending.line + 1));
+            } else if (receivedStart === pending.line) {
+                pendingMarkdownFragment = null;
+            }
+            return;
+        }
+        receivedStart = undefined;
+        if (pending.fence) {
+            if (isFencedCodeClose(text, pending.fence)) pending.fence = null;
+            continue;
+        }
+        pending.fence = fencedCodeInfo(text);
+        if (pending.fence) continue;
+        const heading = /^ {0,3}#{1,6}[ \t]+(.*)$/.exec(text);
+        if (heading && markdownHeadingId(heading[1]) === pending.id) {
+            pendingMarkdownFragment = null;
+            revealLine(pending.line, 0, 0, '', true);
+            return;
+        }
+    }
+    pendingMarkdownFragment = null;
+}
 
 const REVEAL_SCROLL_TOLERANCE = 1;
 const REVEAL_HORIZONTAL_MARGIN = 24;

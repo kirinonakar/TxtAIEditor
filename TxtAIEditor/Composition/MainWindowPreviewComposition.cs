@@ -136,7 +136,8 @@ namespace TxtAIEditor.Composition
 
             var editorLinkNavigation = new EditorLinkNavigationController(
                 tabNavigation.GetActiveTab,
-                callbacks.NavigateExplorerToFolderAndRevealAsync);
+                callbacks.NavigateExplorerToFolderAndRevealAsync,
+                filePath => callbacks.LoadFileAsync(filePath, 0));
 
             return new MainWindowPreviewControllers(
                 webViewShortcut,

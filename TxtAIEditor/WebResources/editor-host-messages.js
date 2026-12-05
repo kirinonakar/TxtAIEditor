@@ -220,7 +220,8 @@ export function createHostMessageHandler({
     clearPendingInlineLivePreviewFocus,
     ensureInlinePreviewDependencies,
     handleBackspaceKeyState,
-    handleOpenableHoverResult
+    handleOpenableHoverResult,
+    resumeMarkdownFragmentNavigation
 }) {
     return function handleCsharpMessage(msg) {
     if (!msg ||
@@ -376,6 +377,7 @@ export function createHostMessageHandler({
                 if (!imeController.isComposing && (touchesRenderedRange || isJsonCsvTableMode())) {
                     queueRender(true);
                 }
+                resumeMarkdownFragmentNavigation(receivedStart);
             }
             break;
         case 'lineCountChanged':

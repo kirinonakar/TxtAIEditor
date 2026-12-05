@@ -1076,6 +1076,10 @@ ol.md-list-parenthesis > li::marker {
     text-decoration: underline;
 }
 
+.inline-live-preview-enabled .live-preview-row :is(a[href], .md-preview-link[data-markdown-href]) {
+    cursor: pointer;
+}
+
 .markdown-preview-edit-row .md-preview-code-line {
     display: block;
     padding: 0 4px;

@@ -43,6 +43,7 @@ namespace TxtAIEditor.Editor
         public event Action<bool>? ScrollSyncChanged;
         public event Action? EditorRendered;
         public event Action<string, bool, bool>? CtrlClicked;
+        public event Action<string>? MarkdownFileLinkClicked;
         public event Func<string, bool, bool, Task<bool>>? OpenableHoverRequested;
         public event Action? ReadyReceived;
         public event Action<int, long>? FlushCompleted;
@@ -197,6 +198,12 @@ namespace TxtAIEditor.Editor
                     break;
                 case "ctrlClick":
                     HandleCtrlClick(root);
+                    break;
+                case "markdownFileLink":
+                    if (root.TryGetProperty("href", out var href) && href.ValueKind == JsonValueKind.String)
+                    {
+                        MarkdownFileLinkClicked?.Invoke(href.GetString() ?? string.Empty);
+                    }
                     break;
                 case "openableHoverRequest":
                     HandleOpenableHoverRequest(root);

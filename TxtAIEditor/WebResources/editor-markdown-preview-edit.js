@@ -131,9 +131,9 @@ function inlineSource(text, options, depth = 0) {
             index += image[0].length;
             continue;
         }
-        const link = !options.htmlSource && /^\[([^\]]+)\]\(([^)]*)\)/.exec(rest);
+        const link = !options.htmlSource && /^\[([^\]]+)\]\(((?:[^()]|\([^()]*\))*)\)/.exec(rest);
         if (link) {
-            html += syntax('[') + `<span class="md-preview-link">${content(inlineSource(link[1], options, depth + 1))}</span>` +
+            html += syntax('[') + `<span class="md-preview-link" data-markdown-href="${escapeHtml(link[2])}">${content(inlineSource(link[1], options, depth + 1))}</span>` +
                 syntax(`](${link[2]})`);
             index += link[0].length;
             continue;

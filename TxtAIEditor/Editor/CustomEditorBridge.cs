@@ -53,6 +53,7 @@ namespace TxtAIEditor.Editor
         public event Action<bool>? ScrollSyncChanged { add => _messageRouter.ScrollSyncChanged += value; remove => _messageRouter.ScrollSyncChanged -= value; }
         public event Action? EditorRendered { add => _messageRouter.EditorRendered += value; remove => _messageRouter.EditorRendered -= value; }
         public event Action<string, bool, bool>? CtrlClicked { add => _messageRouter.CtrlClicked += value; remove => _messageRouter.CtrlClicked -= value; }
+        public event Action<string>? MarkdownFileLinkClicked { add => _messageRouter.MarkdownFileLinkClicked += value; remove => _messageRouter.MarkdownFileLinkClicked -= value; }
         public event Func<string, bool, bool, Task<bool>>? OpenableHoverRequested { add => _messageRouter.OpenableHoverRequested += value; remove => _messageRouter.OpenableHoverRequested -= value; }
 
         public CustomEditorBridge(WebView2 webView, ILocalizationService? localizationService = null)

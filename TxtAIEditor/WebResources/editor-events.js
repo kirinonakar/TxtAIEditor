@@ -41,11 +41,12 @@ export function bindEditorEvents({
     findReplaceController,
     openFindPanel,
     getPreciseLivePreviewPosition,
-    renderer
+    renderer,
+    jumpToMarkdownFragment
 }) {
     bindMarkdownTableEvents();
     bindTextInputEvents({ renderer });
-    const pointerEvents = bindPointerSelectionEvents({ getPreciseLivePreviewPosition, renderer });
+    const pointerEvents = bindPointerSelectionEvents({ getPreciseLivePreviewPosition, renderer, jumpToMarkdownFragment });
     const keyboardEvents = bindKeyboardEvents({
         openFindPanel,
         cancelDragInteraction: pointerEvents.cancelDragInteraction

@@ -9,13 +9,57 @@ namespace TxtAIEditor.Controls
     {
         private readonly Func<OpenedTab?> _activeTabProvider;
         private readonly Func<string, Task> _navigateExplorerToFolderAsync;
+        private readonly Func<string, Task> _openFileAsync;
 
         public EditorLinkNavigationController(
             Func<OpenedTab?> activeTabProvider,
-            Func<string, Task> navigateExplorerToFolderAsync)
+            Func<string, Task> navigateExplorerToFolderAsync,
+            Func<string, Task> openFileAsync)
         {
             _activeTabProvider = activeTabProvider;
             _navigateExplorerToFolderAsync = navigateExplorerToFolderAsync;
+            _openFileAsync = openFileAsync;
+        }
+
+        public async Task OpenMarkdownFileLinkAsync(string? sourceFilePath, string href)
+        {
+            try
+            {
+                int suffix = href.IndexOfAny(['?', '#']);
+                string target = suffix < 0 ? href : href[..suffix];
+                if (string.IsNullOrWhiteSpace(target)) return;
+
+                string path;
+                if (target.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!Uri.TryCreate(target, UriKind.Absolute, out var uri) || !uri.IsFile) return;
+                    path = uri.LocalPath;
+                }
+                else
+                {
+                    path = Uri.UnescapeDataString(target);
+                    int colon = path.IndexOf(':');
+                    if (colon >= 0 && (colon != 1 || !Path.IsPathFullyQualified(path) ||
+                        !char.IsAsciiLetter(path[0]))) return;
+                }
+
+                if (!Path.IsPathFullyQualified(path))
+                {
+                    if (string.IsNullOrEmpty(sourceFilePath)) return;
+                    string? sourceFolder = Path.GetDirectoryName(Path.GetFullPath(sourceFilePath));
+                    if (sourceFolder == null) return;
+                    path = Path.GetFullPath(path, sourceFolder);
+                }
+
+                if (await Task.Run(() => File.Exists(path)))
+                {
+                    await _openFileAsync(path);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to open Markdown file link: {ex.Message}");
+            }
         }
 
         public async Task HandleCtrlClickAsync(string text, bool isUrl, bool isPath)
@@ -61,7 +105,8 @@ namespace TxtAIEditor.Controls
         {
             try
             {
-                if (Uri.TryCreate(text, UriKind.Absolute, out var uri))
+                if (Uri.TryCreate(text, UriKind.Absolute, out var uri) &&
+                    (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
                 {
                     _ = await Windows.System.Launcher.LaunchUriAsync(uri);
                 }

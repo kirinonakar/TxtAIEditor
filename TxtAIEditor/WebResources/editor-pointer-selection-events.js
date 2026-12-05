@@ -48,10 +48,12 @@ import { usesMarkdownPreviewEditing } from './editor-markdown-preview-edit.js';
 
 const HEX_BYTES_PER_ROW = 16;
 const LIVE_PREVIEW_DRAG_THRESHOLD_PX = 4;
+const LIVE_PREVIEW_LINK_SELECTOR = '.live-preview-row :is(a[href], .md-preview-link[data-markdown-href])';
 
 export function bindPointerSelectionEvents({
     getPreciseLivePreviewPosition,
-    renderer
+    renderer,
+    jumpToMarkdownFragment
 }) {
     const {
         beginInlineLivePreviewEdit,
@@ -242,6 +244,23 @@ export function bindPointerSelectionEvents({
     let pendingOpenableHover = null;
     let validatedOpenableHover = null;
 
+    function previewLinkFromEvent(event) {
+        if (!state.inlineLivePreviewEnabled) return null;
+        const link = event.target.closest?.(LIVE_PREVIEW_LINK_SELECTOR);
+        return link && viewport.contains(link) ? link : null;
+    }
+
+    function followPreviewLink(link) {
+        const href = (link.dataset.markdownHref ?? link.getAttribute('href') ?? '').trim();
+        if (href.startsWith('#')) {
+            jumpToMarkdownFragment(href.slice(1));
+        } else if (/^https?:\/\//i.test(href)) {
+            post({ type: 'ctrlClick', text: href, isUrl: true, isPath: false });
+        } else if (href) {
+            post({ type: 'markdownFileLink', href });
+        }
+    }
+
     function clearOpenableHoverVisual() {
         viewport.querySelectorAll('.openable-hover-underline-overlay').forEach(el => el.remove());
         openableHoverElement?.classList?.remove('openable-hover-target');
@@ -406,7 +425,8 @@ export function bindPointerSelectionEvents({
             selectionController.isSelecting ||
             dragDropController.isActive ||
             hasCustomSelection() ||
-            isHexView()) {
+            isHexView() ||
+            previewLinkFromEvent(event)) {
             cancelOpenableHoverValidation();
             return;
         }
@@ -997,6 +1017,16 @@ export function bindPointerSelectionEvents({
         }
 
         if (event.ctrlKey) {
+            const previewLink = previewLinkFromEvent(event);
+            if (previewLink) {
+                event.preventDefault();
+                event.stopPropagation();
+                cancelOpenableHoverValidation();
+                if (!imeController.isCompositionActive) {
+                    pendingLinkClick = { previewLink, pointerId: event.pointerId };
+                }
+                return;
+            }
             const position = positionFromPointer(event);
             if (position) {
                 const text = state.cache.get(position.line) ?? lineTextFromElement(position.element);
@@ -1693,10 +1723,18 @@ export function bindPointerSelectionEvents({
     scrollContainer.addEventListener('click', event => {
         const pending = pendingLinkClick;
         pendingLinkClick = null;
+        const previewLink = previewLinkFromEvent(event);
+        if (previewLink) event.preventDefault();
         if (!pending || pending.pointerId !== event.pointerId || event.button !== 0) return;
 
         event.preventDefault();
         event.stopPropagation();
+        if (pending.previewLink) {
+            if (event.ctrlKey && previewLink === pending.previewLink && !imeController.isCompositionActive) {
+                followPreviewLink(previewLink);
+            }
+            return;
+        }
         const position = positionFromPointer(event);
         if (position?.line !== pending.line) return;
         const text = state.cache.get(position.line) ?? lineTextFromElement(position.element);
@@ -1704,6 +1742,10 @@ export function bindPointerSelectionEvents({
         if (token?.start === pending.token.start && token.text === pending.token.text) {
             post({ type: 'ctrlClick', text: token.text, isUrl: token.isUrl, isPath: token.isPath });
         }
+    }, true);
+
+    scrollContainer.addEventListener('auxclick', event => {
+        if (previewLinkFromEvent(event)) event.preventDefault();
     }, true);
 
     viewport.addEventListener('click', event => {

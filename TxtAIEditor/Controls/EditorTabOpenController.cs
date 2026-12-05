@@ -1775,6 +1775,14 @@ namespace TxtAIEditor.Controls
                 });
             };
 
+            bridge.MarkdownFileLinkClicked += href =>
+            {
+                _dispatcherQueue.TryEnqueue(async () =>
+                {
+                    await _editorLinkNavigationController.OpenMarkdownFileLinkAsync(tab.FilePath, href);
+                });
+            };
+
             bridge.OpenableHoverRequested += (text, isUrl, isPath) =>
             {
                 var completion = new TaskCompletionSource<bool>();
