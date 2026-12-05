@@ -85,6 +85,25 @@ function escapeAttribute(value) {
         .replace(/>/g, '&gt;');
 }
 
+// GitHub-style heading anchors keep table-of-contents links addressable even
+// though the preview virtualizes rows; preview.html reuses this to map a
+// fragment back to the source line that renders it.
+function markdownHeadingId(text) {
+    const plain = String(text ?? '')
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/`+([^`]*)`+/g, '$1')
+        .replace(/<[^>]*>/g, '')
+        .replace(/(\*\*|__|==|~~)/g, '')
+        .replace(/[*_~]/g, '');
+    return plain
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '')
+        .trim()
+        .replace(/\s+/g, '-');
+}
+
 function stripLatexCommentLine(line) {
     const text = String(line ?? '');
     for (let i = 0; i < text.length; i++) {
@@ -186,6 +205,17 @@ function isSafeMediaUrl(value) {
         !trimmed.startsWith('javascript:') &&
         !trimmed.startsWith('vbscript:') &&
         !trimmed.startsWith('data:text/html');
+}
+
+// Preview links cover page anchors, document paths, and scheme URLs. Only real
+// schemes open a separate window; script-capable URLs stay as plain text.
+function previewLinkAttributes(target) {
+    const href = String(target || '');
+    const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(href)?.[0].toLowerCase() || '';
+    if (scheme === 'javascript:' || scheme === 'vbscript:' || scheme === 'data:') return null;
+    // A Windows drive path such as C:\docs\file.md is a document link.
+    if (!scheme || /^[A-Za-z]:[\\/]/.test(href)) return '';
+    return ' target="_blank" rel="noreferrer"';
 }
 
 function resolvePreviewResourceUrl(value, options = {}) {
@@ -473,8 +503,11 @@ function inlineMarkdown(text, options = {}) {
     // Preserve Markdown-escaped angle brackets as visible text, while keeping
     // them HTML-escaped so tags and autolinks cannot be created.
     out = out.replace(/\\(&lt;|&gt;)/g, '$1');
-    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label, href) => {
-        return `<a href="${escapeHtml(href)}" target="_blank" rel="noreferrer">${label}</a>`;
+    // The source is escaped already, so the captured target is attribute-safe
+    // as-is; re-escaping would double-encode query separators in href values.
+    out = out.replace(/\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g, (match, label, target) => {
+        const attributes = previewLinkAttributes(target);
+        return attributes === null ? match : `<a href="${target}"${attributes}>${label}</a>`;
     });
     out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
@@ -1343,7 +1376,9 @@ function renderMarkdownLine(line, options = {}, lineNumber = 0) {
     const heading = /^(#{1,6})\s+(.*)$/.exec(raw);
     if (heading) {
         const level = heading[1].length;
-        return `<h${level}>${inlineMarkdown(heading[2], options)}</h${level}>`;
+        const id = markdownHeadingId(heading[2]);
+        const idAttribute = id ? ` id="${escapeAttribute(id)}"` : '';
+        return `<h${level}${idAttribute}>${inlineMarkdown(heading[2], options)}</h${level}>`;
     }
     const quote = /^\s*>\s?(.*)$/.exec(raw);
     if (quote) return `<blockquote>${inlineMarkdown(quote[1], options)}</blockquote>`;
@@ -1644,6 +1679,7 @@ export {
     isChartFence,
     isRenderedCodeFence,
     listItemInfo,
+    markdownHeadingId,
     renderBlockAt,
     renderLatex,
     renderLatexLine,

@@ -507,6 +507,9 @@
             escapeAttribute,
             escapeHtml,
             configureDiagramRenderer,
+            fencedCodeInfo,
+            isFencedCodeClose,
+            markdownHeadingId,
             renderPreviewLineAt,
             renderPreviewEmbeds,
         } = await import(`./markdown-preview-renderer.js?v=${encodeURIComponent(moduleVersion)}`);
@@ -520,6 +523,8 @@
         const viewport = document.getElementById('preview-viewport');
         const htmlPreview = document.getElementById('html-preview');
         const sourceMarkupByRow = new WeakMap();
+        let pendingFragmentId = '';
+        let fragmentScanStart = 0;
 
         const state = {
             lineCount: 1,
@@ -554,6 +559,7 @@
         const EDITOR_SYNC_SCROLL_SETTLE_MS = 900;
         const PREVIEW_SCROLL_OWNERSHIP_MS = 700;
         const PROGRAMMATIC_SCROLL_IGNORE_MS = 140;
+        const FRAGMENT_SCAN_CHUNK_LINES = 2000;
 
         let isSyncingScroll = false;
         let suppressPreviewScrollEvents = false;
@@ -933,6 +939,7 @@
             applyLocalResourceVersion(message);
             state.lastRangeKey = '';
             state.renderedRange = null;
+            pendingFragmentId = '';
             setHtmlMode(false);
             document.body.classList.remove('csv-mode');
             document.body.classList.toggle('wrap-enabled', state.wordWrap);
@@ -1258,6 +1265,7 @@
         function receiveLines(message) {
             state.lastUpdateFromEditor = Date.now();
             receiveLineBlock(message.startLine || 1, message.lines || []);
+            resolvePendingFragment();
             queueRender(true);
         }
 
@@ -1296,6 +1304,7 @@
             state.cacheVersion++;
             applyLocalResourceVersion(message);
             state.renderedRange = null;
+            pendingFragmentId = '';
             setHtmlMode(false);
             document.body.classList.remove('csv-mode');
             document.body.classList.toggle('wrap-enabled', state.wordWrap);
@@ -1458,6 +1467,104 @@
         window.addEventListener('resize', () => queueRender(true));
         window.addEventListener('dragover', event => event.preventDefault(), false);
         window.addEventListener('drop', event => event.preventDefault(), false);
+
+        // A fragment link can point at a heading row outside the virtualized
+        // window, so resolve the anchor back to its source line and scroll there.
+        function renderedLineForFragment(id) {
+            const element = document.getElementById(id);
+            if (!element || !viewport.contains(element)) return 0;
+            return Number(element.closest('.preview-row')?.dataset.line || 0);
+        }
+
+        function documentLineForHeading(id) {
+            let fence = null;
+            for (let line = 1; line <= state.lineCount; line++) {
+                const text = state.cache.get(line);
+                if (text === undefined) return 0;
+                if (fence) {
+                    if (isFencedCodeClose(text, fence)) fence = null;
+                    continue;
+                }
+                fence = fencedCodeInfo(text);
+                if (fence) continue;
+                const heading = /^(#{1,6})\s+(.*)$/.exec(text);
+                if (heading && markdownHeadingId(heading[2]) === id) return line;
+            }
+            return 0;
+        }
+
+        function nextMissingSourceLine() {
+            for (let line = 1; line <= state.lineCount; line++) {
+                if (!state.cache.has(line)) return line;
+            }
+            return 0;
+        }
+
+        function scrollPreviewToLine(line) {
+            applyEditorSyncTarget(rememberEditorSyncTarget(line, 0));
+            if (state.scrollSyncEnabled) {
+                lastPreviewScrollPostedAt = Date.now();
+                post({ type: 'previewScroll', firstLine: line, offset: 0 });
+            }
+            queueRender(true);
+        }
+
+        function resolvePendingFragment() {
+            if (!pendingFragmentId) return;
+            if (state.mode !== 'markdown') {
+                pendingFragmentId = '';
+                return;
+            }
+            const line = documentLineForHeading(pendingFragmentId);
+            if (line > 0) {
+                pendingFragmentId = '';
+                scrollPreviewToLine(line);
+                return;
+            }
+            const missing = nextMissingSourceLine();
+            if (!missing) {
+                pendingFragmentId = '';
+                return;
+            }
+            // The same gap twice in a row means the host returned no lines;
+            // stop instead of requesting the same chunk forever.
+            if (missing === fragmentScanStart) {
+                pendingFragmentId = '';
+                return;
+            }
+            fragmentScanStart = missing;
+            requestLines(missing, Math.min(FRAGMENT_SCAN_CHUNK_LINES, state.lineCount - missing + 1));
+        }
+
+        function jumpToFragment(id) {
+            if (!id) return;
+            const renderedLine = renderedLineForFragment(id);
+            if (renderedLine > 0) {
+                scrollPreviewToLine(renderedLine);
+                return;
+            }
+            fragmentScanStart = 0;
+            pendingFragmentId = id;
+            resolvePendingFragment();
+        }
+
+        // Fragments and document paths resolve against the preview page itself,
+        // so keep the preview loaded instead of navigating away from the document.
+        viewport.addEventListener('click', event => {
+            const anchor = event.target?.closest?.('a[href]');
+            if (!anchor || !viewport.contains(anchor)) return;
+            const href = anchor.getAttribute('href') || '';
+            if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(href) && !/^[A-Za-z]:[\\/]/.test(href)) return;
+            event.preventDefault();
+            if (!href.startsWith('#')) return;
+            let fragment = '';
+            try {
+                fragment = decodeURIComponent(href.slice(1));
+            } catch {
+                fragment = '';
+            }
+            jumpToFragment(fragment);
+        });
 
         if (window.chrome && window.chrome.webview) {
             window.chrome.webview.addEventListener('message', event => {

@@ -17,6 +17,7 @@
                     <SolidColorBrush x:Key="SidebarBorderBrush" Color="#E5E7EB"/>
                     <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#F3F4F6"/>
                     <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="#1F2937"/>
+                    <SolidColorBrush x:Key="StatusBarUsageCriticalBrush" Color="#DC2626"/>
                     <SolidColorBrush x:Key="SplitterBackgroundBrush" Color="#E0E2E6"/>
                     <SolidColorBrush x:Key="SplitterHoverBackgroundBrush" Color="#C8CCD0"/>
                     <SolidColorBrush x:Key="EditorSurfaceBackgroundBrush" Color="#FFFFFF"/>
@@ -67,6 +68,7 @@
                     <SolidColorBrush x:Key="SidebarBorderBrush" Color="#2E3033"/>
                     <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#18191B"/>
                     <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="StatusBarUsageCriticalBrush" Color="#F87171"/>
                     <SolidColorBrush x:Key="SplitterBackgroundBrush" Color="#2B2D31"/>
                     <SolidColorBrush x:Key="SplitterHoverBackgroundBrush" Color="#4B4E54"/>
                     <SolidColorBrush x:Key="EditorSurfaceBackgroundBrush" Color="#1E1E1E"/>

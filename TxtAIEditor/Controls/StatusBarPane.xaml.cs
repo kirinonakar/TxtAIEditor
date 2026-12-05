@@ -26,6 +26,7 @@ namespace TxtAIEditor.Controls
             InitializeChatGptUsageTooltip(ChatGptWeeklyUsageLink);
             Loaded += OnChatGptUsageLoaded;
             Unloaded += OnChatGptUsageUnloaded;
+            ActualThemeChanged += (_, _) => UpdateChatGptUsageIndicators();
         }
 
         public event RoutedEventHandler? LeftPanelToggleClick;
@@ -69,6 +70,7 @@ namespace TxtAIEditor.Controls
         private bool _codexDetected;
         private Func<string, string, string>? _usageGetString;
         private static readonly TimeSpan CodexUsageMinimumRefreshInterval = TimeSpan.FromSeconds(15);
+        private const double UsageCriticalThresholdPercent = 5;
         private readonly SemaphoreSlim _codexUsageReadGate = new(1, 1);
         private DateTimeOffset _codexUsageReadAt;
 
@@ -276,6 +278,14 @@ namespace TxtAIEditor.Controls
 
             link.NavigateUri = usageUri;
             arc.Data = CreateUsageArc(window?.RemainingPercent ?? 0);
+            if (window is { RemainingPercent: <= UsageCriticalThresholdPercent })
+            {
+                arc.Stroke = GetUsageCriticalBrush();
+            }
+            else
+            {
+                arc.ClearValue(Shape.StrokeProperty);
+            }
             unknownMark.Visibility = window == null ? Visibility.Visible : Visibility.Collapsed;
             string unknown = GetUsageString("StatusChatGptUsageUnavailable", "Unavailable");
             string remaining = window == null ? unknown : $"{window.RemainingPercent:0.#}%";
@@ -308,6 +318,29 @@ namespace TxtAIEditor.Controls
         }
 
         private string GetUsageString(string key, string fallback) => _usageGetString?.Invoke(key, fallback) ?? fallback;
+
+        /// <summary>
+        /// Resolves the theme-aware brush shown when the remaining quota is
+        /// <see cref="UsageCriticalThresholdPercent"/> or below.
+        /// </summary>
+        private Brush GetUsageCriticalBrush()
+        {
+            const string key = "StatusBarUsageCriticalBrush";
+            string themeName = ActualTheme == ElementTheme.Dark ||
+                (ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark)
+                    ? "Dark"
+                    : "Light";
+
+            if (Application.Current.Resources.ThemeDictionaries.TryGetValue(themeName, out object? theme) &&
+                theme is ResourceDictionary themeResources &&
+                themeResources.TryGetValue(key, out object? resource) &&
+                resource is Brush brush)
+            {
+                return brush;
+            }
+
+            return new SolidColorBrush(Microsoft.UI.Colors.Red);
+        }
 
         private static Geometry? CreateUsageArc(double percent)
         {
