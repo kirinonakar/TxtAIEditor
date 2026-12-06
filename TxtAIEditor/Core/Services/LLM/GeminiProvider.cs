@@ -32,10 +32,7 @@ namespace TxtAIEditor.Core.Services.LLM
             new Regex(@"<\|channel\>thought(.*?)(?:<channel\|>|$)", RegexOptions.Singleline | RegexOptions.IgnoreCase)
         };
 
-        private bool HasThinking => !string.IsNullOrEmpty(_thinkingLevel) &&
-                                    !_thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase) &&
-                                    !_thinkingLevel.Equals("default", StringComparison.OrdinalIgnoreCase) &&
-                                    !_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase);
+        private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
 
         public GeminiProvider(ILocalizationService localizationService, bool verbose = false, string thinkingLevel = "", string providerName = "Gemini")
         {
@@ -374,10 +371,15 @@ namespace TxtAIEditor.Core.Services.LLM
 
             if (HasThinking)
             {
-                string levelStr = _thinkingLevel.ToUpperInvariant();
+                string levelStr = LlmThinkingLevelMapper.Normalize(_thinkingLevel).ToUpperInvariant();
                 if (model.Contains("gemma", StringComparison.OrdinalIgnoreCase) && levelStr == "LOW")
                 {
                     levelStr = "MINIMAL";
+                }
+                else if (levelStr == "MINIMAL" && model.Contains("pro", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Gemini Pro models only accept low/high thinking levels.
+                    levelStr = "LOW";
                 }
                 else if (levelStr == "XHIGH" || levelStr == "MAX")
                 {

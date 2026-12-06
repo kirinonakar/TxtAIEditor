@@ -1466,12 +1466,13 @@ namespace TxtAIEditor.Core.Services
 
         private static string GetThinkingLevel(ComboBox combo) => combo.SelectedIndex switch
         {
-            1 => "disabled",
-            2 => "low",
-            3 => "medium",
-            4 => "high",
-            5 => "xhigh",
-            6 => "max",
+            1 => "none",
+            2 => "minimal",
+            3 => "low",
+            4 => "medium",
+            5 => "high",
+            6 => "xhigh",
+            7 => "max",
             _ => "default"
         };
 
@@ -1484,20 +1485,22 @@ namespace TxtAIEditor.Core.Services
             };
             AutomationProperties.SetName(comboBox, getString("SettingsLlmThinkingLevel", "Thinking Level"));
             comboBox.Items.Add(getString("SettingsLlmThinkingLevelDefault", "기본값 (Default)"));
-            comboBox.Items.Add(getString("SettingsLlmThinkingLevelDisabled", "비활성화 (Disable)"));
+            comboBox.Items.Add(getString("SettingsLlmThinkingLevelNone", "없음 (None)"));
+            comboBox.Items.Add(getString("SettingsLlmThinkingLevelMinimal", "최소 (Minimal)"));
             comboBox.Items.Add(getString("SettingsLlmThinkingLevelLow", "낮음 (Low)"));
             comboBox.Items.Add(getString("SettingsLlmThinkingLevelMedium", "중간 (Medium)"));
             comboBox.Items.Add(getString("SettingsLlmThinkingLevelHigh", "높음 (High)"));
             comboBox.Items.Add(getString("SettingsLlmThinkingLevelXHigh", "매우 높음 (xhigh)"));
             comboBox.Items.Add(getString("SettingsLlmThinkingLevelMax", "최대 (Max)"));
-            comboBox.SelectedIndex = thinkingLevel?.ToLowerInvariant() switch
+            comboBox.SelectedIndex = LlmThinkingLevelMapper.Normalize(thinkingLevel) switch
             {
-                "disabled" => 1,
-                "low" => 2,
-                "medium" => 3,
-                "high" => 4,
-                "xhigh" => 5,
-                "max" => 6,
+                "none" or "disabled" => 1,
+                "minimal" => 2,
+                "low" => 3,
+                "medium" => 4,
+                "high" => 5,
+                "xhigh" => 6,
+                "max" => 7,
                 _ => 0
             };
             return comboBox;

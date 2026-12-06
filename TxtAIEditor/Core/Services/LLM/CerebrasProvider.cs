@@ -465,15 +465,21 @@ namespace TxtAIEditor.Core.Services.LLM
 
         private static string? GetReasoningEffort(string model, string thinkingLevel)
         {
-            string level = (thinkingLevel ?? string.Empty).Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(level) || level == "default")
+            string level = LlmThinkingLevelMapper.Normalize(thinkingLevel);
+            if (level == LlmThinkingLevelMapper.DefaultLevel)
             {
                 return null;
             }
 
-            if (level == "disabled" || level == "none")
+            if (LlmThinkingLevelMapper.IsThinkingOff(level))
             {
                 return IsGptOssModel(model) ? null : "none";
+            }
+
+            if (level == LlmThinkingLevelMapper.MinimalLevel)
+            {
+                // Cerebras only accepts low/medium/high, so "minimal" is sent as "low".
+                return "low";
             }
 
             if (level == "xhigh" || level == "max")

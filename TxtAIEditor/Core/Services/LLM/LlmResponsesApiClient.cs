@@ -566,10 +566,15 @@ namespace TxtAIEditor.Core.Services.LLM
 
         public static string? GetReasoningEffort(string thinkingLevel)
         {
-            string level = (thinkingLevel ?? string.Empty).Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(level) || level == "default")
+            string level = LlmThinkingLevelMapper.Normalize(thinkingLevel);
+            if (level == LlmThinkingLevelMapper.DefaultLevel)
             {
                 return null;
+            }
+
+            if (LlmThinkingLevelMapper.IsThinkingOff(level))
+            {
+                return "none";
             }
 
             if (level == "xhigh" || level == "max")
@@ -579,7 +584,7 @@ namespace TxtAIEditor.Core.Services.LLM
 
             return level switch
             {
-                "disabled" or "none" or "low" or "medium" or "high" => level,
+                "minimal" or "low" or "medium" or "high" => level,
                 _ => null
             };
         }

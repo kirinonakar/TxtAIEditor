@@ -23,15 +23,12 @@ namespace TxtAIEditor.Core.Services.LLM
             _thinkingLevel = thinkingLevel ?? string.Empty;
         }
 
-        private bool HasThinking =>
-            !string.IsNullOrEmpty(_thinkingLevel) &&
-            !_thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase) &&
-            !_thinkingLevel.Equals("default", StringComparison.OrdinalIgnoreCase) &&
-            !_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase);
+        private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
 
         private string GetReasoningEffort()
         {
-            string level = _thinkingLevel.ToLowerInvariant();
+            // LM Studio models accept none/low/medium/high, so "minimal" is sent as "low".
+            string level = LlmThinkingLevelMapper.MapEffort(string.Empty, _thinkingLevel, supportsMinimal: false);
             return level == "xhigh" || level == "max" ? "high" : level;
         }
 
@@ -44,8 +41,7 @@ namespace TxtAIEditor.Core.Services.LLM
                     ["effort"] = GetReasoningEffort()
                 };
             }
-            else if (_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase) ||
-                     _thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase))
+            else if (LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
             {
                 payloadDict["reasoning"] = new Dictionary<string, object>
                 {

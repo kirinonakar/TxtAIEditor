@@ -40,8 +40,9 @@ namespace TxtAIEditor.Core.Services.LLM
             request.Headers.TryAddWithoutValidation("x-opencode-session", _openCodeSessionId);
         }
 
-        private static int GetThinkingBudget(string level) => level.ToLowerInvariant() switch
+        private static int GetThinkingBudget(string level) => LlmThinkingLevelMapper.Normalize(level) switch
         {
+            "minimal" => 1024,
             "low" => 1024,
             "medium" => 4096,
             "high" => 16384,
@@ -50,10 +51,7 @@ namespace TxtAIEditor.Core.Services.LLM
             _ => 0
         };
 
-        private bool HasThinking => !string.IsNullOrEmpty(_thinkingLevel) &&
-                                    !_thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase) &&
-                                    !_thinkingLevel.Equals("default", StringComparison.OrdinalIgnoreCase) &&
-                                    !_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase);
+        private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
 
         private async Task<(int context, int output)> GetTokenLimitsAsync(string model, CancellationToken cancellationToken)
         {
@@ -94,11 +92,11 @@ namespace TxtAIEditor.Core.Services.LLM
 
         private static string? MapHy3ThinkingLevel(string thinkingLevel)
         {
-            string level = (thinkingLevel ?? string.Empty).ToLowerInvariant();
+            string level = LlmThinkingLevelMapper.Normalize(thinkingLevel);
             return level switch
             {
                 "none" or "disabled" => "no_think",
-                "low" or "medium" => "low",
+                "minimal" or "low" or "medium" => "low",
                 "high" or "xhigh" or "max" => "high",
                 _ => null
             };
@@ -227,14 +225,14 @@ namespace TxtAIEditor.Core.Services.LLM
             }
             else if (HasThinking)
             {
-                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel);
+                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel, supportsMinimal: IsGptModel(model));
                 if (effort == "xhigh" && IsDeepSeekOrGlm(model))
                 {
                     effort = "max";
                 }
                 payloadDict["reasoning_effort"] = effort;
             }
-            else if (IsDeepSeekOrGlm(model) && (_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase) || _thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase)))
+            else if (IsDeepSeekOrGlm(model) && LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
             {
                 payloadDict["thinking"] = new Dictionary<string, object>
                 {
@@ -427,14 +425,14 @@ namespace TxtAIEditor.Core.Services.LLM
             }
             else if (HasThinking)
             {
-                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel);
+                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel, supportsMinimal: IsGptModel(model));
                 if (effort == "xhigh" && IsDeepSeekOrGlm(model))
                 {
                     effort = "max";
                 }
                 payloadDict["reasoning_effort"] = effort;
             }
-            else if (IsDeepSeekOrGlm(model) && (_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase) || _thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase)))
+            else if (IsDeepSeekOrGlm(model) && LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
             {
                 payloadDict["thinking"] = new Dictionary<string, object>
                 {
@@ -906,7 +904,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 payload["thinking"] = new { type = "adaptive" };
                 payload["output_config"] = new
                 {
-                    effort = _thinkingLevel.ToLowerInvariant() switch
+                    effort = LlmThinkingLevelMapper.MapEffort(completion.Model, _thinkingLevel, supportsMinimal: false) switch
                     {
                         "low" => "low",
                         "medium" => "medium",
@@ -987,7 +985,7 @@ namespace TxtAIEditor.Core.Services.LLM
         {
             if (HasThinking)
             {
-                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel);
+                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel, supportsMinimal: IsGptModel(model));
                 if (effort.Equals("xhigh", StringComparison.OrdinalIgnoreCase) ||
                     effort.Equals("max", StringComparison.OrdinalIgnoreCase))
                 {
@@ -997,8 +995,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 return effort;
             }
 
-            return _thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase) ||
-                   _thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase)
+            return LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel)
                 ? "none"
                 : null;
         }

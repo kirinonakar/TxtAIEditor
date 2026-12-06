@@ -578,6 +578,12 @@
   <data name="SettingsLlmThinkingLevelDisabled" xml:space="preserve">
     <value>Disable</value>
   </data>
+  <data name="SettingsLlmThinkingLevelNone" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="SettingsLlmThinkingLevelMinimal" xml:space="preserve">
+    <value>Minimal</value>
+  </data>
   <data name="SettingsLlmThinkingLevelLow" xml:space="preserve">
     <value>Low</value>
   </data>

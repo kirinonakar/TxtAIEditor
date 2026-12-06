@@ -877,9 +877,7 @@ namespace TxtAIEditor.Controls
         {
             string provider = settings.LlmProvider ?? string.Empty;
             string model = settings.LlmModel ?? string.Empty;
-            string thinking = string.IsNullOrWhiteSpace(settings.LlmThinkingLevel)
-                ? "default"
-                : settings.LlmThinkingLevel.ToLowerInvariant();
+            string thinking = LlmThinkingLevelMapper.Normalize(settings.LlmThinkingLevel);
             bool thinkingEnabled = SettingsLlmModelCatalog.SupportsThinkingLevel(provider);
             IReadOnlyList<string> models = GetLlmModelChoices(provider);
             string signature =
@@ -902,7 +900,8 @@ namespace TxtAIEditor.Controls
                 thinkingLevels = new[]
                 {
                     new { value = "default", label = _getString("SettingsLlmThinkingLevelDefault", "기본값 (Default)") },
-                    new { value = "disable", label = _getString("SettingsLlmThinkingLevelDisabled", "비활성화 (Disable)") },
+                    new { value = "none", label = _getString("SettingsLlmThinkingLevelNone", "없음 (None)") },
+                    new { value = "minimal", label = _getString("SettingsLlmThinkingLevelMinimal", "최소 (Minimal)") },
                     new { value = "low", label = _getString("SettingsLlmThinkingLevelLow", "낮음 (Low)") },
                     new { value = "medium", label = _getString("SettingsLlmThinkingLevelMedium", "중간 (Medium)") },
                     new { value = "high", label = _getString("SettingsLlmThinkingLevelHigh", "높음 (High)") },
@@ -1020,10 +1019,8 @@ namespace TxtAIEditor.Controls
                     break;
                 case "thinking":
                 {
-                    string thinking = value.Length == 0 ? "default" : value.ToLowerInvariant();
-                    string current = string.IsNullOrWhiteSpace(settings.LlmThinkingLevel)
-                        ? "default"
-                        : settings.LlmThinkingLevel.ToLowerInvariant();
+                    string thinking = LlmThinkingLevelMapper.Normalize(value);
+                    string current = LlmThinkingLevelMapper.Normalize(settings.LlmThinkingLevel);
                     if (thinking.Equals(current, StringComparison.Ordinal))
                     {
                         return;

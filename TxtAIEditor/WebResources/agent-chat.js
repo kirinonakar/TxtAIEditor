@@ -1166,6 +1166,8 @@ function llmThinkingDisplay(value) {
 // raw parameter values shown by the providers ("Max", "High", "XHigh", ...).
 const llmThinkingEnglish = {
     'default': 'Default',
+    'none': 'None',
+    'minimal': 'Minimal',
     'disable': 'Disable',
     'low': 'Low',
     'medium': 'Medium',

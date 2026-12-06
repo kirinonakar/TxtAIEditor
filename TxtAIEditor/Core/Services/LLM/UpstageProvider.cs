@@ -235,13 +235,13 @@ namespace TxtAIEditor.Core.Services.LLM
                 return null;
             }
 
-            string level = (thinkingLevel ?? string.Empty).Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(level) || level == "default")
+            string level = LlmThinkingLevelMapper.Normalize(thinkingLevel);
+            if (level == LlmThinkingLevelMapper.DefaultLevel)
             {
                 return null;
             }
 
-            if (level == "disabled" || level == "none")
+            if (LlmThinkingLevelMapper.IsThinkingOff(level))
             {
                 return "minimal";
             }
@@ -253,7 +253,7 @@ namespace TxtAIEditor.Core.Services.LLM
 
             return level switch
             {
-                "low" or "medium" or "high" => level,
+                "minimal" or "low" or "medium" or "high" => level,
                 _ => null
             };
         }

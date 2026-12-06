@@ -23,15 +23,12 @@ namespace TxtAIEditor.Core.Services.LLM
             _thinkingLevel = thinkingLevel ?? string.Empty;
         }
 
-        private bool HasThinking =>
-            !string.IsNullOrEmpty(_thinkingLevel) &&
-            !_thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase) &&
-            !_thinkingLevel.Equals("default", StringComparison.OrdinalIgnoreCase) &&
-            !_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase);
+        private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
 
         private string GetReasoningEffort()
         {
-            string level = _thinkingLevel.ToLowerInvariant();
+            // Unsloth Desktop accepts none/minimal/low/medium/high/max/xhigh.
+            string level = LlmThinkingLevelMapper.MapEffort(string.Empty, _thinkingLevel);
             return level == "xhigh" || level == "max" ? "high" : level;
         }
 
@@ -42,8 +39,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 payloadDict["enable_thinking"] = true;
                 payloadDict["reasoning_effort"] = GetReasoningEffort();
             }
-            else if (_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase) ||
-                     _thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase))
+            else if (LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
             {
                 payloadDict["enable_thinking"] = false;
                 payloadDict["reasoning_effort"] = "none";

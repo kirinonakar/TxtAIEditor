@@ -25,10 +25,7 @@ namespace TxtAIEditor.Core.Services.LLM
             _providerName = providerName ?? "OpenRouter";
         }
 
-        private bool HasThinking => !string.IsNullOrEmpty(_thinkingLevel) &&
-                                    !_thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase) &&
-                                    !_thinkingLevel.Equals("default", StringComparison.OrdinalIgnoreCase) &&
-                                    !_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase);
+        private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
 
         private Task<(int context, int output)> GetTokenLimitsAsync(string model, CancellationToken cancellationToken) =>
             GetCatalogTokenLimitsAsync(_providerName, model, cancellationToken, bestLimits: true);
@@ -137,8 +134,7 @@ namespace TxtAIEditor.Core.Services.LLM
                     ["effort"] = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel)
                 };
             }
-            else if (_thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase) ||
-                     _thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase))
+            else if (LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
             {
                 payloadDict["reasoning"] = new Dictionary<string, object>
                 {
@@ -351,8 +347,7 @@ namespace TxtAIEditor.Core.Services.LLM
                     : effort;
             }
 
-            return _thinkingLevel.Equals("disabled", StringComparison.OrdinalIgnoreCase) ||
-                   _thinkingLevel.Equals("none", StringComparison.OrdinalIgnoreCase)
+            return LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel)
                 ? "none"
                 : null;
         }
