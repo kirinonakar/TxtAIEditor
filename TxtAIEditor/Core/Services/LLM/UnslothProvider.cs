@@ -308,6 +308,8 @@ namespace TxtAIEditor.Core.Services.LLM
                             }
                             else if (!toolAccumulator.SentArgumentsHeader)
                             {
+                                System.Diagnostics.Debug.WriteLine(
+                                    $"[UnslothProvider] Tool call '{toolAccumulator.Name}' streamed without arguments; emitting an empty object.");
                                 await onChunk("\",\"arguments\":{}");
                             }
 
@@ -353,27 +355,23 @@ namespace TxtAIEditor.Core.Services.LLM
                 }
             }
 
-            if (function.TryGetProperty("arguments", out var argumentsProperty) &&
-                argumentsProperty.ValueKind == JsonValueKind.String)
+            string argumentsChunk = LlmToolCallTextFormatter.ReadArgumentsJson(function);
+            if (!string.IsNullOrEmpty(argumentsChunk))
             {
-                string argumentsChunk = argumentsProperty.GetString() ?? string.Empty;
-                if (!string.IsNullOrEmpty(argumentsChunk))
+                toolAccumulator.Arguments.Append(argumentsChunk);
+                if (!toolAccumulator.SentStartTag)
                 {
-                    toolAccumulator.Arguments.Append(argumentsChunk);
-                    if (!toolAccumulator.SentStartTag)
-                    {
-                        toolAccumulator.SentStartTag = true;
-                        await onChunk("<tool_call>{\"name\":\"\",\"arguments\":");
-                        toolAccumulator.SentArgumentsHeader = true;
-                    }
-                    else if (!toolAccumulator.SentArgumentsHeader)
-                    {
-                        toolAccumulator.SentArgumentsHeader = true;
-                        await onChunk("\",\"arguments\":");
-                    }
-
-                    await onChunk(argumentsChunk);
+                    toolAccumulator.SentStartTag = true;
+                    await onChunk("<tool_call>{\"name\":\"\",\"arguments\":");
+                    toolAccumulator.SentArgumentsHeader = true;
                 }
+                else if (!toolAccumulator.SentArgumentsHeader)
+                {
+                    toolAccumulator.SentArgumentsHeader = true;
+                    await onChunk("\",\"arguments\":");
+                }
+
+                await onChunk(argumentsChunk);
             }
         }
 

@@ -253,9 +253,7 @@ namespace TxtAIEditor.Core.Services.LLM
             string functionName = function.TryGetProperty("name", out var nameProperty)
                 ? nameProperty.GetString() ?? string.Empty
                 : string.Empty;
-            string argumentsJson = function.TryGetProperty("arguments", out var argumentsProperty)
-                ? argumentsProperty.GetString() ?? string.Empty
-                : string.Empty;
+            string argumentsJson = ReadArgumentsJson(function);
             string toolCallText = FormatFunctionToolCall(functionName, argumentsJson);
 
             if (string.IsNullOrWhiteSpace(content))
@@ -264,6 +262,26 @@ namespace TxtAIEditor.Core.Services.LLM
             }
 
             return content.TrimEnd() + Environment.NewLine + Environment.NewLine + toolCallText;
+        }
+
+        public static string ReadArgumentsJson(JsonElement function)
+        {
+            if (function.ValueKind != JsonValueKind.Object ||
+                !function.TryGetProperty("arguments", out var argumentsProperty))
+            {
+                return string.Empty;
+            }
+
+            switch (argumentsProperty.ValueKind)
+            {
+                case JsonValueKind.String:
+                    return argumentsProperty.GetString() ?? string.Empty;
+                case JsonValueKind.Object:
+                case JsonValueKind.Array:
+                    return argumentsProperty.GetRawText();
+                default:
+                    return string.Empty;
+            }
         }
 
         private static string NormalizeArgumentsJson(string argumentsJson)
