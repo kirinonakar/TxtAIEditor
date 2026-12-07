@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using TxtAIEditor.Core.Models;
+using Windows.Foundation;
 
 namespace TxtAIEditor.Controls
 {
@@ -16,6 +17,21 @@ namespace TxtAIEditor.Controls
             InitializeComponent();
             GitBranchesCombo.SelectionChanged += OnGitBranchSelectionChanged;
             GitHistoryList.Loaded += OnGitHistoryListLoaded;
+            GitChangedFilesList.SizeChanged += OnGitListSizeChanged;
+            GitHistoryList.SizeChanged += OnGitListSizeChanged;
+        }
+
+        private void OnGitListSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            // Confine each list to its own layout slot so scrolled items and the commit graph
+            // overdraw never show through behind the commit / bottom action / history sections.
+            if (sender is FrameworkElement list)
+            {
+                list.Clip = new RectangleGeometry
+                {
+                    Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height)
+                };
+            }
         }
 
         public Grid Root => RootGrid;

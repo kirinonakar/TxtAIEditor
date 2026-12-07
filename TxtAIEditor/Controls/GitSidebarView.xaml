@@ -7,7 +7,7 @@
     <UserControl.Resources>
         <local:LocalizationBridge x:Key="LocBridge"/>
     </UserControl.Resources>
-    <Grid x:Name="RootGrid" Padding="0,10,0,10" Visibility="Collapsed">
+    <Grid x:Name="RootGrid" Padding="0,10,0,0" Visibility="Collapsed">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/> <!-- Branch Info -->
                                     <RowDefinition Height="*"/>    <!-- Changed Files -->
@@ -57,7 +57,10 @@
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
-    
+
+                                <!-- Opaque backdrop so scrolled files never show through behind the bottom sections -->
+                                <Border Grid.Row="2" Grid.RowSpan="3" Background="{ThemeResource SidebarBackgroundBrush}"/>
+
                                 <StackPanel Grid.Row="2" Spacing="8" Margin="10,10,10,0">
                                     <TextBox x:Name="GitCommitMessageInput" PlaceholderText="커밋 메시지 입력..." Height="32" FontSize="12" FontFamily="Segoe UI, Malgun Gothic" VerticalContentAlignment="Center" Padding="10,8,10,0" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollMode="Disabled" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
                                     <Grid ColumnSpacing="6">
@@ -102,9 +105,9 @@
                                     </Grid>
                                 </StackPanel>
     
-                                <StackPanel Grid.Row="4" Spacing="4" Margin="10,8,10,0">
+                                <StackPanel Grid.Row="4" Spacing="4" Margin="10,8,10,10">
                                     <TextBlock x:Name="GitHistoryHeader" Text="과거 기록" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"/>
-                                    <ListView x:Name="GitHistoryList" Height="160" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnGitHistoryItemClick" ScrollViewer.HorizontalScrollMode="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                                    <ListView x:Name="GitHistoryList" Height="160" Background="{ThemeResource SidebarBackgroundBrush}" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnGitHistoryItemClick" ScrollViewer.HorizontalScrollMode="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto">
                                         <ListView.ItemContainerStyle>
                                             <Style TargetType="ListViewItem">
                                                 <Setter Property="MinHeight" Value="18"/>
