@@ -1645,7 +1645,8 @@ function handleSlashKeyDown(event) {
     }
 
     if (event.key === 'Escape') {
-        closeSlashPalette();
+        // Esc는 팔레트를 닫으면서 '/'와 이어서 입력한 검색어까지 함께 지운다.
+        consumeSlashToken();
         return true;
     }
 
