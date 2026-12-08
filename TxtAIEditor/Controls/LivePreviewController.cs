@@ -22,6 +22,7 @@ namespace TxtAIEditor.Controls
         private const int PreviewLayoutRenderRetryLimit = 12;
         private const int PreviewLayoutRenderRetryMilliseconds = 50;
         private static readonly TimeSpan PreviewScrollEchoSuppressionDuration = TimeSpan.FromMilliseconds(900);
+        private static readonly TimeSpan PreviewInitializeRetryDelay = TimeSpan.FromSeconds(2);
 
         private readonly RightSidebarPane _previewPane;
         private readonly ISettingsService _settingsService;
@@ -51,6 +52,11 @@ namespace TxtAIEditor.Controls
         private int _renderAfterLayoutAttempts;
         private bool _updatingPreviewModeSelection;
         private bool _isPreviewReady;
+        private WebView2? _handlersPreviewWebView;
+        private CoreWebView2? _handlersCoreWebView;
+        private bool _openInBrowserInProgress;
+        private DateTimeOffset _previewInitializeRetryNotBefore = DateTimeOffset.MinValue;
+        private DateTimeOffset _previewRecoveryNotBefore = DateTimeOffset.MinValue;
         private (string TabId, int FirstLine, double Offset)? _deferredEditorScroll;
         private DateTimeOffset _suppressEditorScrollToPreviewUntil = DateTimeOffset.MinValue;
 
@@ -125,6 +131,13 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
+            // 초기화 실패 후 호출마다 즉시 재시도하면 레이아웃/선택 변경 이벤트가
+            // 실패 루프에 갇혀 UI 스레드가 멈춘 것처럼 보인다.
+            if (DateTimeOffset.UtcNow < _previewInitializeRetryNotBefore)
+            {
+                return;
+            }
+
             _initializeTask = InitializeCoreAsync();
             await _initializeTask;
         }
@@ -150,15 +163,13 @@ namespace TxtAIEditor.Controls
                     PreviewWebResourceService.ResourceHostName,
                     PreviewWebResourceService.WebResourcesPath,
                     CoreWebView2HostResourceAccessKind.Allow);
-                RegisterDocumentResourceAccess(coreWebView);
 
                 coreWebView.Settings.IsWebMessageEnabled = true;
                 coreWebView.Settings.IsScriptEnabled = true;
                 coreWebView.Settings.AreBrowserAcceleratorKeysEnabled = false;
                 coreWebView.Settings.AreDefaultContextMenusEnabled = false;
                 coreWebView.Settings.AreDevToolsEnabled = false;
-                previewWebView.WebMessageReceived += OnPreviewWebMessageReceived;
-                previewWebView.NavigationCompleted += (_, _) => RenderActiveTab();
+                AttachPreviewWebViewHandlers(previewWebView, coreWebView);
 
                 previewWebView.Source = new Uri(
                     $"http://{PreviewWebResourceService.ResourceHostName}/preview.html?v={PreviewWebResourceService.GetWebResourceVersion("preview.html")}");
@@ -167,6 +178,100 @@ namespace TxtAIEditor.Controls
             {
                 Debug.WriteLine($"Failed to init preview webview: {ex.Message}");
                 _initializeTask = null;
+                _previewInitializeRetryNotBefore = DateTimeOffset.UtcNow + PreviewInitializeRetryDelay;
+            }
+        }
+
+        private void AttachPreviewWebViewHandlers(WebView2 previewWebView, CoreWebView2 coreWebView)
+        {
+            if (ReferenceEquals(_handlersPreviewWebView, previewWebView) &&
+                ReferenceEquals(_handlersCoreWebView, coreWebView))
+            {
+                return;
+            }
+
+            if (_handlersPreviewWebView != null)
+            {
+                _handlersPreviewWebView.WebMessageReceived -= OnPreviewWebMessageReceived;
+                _handlersPreviewWebView.NavigationCompleted -= OnPreviewNavigationCompleted;
+            }
+
+            if (_handlersCoreWebView != null)
+            {
+                _handlersCoreWebView.ProcessFailed -= OnPreviewProcessFailed;
+                _handlersCoreWebView.WebResourceRequested -= OnDocumentResourceRequested;
+            }
+
+            _handlersPreviewWebView = previewWebView;
+            _handlersCoreWebView = coreWebView;
+            previewWebView.WebMessageReceived += OnPreviewWebMessageReceived;
+            previewWebView.NavigationCompleted += OnPreviewNavigationCompleted;
+            coreWebView.ProcessFailed += OnPreviewProcessFailed;
+            RegisterDocumentResourceAccess(coreWebView);
+        }
+
+        private void OnPreviewNavigationCompleted(WebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+        {
+            if (!args.IsSuccess)
+            {
+                Debug.WriteLine($"Preview navigation failed: {args.WebErrorStatus}");
+                return;
+            }
+
+            RunPreviewUiAction(RenderActiveTab, "Failed to render preview after navigation");
+        }
+
+        private void OnPreviewProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
+        {
+            if (!ReferenceEquals(sender, _handlersCoreWebView))
+            {
+                return;
+            }
+
+            // 렌더러 프로세스가 죽으면 WebView2는 스스로 복구하지 않는다.
+            // 상태를 초기화하고 다시 로드해야 프리뷰가 영구적으로 멈추지 않는다.
+            _isPreviewReady = false;
+            Debug.WriteLine($"Preview WebView2 process failed: {args.ProcessFailedKind}");
+
+            var dispatcher = _previewPane.DispatcherQueue ?? Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            if (dispatcher?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RecoverPreviewAfterProcessFailure) != true)
+            {
+                RecoverPreviewAfterProcessFailure();
+            }
+        }
+
+        private void RecoverPreviewAfterProcessFailure()
+        {
+            RunPreviewUiAction(() =>
+            {
+                if (!IsLivePreviewVisible || DateTimeOffset.UtcNow < _previewRecoveryNotBefore)
+                {
+                    return;
+                }
+
+                _previewRecoveryNotBefore = DateTimeOffset.UtcNow + PreviewInitializeRetryDelay;
+                var previewWebView = PreviewWebViewIfCreated;
+                if (previewWebView?.CoreWebView2 == null)
+                {
+                    _initializeTask = null;
+                    EnsureVisiblePreviewRendered();
+                    return;
+                }
+
+                previewWebView.Reload();
+            }, "Failed to recover the live preview");
+        }
+
+        private static void RunPreviewUiAction(Action action, string failureMessage)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex) when (AppErrorHandler.IsRecoverable(ex))
+            {
+                // XAML 콜백에서 예외가 빠져나가면 앱이 그대로 종료된다.
+                Debug.WriteLine($"{failureMessage}: {ex.Message}");
             }
         }
 
@@ -729,6 +834,9 @@ namespace TxtAIEditor.Controls
             {
                 _previewDebounceTimer.Stop();
                 _renderAfterLayoutTimer.Stop();
+                _isPreviewReady = false;
+                _handlersPreviewWebView = null;
+                _handlersCoreWebView = null;
                 PreviewWebViewIfCreated?.Close();
             }
             catch { }
@@ -737,38 +845,56 @@ namespace TxtAIEditor.Controls
         private void OnPreviewDebounceTimerTick(object? sender, object e)
         {
             _previewDebounceTimer.Stop();
-            var tab = _scheduledTabForPreview ?? PreviewTargetTab;
-            _scheduledTabForPreview = null;
-            if (tab != null)
+            RunPreviewUiAction(() =>
             {
-                Render(tab);
-            }
+                var tab = _scheduledTabForPreview ?? PreviewTargetTab;
+                _scheduledTabForPreview = null;
+                if (tab != null)
+                {
+                    Render(tab);
+                }
+            }, "Failed to render the debounced live preview");
         }
 
         private void OnRightTabsSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (IsLivePreviewVisible)
-            {
-                EnsureVisiblePreviewRendered();
-            }
+            RunPreviewUiAction(
+                () =>
+                {
+                    if (IsLivePreviewVisible)
+                    {
+                        EnsureVisiblePreviewRendered();
+                    }
+                },
+                "Failed to update the live preview on tab selection");
         }
 
         private void OnPreviewPaneVisibilityChanged(DependencyObject sender, DependencyProperty dp)
         {
-            if (_previewPane.Visibility == Visibility.Visible && PreviewTargetTab != null)
-            {
-                QueueEnsureVisiblePreviewRenderedAfterLayout(forceSelectPreviewTab: false);
-            }
+            RunPreviewUiAction(
+                () =>
+                {
+                    if (_previewPane.Visibility == Visibility.Visible && PreviewTargetTab != null)
+                    {
+                        QueueEnsureVisiblePreviewRenderedAfterLayout(forceSelectPreviewTab: false);
+                    }
+                },
+                "Failed to update the live preview on panel visibility change");
         }
 
         private void OnPreviewPaneSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (_previewPane.Visibility == Visibility.Visible &&
-                IsPreviewPaneSizedForWebView &&
-                PreviewTargetTab != null)
-            {
-                EnsureVisiblePreviewRendered();
-            }
+            RunPreviewUiAction(
+                () =>
+                {
+                    if (_previewPane.Visibility == Visibility.Visible &&
+                        IsPreviewPaneSizedForWebView &&
+                        PreviewTargetTab != null)
+                    {
+                        EnsureVisiblePreviewRendered();
+                    }
+                },
+                "Failed to update the live preview on panel resize");
         }
 
         private bool IsPreviewPaneSizedForWebView =>
@@ -800,43 +926,51 @@ namespace TxtAIEditor.Controls
 
         private void RunRenderAfterLayoutAttempt()
         {
-            if (_previewPane.Visibility != Visibility.Visible || PreviewTargetTab == null)
+            try
             {
-                ClearRenderAfterLayoutQueue();
-                return;
-            }
-
-            if (!IsPreviewPaneSizedForWebView)
-            {
-                _renderAfterLayoutAttempts++;
-                if (_renderAfterLayoutAttempts >= PreviewLayoutRenderRetryLimit)
+                if (_previewPane.Visibility != Visibility.Visible || PreviewTargetTab == null)
                 {
                     ClearRenderAfterLayoutQueue();
                     return;
                 }
 
-                _renderAfterLayoutTimer.Stop();
-                _renderAfterLayoutTimer.Start();
-                return;
-            }
+                if (!IsPreviewPaneSizedForWebView)
+                {
+                    _renderAfterLayoutAttempts++;
+                    if (_renderAfterLayoutAttempts >= PreviewLayoutRenderRetryLimit)
+                    {
+                        ClearRenderAfterLayoutQueue();
+                        return;
+                    }
 
-            bool forceSelectPreviewTab = _pendingForceSelectPreviewTab;
-            ClearRenderAfterLayoutQueue();
+                    _renderAfterLayoutTimer.Stop();
+                    _renderAfterLayoutTimer.Start();
+                    return;
+                }
 
-            if (forceSelectPreviewTab)
-            {
-                EnsureVisiblePreviewRendered(forceSelectPreviewTab: true);
+                bool forceSelectPreviewTab = _pendingForceSelectPreviewTab;
+                ClearRenderAfterLayoutQueue();
+
+                if (forceSelectPreviewTab)
+                {
+                    EnsureVisiblePreviewRendered(forceSelectPreviewTab: true);
+                }
+                else if (IsLivePreviewVisible)
+                {
+                    EnsureVisiblePreviewRendered(forceSelectPreviewTab: false);
+                }
             }
-            else if (IsLivePreviewVisible)
+            catch (Exception ex) when (AppErrorHandler.IsRecoverable(ex))
             {
-                EnsureVisiblePreviewRendered(forceSelectPreviewTab: false);
+                ClearRenderAfterLayoutQueue();
+                Debug.WriteLine($"Failed to render the live preview after layout: {ex.Message}");
             }
         }
 
         private void OnRenderAfterLayoutTimerTick(object? sender, object e)
         {
             _renderAfterLayoutTimer.Stop();
-            QueueRenderAfterLayoutAttempt();
+            RunPreviewUiAction(QueueRenderAfterLayoutAttempt, "Failed to queue the live preview render after layout");
         }
 
         private void ClearRenderAfterLayoutQueue()
@@ -901,17 +1035,23 @@ namespace TxtAIEditor.Controls
 
         private async Task OpenInBrowserAsync()
         {
-            var tab = _activeTabProvider();
-            if (tab == null)
+            if (_openInBrowserInProgress)
             {
-                _showErrorMessage(
-                    _getString("OpenInBrowserDialogTitle", "브라우저 열기"),
-                    _getString("OpenInBrowserNoActiveTab", "브라우저로 열 활성 탭이 없습니다."));
                 return;
             }
 
+            _openInBrowserInProgress = true;
             try
             {
+                var tab = _activeTabProvider();
+                if (tab == null)
+                {
+                    _showErrorMessage(
+                        _getString("OpenInBrowserDialogTitle", "브라우저 열기"),
+                        _getString("OpenInBrowserNoActiveTab", "브라우저로 열 활성 탭이 없습니다."));
+                    return;
+                }
+
                 string targetPath = tab.FilePath ?? string.Empty;
                 bool isSavedHtml = !string.IsNullOrWhiteSpace(targetPath) &&
                     File.Exists(targetPath) &&
@@ -927,15 +1067,21 @@ namespace TxtAIEditor.Controls
                     await File.WriteAllTextAsync(targetPath, previewText, Encoding.UTF8);
                 }
 
-                Process.Start(new ProcessStartInfo
+                // 셸 실행은 UI 스레드에서 동기적으로 블로킹된다. 기본 브라우저가
+                // 응답하지 않거나 연결 프로그램 선택 창이 뜨면 패널 전체가 멈춘다.
+                await Task.Run(() => Process.Start(new ProcessStartInfo
                 {
                     FileName = targetPath,
                     UseShellExecute = true
-                });
+                }));
             }
             catch (Exception ex)
             {
                 _showErrorMessage(_getString("OpenInBrowserFailedTitle", "브라우저 열기 실패"), ex.Message);
+            }
+            finally
+            {
+                _openInBrowserInProgress = false;
             }
         }
 
