@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
@@ -248,18 +248,63 @@
       return /^https?:\/\//i.test(value);
     }
 
+    // xterm keeps a wide character (Hangul, CJK, emoji) in one cell and skips
+    // the next one, so a string offset is not a terminal column. Build the text
+    // together with each character's column so link ranges land on the glyphs.
+    function getTerminalLineContent(lineNumber) {
+      const line = term.buffer.active.getLine(lineNumber - 1);
+      if (!line) {
+        return { text: '', columns: [] };
+      }
+
+      let text = '';
+      const columns = [];
+      let endColumn = 0;
+      for (let x = 0; x < line.length;) {
+        const cell = line.getCell(x);
+        const width = Math.max(1, cell?.getWidth() || 0);
+        const chars = cell?.getChars() || ' ';
+        for (let i = 0; i < chars.length; i++) {
+          columns.push(x);
+        }
+        text += chars;
+        endColumn = x + width;
+        x += width;
+      }
+      // Trailing sentinel: the exclusive end column of the last character.
+      columns.push(endColumn);
+
+      const trimmedLength = text.replace(/\s+$/g, '').length;
+      return {
+        text: text.substring(0, trimmedLength),
+        columns: columns.slice(0, trimmedLength + 1)
+      };
+    }
+
+    function getTerminalColumn(columns, index) {
+      if (!columns.length) {
+        return index;
+      }
+
+      if (index < columns.length) {
+        return columns[index];
+      }
+
+      return columns[columns.length - 1] + (index - columns.length + 1);
+    }
+
     function registerLinkProvider(pattern, filter, messageType, customTrimmer) {
       term.registerLinkProvider({
         provideLinks(lineNumber, callback) {
-          const line = term.buffer.active.getLine(lineNumber - 1)?.translateToString(true) || '';
+          const { text: line, columns } = getTerminalLineContent(lineNumber);
           const links = [];
           pattern.lastIndex = 0;
           let match;
           while ((match = pattern.exec(line)) !== null) {
             let text = match[1] || match[0];
-            let start = match.index + 1;
+            let startIndex = match.index;
             if (match[1]) {
-              start += match[0].length - match[1].length;
+              startIndex += match[0].length - match[1].length;
             }
             if (customTrimmer) {
               text = customTrimmer(text);
@@ -269,12 +314,13 @@
             if (!text) continue;
             if (filter && !filter(text, line, match.index)) continue;
 
-            const end = start + text.length - 1;
+            const endIndex = startIndex + text.length - 1;
             links.push({
               text,
               range: {
-                start: { x: start, y: lineNumber },
-                end: { x: end, y: lineNumber }
+                // Link ranges are cell columns (1-based), not string offsets.
+                start: { x: getTerminalColumn(columns, startIndex) + 1, y: lineNumber },
+                end: { x: getTerminalColumn(columns, endIndex + 1), y: lineNumber }
               },
               activate(event, linkText) {
                 if (event.ctrlKey || event.metaKey) {
