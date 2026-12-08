@@ -4150,6 +4150,15 @@
   <data name="PreviewCsvEmpty" xml:space="preserve">
     <value>빈 CSV 파일입니다.</value>
   </data>
+  <data name="PreviewCodeCopy" xml:space="preserve">
+    <value>복사</value>
+  </data>
+  <data name="PreviewCodeCopied" xml:space="preserve">
+    <value>복사됨</value>
+  </data>
+  <data name="PreviewCodeCopyFailed" xml:space="preserve">
+    <value>복사 실패</value>
+  </data>
   <data name="StickyNotePlaceholder" xml:space="preserve">
     <value>빠르게 메모...</value>
   </data>

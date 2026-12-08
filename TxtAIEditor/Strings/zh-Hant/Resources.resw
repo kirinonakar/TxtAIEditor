@@ -4108,6 +4108,15 @@
   <data name="PreviewCsvEmpty" xml:space="preserve">
     <value>空 CSV 檔。</value>
   </data>
+  <data name="PreviewCodeCopy" xml:space="preserve">
+    <value>複製</value>
+  </data>
+  <data name="PreviewCodeCopied" xml:space="preserve">
+    <value>已複製</value>
+  </data>
+  <data name="PreviewCodeCopyFailed" xml:space="preserve">
+    <value>複製失敗</value>
+  </data>
   <data name="StickyNotePlaceholder" xml:space="preserve">
     <value>快速注意...</value>
   </data>

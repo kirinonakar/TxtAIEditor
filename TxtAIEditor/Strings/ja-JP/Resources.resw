@@ -4108,6 +4108,15 @@
   <data name="PreviewCsvEmpty" xml:space="preserve">
     <value>空の CSV ファイルです。</value>
   </data>
+  <data name="PreviewCodeCopy" xml:space="preserve">
+    <value>コピー</value>
+  </data>
+  <data name="PreviewCodeCopied" xml:space="preserve">
+    <value>コピーしました</value>
+  </data>
+  <data name="PreviewCodeCopyFailed" xml:space="preserve">
+    <value>コピーできませんでした</value>
+  </data>
   <data name="StickyNotePlaceholder" xml:space="preserve">
     <value>すばやくメモ...</value>
   </data>

@@ -12,6 +12,7 @@ using TxtAIEditor.Core.Interfaces;
 using TxtAIEditor.Core.Models;
 using TxtAIEditor.Core.Services;
 using TxtAIEditor.Editor;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace TxtAIEditor.Controls
 {
@@ -412,6 +413,9 @@ namespace TxtAIEditor.Controls
                     aozoraPreviewFontSize = _settingsService.CurrentSettings.AozoraPreviewFontSize,
                     aozoraPreviewCustomBackgroundColor = _settingsService.CurrentSettings.AozoraPreviewCustomBackgroundColor,
                     aozoraPreviewCustomForegroundColor = _settingsService.CurrentSettings.AozoraPreviewCustomForegroundColor,
+                    codeCopyLabel = _getString("PreviewCodeCopy", "복사"),
+                    codeCopiedLabel = _getString("PreviewCodeCopied", "복사됨"),
+                    codeCopyFailedLabel = _getString("PreviewCodeCopyFailed", "복사 실패"),
                     scrollSyncEnabled = _isScrollSyncEnabled()
                 };
 
@@ -535,6 +539,10 @@ namespace TxtAIEditor.Controls
                 previewFontSize = _settingsService.CurrentSettings.PreviewFontSize,
                 previewCustomBackgroundColor = _settingsService.CurrentSettings.PreviewCustomBackgroundColor,
                 previewCustomForegroundColor = _settingsService.CurrentSettings.PreviewCustomForegroundColor,
+                codeCopyLabel = _getString("PreviewCodeCopy", "복사"),
+                codeCopiedLabel = _getString("PreviewCodeCopied", "복사됨"),
+                codeCopyFailedLabel = _getString("PreviewCodeCopyFailed", "복사 실패"),
+                chartErrorLabel = _getString("PreviewChartError", "차트를 표시할 수 없습니다."),
                 scrollSyncEnabled = _isScrollSyncEnabled()
             };
 
@@ -1225,6 +1233,26 @@ namespace TxtAIEditor.Controls
                     return;
                 }
 
+                if (string.Equals(type, "copyCode", StringComparison.Ordinal))
+                {
+                    string text = root.TryGetProperty("text", out var copyTextProp) ? copyTextProp.GetString() ?? string.Empty : string.Empty;
+                    if (text.Length == 0)
+                    {
+                        return;
+                    }
+
+                    string copyRequestId = root.TryGetProperty("requestId", out var copyIdProp) ? copyIdProp.ToString() : string.Empty;
+                    // Clipboard access must run on the UI thread, and the preview
+                    // page lives on an http origin where navigator.clipboard is unavailable.
+                    sender.DispatcherQueue.TryEnqueue(() =>
+                    {
+                        bool success = TryCopyText(text);
+                        var copyReply = new { action = "codeCopyResult", requestId = copyRequestId, success };
+                        sender.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(copyReply));
+                    });
+                    return;
+                }
+
                 if (!string.Equals(type, "previewRequestLines", StringComparison.Ordinal))
                 {
                     return;
@@ -1252,6 +1280,23 @@ namespace TxtAIEditor.Controls
             catch (Exception ex)
             {
                 Debug.WriteLine($"Failed handling preview message: {ex.Message}");
+            }
+        }
+
+        private static bool TryCopyText(string text)
+        {
+            try
+            {
+                var dataPackage = new DataPackage();
+                dataPackage.SetText(text);
+                Clipboard.SetContent(dataPackage);
+                Clipboard.Flush();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed copying preview code block: {ex.Message}");
+                return false;
             }
         }
 

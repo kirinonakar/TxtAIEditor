@@ -4150,6 +4150,15 @@ Plan: {0}</value>
   <data name="PreviewCsvEmpty" xml:space="preserve">
     <value>Empty CSV file.</value>
   </data>
+  <data name="PreviewCodeCopy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="PreviewCodeCopied" xml:space="preserve">
+    <value>Copied</value>
+  </data>
+  <data name="PreviewCodeCopyFailed" xml:space="preserve">
+    <value>Copy failed</value>
+  </data>
   <data name="StickyNotePlaceholder" xml:space="preserve">
     <value>Quick note...</value>
   </data>

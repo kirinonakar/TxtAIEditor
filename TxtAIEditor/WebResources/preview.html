@@ -241,6 +241,37 @@
             white-space: inherit;
         }
 
+        .code-block-copy {
+            position: relative;
+        }
+
+        .code-block-copy>pre {
+            margin: 0;
+        }
+
+        .code-copy {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            z-index: 1;
+            padding: 1px 7px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: color-mix(in srgb, var(--code-bg) 75%, var(--fg) 10%);
+            color: var(--fg);
+            font-family: var(--font);
+            font-size: 0.72em;
+            line-height: 1.5;
+            opacity: 0.85;
+            cursor: pointer;
+        }
+
+        .code-copy:hover,
+        .code-copy:focus-visible {
+            border-color: var(--muted);
+            opacity: 1;
+        }
+
         body:not(.wrap-enabled) .preview-row {
             min-width: 100%;
             width: max-content;
@@ -547,7 +578,12 @@
             renderedRange: null,
             lastUpdateFromEditor: 0,
             staleLines: new Set(),
-            localResourceVersion: '0'
+            localResourceVersion: '0',
+            codeCopyLabel: 'Copy',
+            codeCopiedLabel: 'Copied',
+            codeCopyFailedLabel: '',
+            codeCopySeq: 0,
+            codeCopyButtons: new Map()
         };
 
         function post(msg) {
@@ -843,6 +879,9 @@
 
         function applyTheme(message) {
             state.chartErrorLabel = message.chartErrorLabel ?? state.chartErrorLabel;
+            state.codeCopyLabel = message.codeCopyLabel ?? state.codeCopyLabel;
+            state.codeCopiedLabel = message.codeCopiedLabel ?? state.codeCopiedLabel;
+            state.codeCopyFailedLabel = message.codeCopyFailedLabel ?? state.codeCopyFailedLabel;
             const theme = message.theme || 'Dark';
             const isAozora = message.mode === 'aozora';
             const defaultBg = theme === 'PastelDark' ? '#24273a' : (theme === 'Light' ? '#ffffff' : '#1e1e1e');
@@ -1020,7 +1059,8 @@
                     baseHref: state.baseHref,
                     tabSize: state.tabSize,
                     rangeEnd,
-                    localResourceVersion: state.localResourceVersion
+                    localResourceVersion: state.localResourceVersion,
+                    codeCopyLabel: state.codeCopyLabel
                 },
                 skipUntilLineRef);
             if (renderedLine.pending) {
@@ -1550,7 +1590,44 @@
 
         // Fragments and document paths resolve against the preview page itself,
         // so keep the preview loaded instead of navigating away from the document.
+        // Fenced code blocks own a copy button; send the code body to the host
+        // clipboard so the request survives the preview's http origin.
+        function copyCodeBlock(button) {
+            const code = button?.closest?.('.code-block-copy')?.querySelector('pre code');
+            const text = code?.textContent ?? '';
+            if (!text) return;
+            for (const [key, value] of state.codeCopyButtons) {
+                if (!value.isConnected) state.codeCopyButtons.delete(key);
+            }
+            const requestId = `code-${++state.codeCopySeq}`;
+            state.codeCopyButtons.set(requestId, button);
+            clearTimeout(button.codeCopyTimer);
+            post({ type: 'copyCode', requestId, text });
+        }
+
+        function applyCodeCopyResult(message) {
+            const requestId = String(message.requestId ?? '');
+            const button = state.codeCopyButtons.get(requestId);
+            if (!button) return;
+            state.codeCopyButtons.delete(requestId);
+            const label = message.success ? state.codeCopiedLabel : state.codeCopyFailedLabel;
+            if (!label || !button.isConnected) return;
+            button.textContent = label;
+            button.setAttribute('aria-label', label);
+            clearTimeout(button.codeCopyTimer);
+            button.codeCopyTimer = setTimeout(() => {
+                button.textContent = state.codeCopyLabel;
+                button.setAttribute('aria-label', state.codeCopyLabel);
+            }, 1500);
+        }
+
         viewport.addEventListener('click', event => {
+            const copyButton = event.target?.closest?.('[data-code-copy]');
+            if (copyButton) {
+                event.preventDefault();
+                copyCodeBlock(copyButton);
+                return;
+            }
             const anchor = event.target?.closest?.('a[href]');
             if (!anchor || !viewport.contains(anchor)) return;
             const href = anchor.getAttribute('href') || '';
@@ -1573,6 +1650,7 @@
                 else if (message.action === 'previewLines') receiveLines(message);
                 else if (message.action === 'renderHtmlPreview') renderHtmlPreview(message);
                 else if (message.action === 'renderCsvPreview') renderCsvPreview(message);
+                else if (message.action === 'codeCopyResult') applyCodeCopyResult(message);
                 else if (message.action === 'render') renderFullFallback(message);
                 else if (message.action === 'printPreview') printPreviewDocument(message);
                 else if (message.action === 'scrollSyncChanged') {

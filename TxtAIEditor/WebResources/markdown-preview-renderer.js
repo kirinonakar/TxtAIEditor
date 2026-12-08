@@ -592,7 +592,12 @@ function renderFencedCodeBlock(block, options = {}) {
         return renderLatexLine(block.code);
     }
     const langClass = block.language ? ` class="language-${escapeAttribute(block.language)}"` : '';
-    return `<pre><code${langClass}>${escapeHtml(block.code)}</code></pre>`;
+    const pre = `<pre><code${langClass}>${escapeHtml(block.code)}</code></pre>`;
+    if (!options.codeCopyLabel) return pre;
+    // The live preview wraps fenced code so a copy button can sit in the
+    // top-right corner; the button copies only the code body.
+    const label = escapeAttribute(options.codeCopyLabel);
+    return `<div class="code-block-copy"><button type="button" class="code-copy" data-code-copy aria-live="polite" aria-label="${label}">${escapeHtml(options.codeCopyLabel)}</button>${pre}</div>`;
 }
 
 function isDisplayMathFence(line) {
