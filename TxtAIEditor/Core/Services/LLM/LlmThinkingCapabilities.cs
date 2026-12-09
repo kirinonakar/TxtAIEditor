@@ -155,13 +155,24 @@ namespace TxtAIEditor.Core.Services.LLM
                         ["xhigh"] = "high"
                     });
             }
+            else if (normalized.Contains("glm-5-3"))
+            {
+                // GLM-5.3 exposes low/high/max; medium and xhigh are compatibility aliases for high.
+                support = Support(
+                    new[] { "low", "high", "max" },
+                    aliases: new Dictionary<string, string>
+                    {
+                        ["medium"] = "high",
+                        ["xhigh"] = "high"
+                    });
+            }
             else if (normalized.Contains("glm"))
             {
                 support = Support(new[] { "low", "medium", "high" });
             }
             else
             {
-                support = PassThrough();
+                support = GetMimoSupport(normalized) ?? PassThrough();
             }
 
             return Resolve(providerName, model, api, thinkingLevel, support);
@@ -176,7 +187,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 GetUpstageSupport(model) ?? PassThrough());
 
         public static LlmThinkingResolution ResolveOpenRouter(string model, LlmThinkingApiFormat api, string thinkingLevel) =>
-            Resolve("OpenRouter", model, api, thinkingLevel, PassThrough());
+            Resolve("OpenRouter", model, api, thinkingLevel, GetMimoSupport(model) ?? PassThrough());
 
         public static LlmThinkingResolution ResolveLMStudio(string thinkingLevel) =>
             Resolve("LM Studio", string.Empty, LlmThinkingApiFormat.Responses, thinkingLevel,
@@ -348,6 +359,12 @@ namespace TxtAIEditor.Core.Services.LLM
 
             if (!m.Contains("gemini")) return null;
 
+            if (m.Contains("robotics") || m.Contains("gemini-2-5"))
+            {
+                // Gemini 2.5 and Robotics ER expose low/medium/high thinking levels.
+                return Support(new[] { "low", "medium", "high" }, offValue: "low");
+            }
+
             if (m.Contains("gemini-4"))
             {
                 if (m.Contains("neon") || m.Contains("hydrogen"))
@@ -400,9 +417,25 @@ namespace TxtAIEditor.Core.Services.LLM
                 return Support(new[] { "low", "medium", "high", "xhigh", "max" }, offValue: "low");
             }
 
+            if (m.StartsWith("gpt-6-1-sol", StringComparison.Ordinal) ||
+                m.StartsWith("gpt-6-astra", StringComparison.Ordinal))
+            {
+                // Astra and 6.1 Sol cannot disable reasoning; None falls back to low.
+                return Support(new[] { "low", "medium", "high", "xhigh", "max" }, offValue: "low");
+            }
+
             if (m.StartsWith("gpt-6", StringComparison.Ordinal))
             {
                 return Support(new[] { "none", "low", "medium", "high", "xhigh", "max" });
+            }
+
+            if (m.StartsWith("gpt-5-2-pro", StringComparison.Ordinal) ||
+                m.StartsWith("gpt-5-4-pro", StringComparison.Ordinal) ||
+                m.StartsWith("gpt-5-5-pro", StringComparison.Ordinal) ||
+                m.StartsWith("gpt-5-6-pro", StringComparison.Ordinal))
+            {
+                // Pro variants expose medium/high/xhigh only.
+                return Support(new[] { "medium", "high", "xhigh" });
             }
 
             if (m.StartsWith("gpt-5-4", StringComparison.Ordinal))
@@ -455,17 +488,17 @@ namespace TxtAIEditor.Core.Services.LLM
             string[] parts = m.Split('-');
             if (parts.Length < 3 || !int.TryParse(parts[2], out int major)) return null;
 
+            int minor = parts.Length >= 4 && int.TryParse(parts[3], out int parsedMinor) ? parsedMinor : 0;
             bool adaptive = major >= 5 ||
-                (major == 4 && parts.Length >= 4 && (parts[1] == "opus" || parts[1] == "sonnet") &&
-                 int.TryParse(parts[3], out int minor) && minor >= 6);
+                (major == 4 && (parts[1] == "opus" || parts[1] == "sonnet") && minor >= 6);
 
             if (!adaptive) return null;
 
-            // Adaptive thinking does not imply every effort is accepted; the
-            // Haiku family stops at high while Opus/Sonnet expose the full range.
-            if (parts.Length >= 2 && parts[1] == "haiku")
+            // Adaptive thinking does not imply every effort is accepted; the 4.6
+            // revision stops at max while 4.7+ and 5.x expose xhigh as well.
+            if (major == 4 && minor == 6)
             {
-                return Support(new[] { "low", "medium", "high" });
+                return Support(new[] { "low", "medium", "high", "max" });
             }
 
             return Support(new[] { "low", "medium", "high", "xhigh", "max" });
@@ -488,6 +521,27 @@ namespace TxtAIEditor.Core.Services.LLM
             }
 
             if (m.Contains("qwen") && m.Contains("3-8")) return Support(new[] { "none", "low", "medium", "high" });
+
+            return null;
+        }
+
+        private static ThinkingSupport? GetMimoSupport(string model)
+        {
+            string m = NormalizeModel(model);
+            if (!m.Contains("mimo")) return null;
+
+            if (m.Contains("2-6"))
+            {
+                // MiMo V2.6 exposes low/medium/high/max; xhigh is not accepted.
+                return Support(
+                    new[] { "low", "medium", "high", "max" },
+                    aliases: new Dictionary<string, string> { ["xhigh"] = "high" });
+            }
+
+            if (m.Contains("2-5"))
+            {
+                return Support(new[] { "low", "medium", "high" });
+            }
 
             return null;
         }
