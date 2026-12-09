@@ -37,7 +37,7 @@ namespace TxtAIEditor.Editor
 
         public event Action<bool>? ContentChanged { add => _messageRouter.ContentChanged += value; remove => _messageRouter.ContentChanged -= value; }
         public event Action<string, int, int, long?, long?>? SelectionReceived { add => _messageRouter.SelectionReceived += value; remove => _messageRouter.SelectionReceived -= value; }
-        public event Action<int, int>? CursorChanged { add => _messageRouter.CursorChanged += value; remove => _messageRouter.CursorChanged -= value; }
+        public event Action<int, int, bool>? CursorChanged { add => _messageRouter.CursorChanged += value; remove => _messageRouter.CursorChanged -= value; }
         public event Action? EditorReady { add => _messageRouter.EditorReady += value; remove => _messageRouter.EditorReady -= value; }
         public event Action<string>? ShortcutPressed { add => _messageRouter.ShortcutPressed += value; remove => _messageRouter.ShortcutPressed -= value; }
         public event Func<(bool CanUndo, bool CanRedo)>? UndoRedoStateRequested { add => _messageRouter.UndoRedoStateRequested += value; remove => _messageRouter.UndoRedoStateRequested -= value; }

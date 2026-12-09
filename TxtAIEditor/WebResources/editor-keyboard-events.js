@@ -728,13 +728,7 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
             }
             if (key === 'a') {
                 event.preventDefault();
-                selectAll();
-                setTimeout(() => {
-                    const selection = normalizeSelection();
-                    if (selection && !selection.isColumn && selection.start.line !== selection.end.line) {
-                        prepareMultilineCompositionHost(selection);
-                    }
-                }, 0);
+                if (!event.repeat) selectAll();
                 return;
             }
             if (key === 'z') {

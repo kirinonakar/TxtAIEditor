@@ -27,7 +27,7 @@ namespace TxtAIEditor.Editor
 
         public event Action<bool>? ContentChanged;
         public event Action<string, int, int, long?, long?>? SelectionReceived;
-        public event Action<int, int>? CursorChanged;
+        public event Action<int, int, bool>? CursorChanged;
         public event Action? EditorReady;
         public event Action<string>? ShortcutPressed;
         public event Func<(bool CanUndo, bool CanRedo)>? UndoRedoStateRequested;
@@ -362,7 +362,7 @@ namespace TxtAIEditor.Editor
             if (root.TryGetProperty("line", out JsonElement line) &&
                 root.TryGetProperty("column", out JsonElement column))
             {
-                CursorChanged?.Invoke(line.GetInt32(), column.GetInt32());
+                CursorChanged?.Invoke(line.GetInt32(), column.GetInt32(), GetBoolean(root, "selectionReportedByEditor"));
             }
         }
 

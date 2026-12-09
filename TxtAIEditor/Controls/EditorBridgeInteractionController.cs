@@ -53,7 +53,7 @@ namespace TxtAIEditor.Controls
             _setScrollSyncEnabled = setScrollSyncEnabled;
         }
 
-        public void HandleCursorChanged(CustomEditorBridge bridge, OpenedTab tab, int line, int column)
+        public void HandleCursorChanged(CustomEditorBridge bridge, OpenedTab tab, int line, int column, bool selectionReportedByEditor)
         {
             ActivateOwnerTab(tab);
 
@@ -68,7 +68,10 @@ namespace TxtAIEditor.Controls
                     _statusBarController.SetCursorPosition(line, column);
                 }
 
-                _ = bridge.RequestSelectionAsync();
+                if (!selectionReportedByEditor)
+                {
+                    _ = bridge.RequestSelectionAsync();
+                }
             }
         }
 

@@ -12,6 +12,11 @@ function lineTextFromElement(element) {
 }
 
 function normalizeSelection(selection = selectionController.selection) {
+    if (selection?.isFullDocument) {
+        const { start, end } = selection;
+        const lastText = state.cache.get(end.line);
+        return { start, end: { line: end.line, column: lastText?.length ?? end.column }, isColumn: false };
+    }
     return foldingController.expandSelection(selectionController.normalize(selection), state.cache);
 }
 
@@ -117,6 +122,8 @@ function drawEditableSelectionOverlays() {
 
         row?.classList.add('selected-row');
         const useVisibleRangeOverlays = !element.querySelector('.selection-fragment');
+        if (selectionController.selection?.isFullDocument && !useVisibleRangeOverlays &&
+            !shouldNormalizeSelectionLineBox(row)) continue;
         drawEditableSelectionRangeOverlay(element, start, end, useVisibleRangeOverlays);
     }
 

@@ -1489,6 +1489,9 @@ function cleanDirtyMarker(lineNumber) {
     // Local edits stay optimistically dirty until the deferred host reconciliation.
     return !state.showDirtyLines;
 }
+
+let fullDocumentSelectionReport = null;
+
 function reportCursorAndSelection(
     element = document.activeElement,
     knownCaretOffset = null,
@@ -1510,9 +1513,31 @@ function reportCursorAndSelection(
         }
     }
 
-    post({ type: 'cursorChanged', line: state.currentLine, column: state.currentColumn });
+    const selection = selectionController.selection;
+    const selectionReportedByEditor = !!selection?.isFullDocument;
+    post({ type: 'cursorChanged', line: state.currentLine, column: state.currentColumn, selectionReportedByEditor });
+    if (selectionReportedByEditor) {
+        if (fullDocumentSelectionReport?.selection === selection &&
+            (fullDocumentSelectionReport.revision === null || fullDocumentSelectionReport.revision === state.cache.revision)) return;
+
+        const report = { selection, revision: null };
+        fullDocumentSelectionReport = report;
+        // Let the selection paint before collecting and sending the document text.
+        requestAnimationFrame(() => setTimeout(() => {
+            if (fullDocumentSelectionReport !== report || selectionController.selection !== selection) return;
+            report.revision = state.cache.revision;
+            postSelectionResult();
+        }, 0));
+        return;
+    }
+
+    fullDocumentSelectionReport = null;
     if (!includeSelection) return;
 
+    postSelectionResult();
+}
+
+function postSelectionResult() {
     const selInfo = selectionInfo();
     post({
         type: 'selectionResult',

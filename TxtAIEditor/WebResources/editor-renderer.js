@@ -748,8 +748,8 @@ function createEditorRenderer({
         if (!preserveComposition && pendingInlineLivePreviewFocus) {
             focusPendingInlineLivePreviewLine();
         } else if (!preserveComposition && isFocused && activeLine !== null) {
-            const targetLine = activeLine === state.currentLine ? activeLine : state.currentLine;
-            const targetCaret = activeLine === state.currentLine ? activeCaret : Math.max(0, state.currentColumn - 1);
+            const targetLine = selectionController.selection?.isFullDocument ? activeLine : state.currentLine;
+            const targetCaret = targetLine === activeLine ? activeCaret : Math.max(0, state.currentColumn - 1);
             const element = viewport.querySelector(`.line-text[data-line="${targetLine}"]`);
             if (element && element.getAttribute('contenteditable') === 'true') {
                 setCaret(element, targetCaret, 0, true, !(state.foldScrollRestore || state.editScrollRestore));

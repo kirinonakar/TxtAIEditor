@@ -306,14 +306,16 @@ function prepareMultilineCompositionHost(selection = normalizeSelection()) {
         delete element.dataset.rangeCompositionSuffix;
     });
 
-    // 선택이 끝난 시점은 아직 IME 조합 전이므로, 표시 중인 선택 행을 한 번
-    // 일관되게 렌더해 모든 선택 조각의 음영을 유지하고 시작 위치만 IME 호스트로 준비한다.
+    const alreadyPainted = selectionController.selection?.isFullDocument && !state.inlineLivePreviewEnabled;
     for (const element of viewport.querySelectorAll('.line-text')) {
         const lineNumber = Number(element.dataset.line || 0);
         if (lineNumber < normalized.start.line || lineNumber > normalized.end.line) continue;
         if (element.getAttribute('contenteditable') !== 'true') continue;
-        const lineText = state.cache.get(lineNumber) ?? lineTextFromElement(element);
-        if (!updateGroupedMarkdownElement(element, lineText, state)) element.innerHTML = renderLineContent(lineNumber, lineText);
+        // Select All paints the range before preparing the input host.
+        if (!alreadyPainted) {
+            const lineText = state.cache.get(lineNumber) ?? lineTextFromElement(element);
+            if (!updateGroupedMarkdownElement(element, lineText, state)) element.innerHTML = renderLineContent(lineNumber, lineText);
+        }
         if (lineNumber > start.line) {
             element.closest('.line-row')?.classList.add('range-composition-removed-row');
         }

@@ -10,9 +10,11 @@ export function createClipboardCommandHandlers({
     focusLine,
     hasCustomSelection,
     hexEditorMode,
+    imeController,
     insertTextAtCaret,
     normalizeSelection,
     post,
+    prepareMultilineCompositionHost,
     queueRender,
     readClipboardText,
     replaceSelectionWith,
@@ -107,16 +109,37 @@ export function createClipboardCommandHandlers({
     }
 
     function selectAll() {
+        if (imeController.isComposing) return;
+
         const lastLine = state.lineCount;
         const lastText = state.cache.get(lastLine) || '';
         const endColumn = lastText.length;
-        selectionController.anchor = { line: 1, column: 0 };
-        selectionController.selection = { start: { line: 1, column: 0 }, end: { line: lastLine, column: endColumn } };
+        const start = { line: 1, column: 0 };
+        const selection = {
+            start,
+            end: { line: lastLine, column: endColumn },
+            isFullDocument: state.language !== 'hex' && !csvTableMode.isEnabled
+        };
+        selectionController.anchor = start;
+        selectionController.selection = selection;
         syncCustomSelectionClass();
         state.currentLine = lastLine;
         state.currentColumn = endColumn + 1;
-        queueRender(true);
-        setTimeout(() => focusLine(1, 0), 0);
+        if (selection.isFullDocument) {
+            // Scroll before queuing the selection paint so the renderer uses the new viewport.
+            focusLine(1, 0);
+            queueRender(true);
+            if (lastLine > 1 && !state.readOnly) {
+                requestAnimationFrame(() => {
+                    if (selectionController.selection === selection && !imeController.isComposing) {
+                        prepareMultilineCompositionHost(selection);
+                    }
+                });
+            }
+        } else {
+            queueRender(true);
+            setTimeout(() => focusLine(1, 0), 0);
+        }
         reportCursorAndSelection();
     }
 

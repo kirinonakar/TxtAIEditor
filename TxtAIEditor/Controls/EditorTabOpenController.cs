@@ -1741,9 +1741,9 @@ namespace TxtAIEditor.Controls
                     isComposing);
             };
 
-            bridge.CursorChanged += (line, col) =>
+            bridge.CursorChanged += (line, col, selectionReportedByEditor) =>
             {
-                _editorBridgeInteractionController.HandleCursorChanged(bridge, tab, line, col);
+                _editorBridgeInteractionController.HandleCursorChanged(bridge, tab, line, col, selectionReportedByEditor);
             };
 
             bridge.SelectionReceived += (selectedText, selStartLine, selEndLine, hexOffset, hexLength) =>

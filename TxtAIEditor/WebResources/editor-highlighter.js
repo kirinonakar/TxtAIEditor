@@ -1290,6 +1290,9 @@ function renderLineContentWithSelection(lineNumber, text, selectionBounds, suppr
     if (start === end) {
         return highlighted;
     }
+    if (start === 0 && end === text.length) {
+        return `<span class="selection-fragment">${highlighted}</span>`;
+    }
 
     return wrapHighlightedSelection(highlighted, start, end);
 }
