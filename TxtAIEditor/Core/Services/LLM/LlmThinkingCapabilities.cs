@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Text;
 
 namespace TxtAIEditor.Core.Services.LLM
@@ -59,12 +59,14 @@ namespace TxtAIEditor.Core.Services.LLM
                 string[] levels,
                 string? offValue = null,
                 string? minimalValue = null,
-                bool ignoresSetting = false)
+                bool ignoresSetting = false,
+                IReadOnlyDictionary<string, string>? aliases = null)
             {
                 Levels = levels;
                 OffValue = offValue;
                 MinimalValue = minimalValue;
                 IgnoresSetting = ignoresSetting;
+                Aliases = aliases;
             }
 
             public string[] Levels { get; }
@@ -77,11 +79,18 @@ namespace TxtAIEditor.Core.Services.LLM
 
             public bool IgnoresSetting { get; }
 
+            /// <summary>Explicit mappings for levels the model accepts only as compatibility aliases.</summary>
+            public IReadOnlyDictionary<string, string>? Aliases { get; }
+
             public bool Accepts(string level) => Array.IndexOf(Levels, level) >= 0;
         }
 
-        private static ThinkingSupport Support(string[] levels, string? offValue = null, string? minimalValue = null) =>
-            new ThinkingSupport(levels, offValue, minimalValue);
+        private static ThinkingSupport Support(
+            string[] levels,
+            string? offValue = null,
+            string? minimalValue = null,
+            IReadOnlyDictionary<string, string>? aliases = null) =>
+            new ThinkingSupport(levels, offValue, minimalValue, aliases: aliases);
 
         private static ThinkingSupport PassThrough() => new ThinkingSupport(AllLevels);
 
@@ -123,9 +132,31 @@ namespace TxtAIEditor.Core.Services.LLM
             {
                 support = GetOpenAISupport(normalized);
             }
-            else if (normalized.Contains("deepseek") || normalized.Contains("glm"))
+            else if (normalized.Contains("deepseek"))
             {
-                // DeepSeek and GLM expose low/medium/high; xhigh/max are lowered to high.
+                // DeepSeek V4 exposes low/high/max; medium and xhigh are compatibility aliases for high.
+                support = Support(
+                    new[] { "low", "high", "max" },
+                    aliases: new Dictionary<string, string>
+                    {
+                        ["medium"] = "high",
+                        ["xhigh"] = "high"
+                    });
+            }
+            else if (normalized.Contains("glm-5-2"))
+            {
+                // GLM-5.2 exposes high/max; the lower levels are compatibility aliases for high.
+                support = Support(
+                    new[] { "high", "max" },
+                    aliases: new Dictionary<string, string>
+                    {
+                        ["low"] = "high",
+                        ["medium"] = "high",
+                        ["xhigh"] = "high"
+                    });
+            }
+            else if (normalized.Contains("glm"))
+            {
                 support = Support(new[] { "low", "medium", "high" });
             }
             else
@@ -183,6 +214,12 @@ namespace TxtAIEditor.Core.Services.LLM
             else if (support.Accepts(requested))
             {
                 resolution = new LlmThinkingResolution(requested, null, false);
+            }
+            else if (support.Aliases != null &&
+                     support.Aliases.TryGetValue(requested, out string? alias) &&
+                     support.Accepts(alias))
+            {
+                resolution = new LlmThinkingResolution(alias, $"Model maps {requested} to {alias}", false);
             }
             else if (requested.Equals(LlmThinkingLevelMapper.MinimalLevel, StringComparison.Ordinal) &&
                      !string.IsNullOrEmpty(support.MinimalValue))
@@ -271,7 +308,9 @@ namespace TxtAIEditor.Core.Services.LLM
                 builder.Append(" | Reason: ").Append(resolution.Reason);
             }
 
-            Debug.WriteLine(builder.ToString());
+            // Trace (unlike Debug) is compiled into Release builds, so the
+            // requested/effective mismatch stays visible in production logs.
+            Trace.WriteLine(builder.ToString());
             return resolution;
         }
 
@@ -295,10 +334,16 @@ namespace TxtAIEditor.Core.Services.LLM
             string m = NormalizeModel(model);
             if (m.Length == 0) return null;
 
-            if (m.Contains("gemma"))
+            if (m.Contains("gemma-4"))
             {
                 // Gemma 4: MINIMAL disables thinking, HIGH enables it.
                 return Support(new[] { "minimal", "high" }, offValue: "minimal");
+            }
+
+            if (m.Contains("gemma"))
+            {
+                // Older Gemma models do not accept thinkingConfig.
+                return Ignore();
             }
 
             if (!m.Contains("gemini")) return null;
@@ -320,8 +365,20 @@ namespace TxtAIEditor.Core.Services.LLM
 
             if (m.Contains("gemini-3-8")) return Support(new[] { "low", "medium", "high" }, offValue: "low");
             if (m.Contains("gemini-3-6")) return Support(new[] { "minimal", "low", "medium", "high" }, offValue: "minimal");
-            if (m.Contains("gemini-3-1")) return Support(new[] { "low", "medium", "high" }, offValue: "low");
-            if (m.Contains("gemini-3") && m.Contains("pro")) return Support(new[] { "low", "high" }, offValue: "low");
+            if (m.Contains("gemini-3-5")) return Support(new[] { "minimal", "low", "medium", "high" }, offValue: "minimal");
+            if (m.Contains("gemini-3-1"))
+            {
+                if (m.Contains("pro")) return Support(new[] { "low", "medium", "high" }, offValue: "low");
+                if (m.Contains("image")) return Support(new[] { "minimal", "high" }, offValue: "minimal");
+                return Support(new[] { "minimal", "low", "medium", "high" }, offValue: "minimal");
+            }
+
+            if (m.Contains("gemini-3"))
+            {
+                return m.Contains("pro")
+                    ? Support(new[] { "low", "high" }, offValue: "low")
+                    : Support(new[] { "minimal", "low", "medium", "high" }, offValue: "minimal");
+            }
 
             return null;
         }
@@ -349,6 +406,17 @@ namespace TxtAIEditor.Core.Services.LLM
             }
 
             if (m.StartsWith("gpt-5-4", StringComparison.Ordinal))
+            {
+                return Support(new[] { "none", "low", "medium", "high", "xhigh" });
+            }
+
+            if (m.StartsWith("gpt-5-6", StringComparison.Ordinal))
+            {
+                return Support(new[] { "none", "low", "medium", "high", "xhigh", "max" });
+            }
+
+            if (m.StartsWith("gpt-5-5", StringComparison.Ordinal) ||
+                m.StartsWith("gpt-5-2", StringComparison.Ordinal))
             {
                 return Support(new[] { "none", "low", "medium", "high", "xhigh" });
             }
@@ -391,9 +459,16 @@ namespace TxtAIEditor.Core.Services.LLM
                 (major == 4 && parts.Length >= 4 && (parts[1] == "opus" || parts[1] == "sonnet") &&
                  int.TryParse(parts[3], out int minor) && minor >= 6);
 
-            return adaptive
-                ? Support(new[] { "low", "medium", "high", "xhigh", "max" })
-                : null;
+            if (!adaptive) return null;
+
+            // Adaptive thinking does not imply every effort is accepted; the
+            // Haiku family stops at high while Opus/Sonnet expose the full range.
+            if (parts.Length >= 2 && parts[1] == "haiku")
+            {
+                return Support(new[] { "low", "medium", "high" });
+            }
+
+            return Support(new[] { "low", "medium", "high", "xhigh", "max" });
         }
 
         private static ThinkingSupport? GetCerebrasSupport(string model)
@@ -422,7 +497,8 @@ namespace TxtAIEditor.Core.Services.LLM
             string m = NormalizeModel(model);
             if (m.Length == 0) return null;
 
-            if (m.Contains("solar-mini") && !m.Contains("4-5"))
+            bool isSolarMini45 = m.Contains("solar-mini-4") || m.Contains("solar-mini4");
+            if (m.Contains("solar-mini") && !isSolarMini45)
             {
                 // Legacy solar-mini rejects reasoning_effort with HTTP 400.
                 return Ignore();

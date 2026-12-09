@@ -236,6 +236,14 @@ namespace TxtAIEditor.Core.Services.LLM
                     ["type"] = "disabled"
                 };
             }
+            else if (thinkingResolution.DisabledRequested && IsAnthropicModel(model))
+            {
+                // Claude models may enable thinking by default; disable it explicitly.
+                payloadDict["thinking"] = new Dictionary<string, object>
+                {
+                    ["type"] = "disabled"
+                };
+            }
 
             string jsonPayload = JsonSerializer.Serialize(payloadDict);
             using (var request = new HttpRequestMessage(HttpMethod.Post, requestUrl))
@@ -428,6 +436,14 @@ namespace TxtAIEditor.Core.Services.LLM
             }
             else if (thinkingResolution.DisabledRequested && IsDeepSeekOrGlm(model))
             {
+                payloadDict["thinking"] = new Dictionary<string, object>
+                {
+                    ["type"] = "disabled"
+                };
+            }
+            else if (thinkingResolution.DisabledRequested && IsAnthropicModel(model))
+            {
+                // Claude models may enable thinking by default; disable it explicitly.
                 payloadDict["thinking"] = new Dictionary<string, object>
                 {
                     ["type"] = "disabled"
@@ -893,14 +909,23 @@ namespace TxtAIEditor.Core.Services.LLM
             if (!string.IsNullOrEmpty(completion.SystemPrompt))
                 payload["system"] = BuildAnthropicCachedSystemPrompt(completion.SystemPrompt);
 
-            if (HasThinking && SupportsAdaptiveThinking(completion.Model))
+            LlmThinkingResolution anthropicThinking = LlmThinkingCapabilities.ResolveAnthropic(
+                completion.Model, LlmThinkingApiFormat.AnthropicMessages, _thinkingLevel);
+            if (SupportsAdaptiveThinking(completion.Model))
             {
-                payload["thinking"] = new { type = "adaptive" };
-                payload["output_config"] = new
+                if (anthropicThinking.HasEffort)
                 {
-                    effort = LlmThinkingCapabilities.ResolveAnthropic(
-                        completion.Model, LlmThinkingApiFormat.AnthropicMessages, _thinkingLevel).Effort ?? "high"
-                };
+                    payload["thinking"] = new { type = "adaptive" };
+                    payload["output_config"] = new
+                    {
+                        effort = anthropicThinking.Effort!
+                    };
+                }
+                else if (anthropicThinking.DisabledRequested)
+                {
+                    // Some Claude models enable thinking by default; turn it off explicitly.
+                    payload["thinking"] = new { type = "disabled" };
+                }
             }
             else if (HasThinking)
             {

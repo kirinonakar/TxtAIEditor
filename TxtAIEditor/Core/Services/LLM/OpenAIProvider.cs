@@ -27,13 +27,6 @@ namespace TxtAIEditor.Core.Services.LLM
             _providerName = providerName ?? "OpenAI";
         }
 
-        private static bool IsReasoningModel(string model)
-        {
-            if (string.IsNullOrEmpty(model)) return false;
-            string m = model.ToLowerInvariant();
-            return m.StartsWith("o1") || m.StartsWith("o3") || m.StartsWith("o4") || m.StartsWith("o5");
-        }
-
         private bool IsOpenAIService =>
             _providerName.Equals("OpenAI", StringComparison.OrdinalIgnoreCase) ||
             _providerName.Equals("OpenAI OAuth", StringComparison.OrdinalIgnoreCase) ||
@@ -523,7 +516,8 @@ namespace TxtAIEditor.Core.Services.LLM
 
             if (outputLimit > 0)
             {
-                string tokenField = IsReasoningModel(model) ? "max_completion_tokens" : "max_tokens";
+                // Reasoning models (o-series, GPT-5/6) reject the legacy max_tokens field.
+                string tokenField = reasoningModel ? "max_completion_tokens" : "max_tokens";
                 payload[tokenField] = outputLimit;
             }
 
