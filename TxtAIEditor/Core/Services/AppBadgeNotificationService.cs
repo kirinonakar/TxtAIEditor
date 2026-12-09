@@ -17,6 +17,8 @@ namespace TxtAIEditor.Core.Services
         private static IntPtr _windowHandle;
         private static ITaskbarList3? _taskbarList;
         private static IntPtr _overlayIcon;
+        private static int _completedCount;
+        private static bool _approvalPending;
 
         public static void InitializeProcessAppUserModelId()
         {
@@ -30,15 +32,32 @@ namespace TxtAIEditor.Core.Services
             lock (SyncRoot)
             {
                 _windowHandle = windowHandle;
+                _completedCount = 0;
+                _approvalPending = false;
             }
 
-            UpdateShellOverlayBadge(0);
+            RefreshShellOverlayBadge();
         }
 
         public static void UpdateBadge(int count)
         {
             ClearPackagedBadge();
-            UpdateShellOverlayBadge(count);
+            lock (SyncRoot)
+            {
+                _completedCount = Math.Max(0, count);
+            }
+
+            RefreshShellOverlayBadge();
+        }
+
+        public static void UpdateApprovalPending(bool pending)
+        {
+            lock (SyncRoot)
+            {
+                _approvalPending = pending;
+            }
+
+            RefreshShellOverlayBadge();
         }
 
         private static void ClearPackagedBadge()
@@ -53,7 +72,7 @@ namespace TxtAIEditor.Core.Services
             }
         }
 
-        private static void UpdateShellOverlayBadge(int count)
+        private static void RefreshShellOverlayBadge()
         {
             lock (SyncRoot)
             {
@@ -64,23 +83,27 @@ namespace TxtAIEditor.Core.Services
                         return;
                     }
 
-                    if (count <= 0)
+                    bool approvalPending = _approvalPending;
+                    int completedCount = _completedCount;
+                    if (!approvalPending && completedCount <= 0)
                     {
                         _taskbarList?.SetOverlayIcon(_windowHandle, IntPtr.Zero, null);
                         DestroyCurrentOverlayIcon();
                         return;
                     }
 
-                    IntPtr icon = CreateBadgeIcon(count);
+                    IntPtr icon = approvalPending ? CreateApprovalPendingIcon() : CreateBadgeIcon(completedCount);
                     if (icon == IntPtr.Zero)
                     {
                         return;
                     }
 
-                    string description = string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0} background agent session(s) completed",
-                        count);
+                    string description = approvalPending
+                        ? "Agent approval pending"
+                        : string.Format(
+                            CultureInfo.InvariantCulture,
+                            "{0} background agent session(s) completed",
+                            completedCount);
                     int hr = _taskbarList?.SetOverlayIcon(_windowHandle, icon, description) ?? -1;
                     if (hr < 0)
                     {
@@ -138,7 +161,34 @@ namespace TxtAIEditor.Core.Services
 
         private static IntPtr CreateBadgeIcon(int count)
         {
-            int[] pixels = CreateBadgePixels(count);
+            return CreateIconFromPixels(CreateBadgePixels(
+                FormatOverlayLabel(count),
+                220,
+                38,
+                38,
+                153,
+                27,
+                27,
+                0x00FFFFFF));
+        }
+
+        private static IntPtr CreateApprovalPendingIcon()
+        {
+            // Amber badge with a dark exclamation mark so it is distinguishable from the
+            // red completed-session badge on both light and dark taskbars.
+            return CreateIconFromPixels(CreateBadgePixels(
+                "!",
+                250,
+                204,
+                21,
+                202,
+                138,
+                4,
+                0x00303030));
+        }
+
+        private static IntPtr CreateIconFromPixels(int[] pixels)
+        {
             IntPtr screenDc = GetDC(IntPtr.Zero);
             IntPtr colorBitmap = IntPtr.Zero;
             IntPtr maskBitmap = IntPtr.Zero;
@@ -224,7 +274,15 @@ namespace TxtAIEditor.Core.Services
             }
         }
 
-        private static int[] CreateBadgePixels(int count)
+        private static int[] CreateBadgePixels(
+            string label,
+            byte fillRed,
+            byte fillGreen,
+            byte fillBlue,
+            byte edgeRed,
+            byte edgeGreen,
+            byte edgeBlue,
+            int textColor)
         {
             var pixels = new int[IconSize * IconSize];
             const double center = (IconSize - 1) / 2.0;
@@ -249,13 +307,13 @@ namespace TxtAIEditor.Core.Services
                     bool edge = distance > radius - 1.2;
                     pixels[(y * IconSize) + x] = PackColor(
                         alpha,
-                        edge ? (byte)153 : (byte)220,
-                        edge ? (byte)27 : (byte)38,
-                        edge ? (byte)27 : (byte)38);
+                        edge ? edgeRed : fillRed,
+                        edge ? edgeGreen : fillGreen,
+                        edge ? edgeBlue : fillBlue);
                 }
             }
 
-            DrawLabel(pixels, FormatOverlayLabel(count));
+            DrawLabel(pixels, label, textColor);
             return pixels;
         }
 
@@ -274,7 +332,7 @@ namespace TxtAIEditor.Core.Services
             return "20+";
         }
 
-        private static void DrawLabel(int[] pixels, string label)
+        private static void DrawLabel(int[] pixels, string label, int textColor)
         {
             IntPtr screenDc = GetDC(IntPtr.Zero);
             IntPtr textDc = CreateCompatibleDC(screenDc);
@@ -318,7 +376,7 @@ namespace TxtAIEditor.Core.Services
                 Marshal.Copy(blackPixels, 0, bits, pixelCount);
 
                 SetBkMode(textDc, TRANSPARENT);
-                SetTextColor(textDc, 0x00FFFFFF);
+                SetTextColor(textDc, unchecked((uint)textColor));
 
                 int fontHeight = label.Length <= 1 ? -20 : label.Length <= 2 ? -15 : -11;
                 font = CreateFontW(
@@ -344,6 +402,10 @@ namespace TxtAIEditor.Core.Services
                 int[] textPixelArray = new int[pixelCount];
                 Marshal.Copy(bits, textPixelArray, 0, pixelCount);
 
+                int textRed = (textColor >> 16) & 0xFF;
+                int textGreen = (textColor >> 8) & 0xFF;
+                int textBlue = textColor & 0xFF;
+
                 for (int i = 0; i < pixelCount; i++)
                 {
                     int textPixel = textPixelArray[i];
@@ -356,9 +418,9 @@ namespace TxtAIEditor.Core.Services
                         byte gOrig = (byte)((origPixel >> 8) & 0xFF);
                         byte bOrig = (byte)(origPixel & 0xFF);
 
-                        int rNew = rOrig + ((255 - rOrig) * L) / 255;
-                        int gNew = gOrig + ((255 - gOrig) * L) / 255;
-                        int bNew = bOrig + ((255 - bOrig) * L) / 255;
+                        int rNew = rOrig + ((textRed - rOrig) * L) / 255;
+                        int gNew = gOrig + ((textGreen - gOrig) * L) / 255;
+                        int bNew = bOrig + ((textBlue - bOrig) * L) / 255;
                         int aNew = Math.Max(aOrig, L);
 
                         pixels[i] = PackColor((byte)aNew, (byte)rNew, (byte)gNew, (byte)bNew);

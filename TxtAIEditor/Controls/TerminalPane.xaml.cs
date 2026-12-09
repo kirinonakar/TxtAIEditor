@@ -23,7 +23,7 @@ namespace TxtAIEditor.Controls
     {
         private const int MaximumPendingOutputLength = 1_000_000;
         private const int MaximumOutputBatchLength = 16 * 1024;
-        private static readonly TimeSpan TerminalPageReadyTimeout = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan TerminalPageReadyTimeout = TimeSpan.FromSeconds(15);
 
         public event Action<Windows.System.VirtualKey>? FunctionKeyShortcutPressed;
 
@@ -46,6 +46,7 @@ namespace TxtAIEditor.Controls
         private bool _webViewInitializing;
         private bool _resizeQueued;
         private bool _themeUpdateQueued;
+        private long _lastRendererRecoveryTick;
         private string _terminalProfileId = "PowerShell";
         private string _terminalFontFamily = "Consolas";
         private double _terminalFontSize = 13.0;
@@ -59,7 +60,7 @@ namespace TxtAIEditor.Controls
             _outputFlushTimer.IsRepeating = true;
             _outputFlushTimer.Tick += OnOutputFlushTick;
             TerminalSessionsList.ItemsSource = _terminalSessions;
-            Unloaded += OnUnloaded;
+            Loaded += OnLoaded;
             ActualThemeChanged += OnActualThemeChanged;
         }
 
@@ -475,6 +476,23 @@ namespace TxtAIEditor.Controls
             }
         }
 
+        private void RequestTerminalRendererRecovery()
+        {
+            if (_webViewReady || _webViewInitializing || !HasSessions)
+            {
+                return;
+            }
+
+            long now = Environment.TickCount64;
+            if (now - _lastRendererRecoveryTick < 5000)
+            {
+                return;
+            }
+
+            _lastRendererRecoveryTick = now;
+            _ = EnsureTerminalWebViewAsync();
+        }
+
         private async Task LoadTerminalPageAsync()
         {
             if (TerminalWebView.CoreWebView2 == null)
@@ -548,7 +566,21 @@ namespace TxtAIEditor.Controls
 
                 if (type.Equals("ready", StringComparison.OrdinalIgnoreCase))
                 {
+                    // The renderer can be reloaded (renderer restart or page reload). Re-sync the
+                    // active session instead of trusting a stale ready flag on this side.
+                    _webViewReady = true;
                     _terminalPageReady?.TrySetResult(true);
+                    _dispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (!HasSessions)
+                        {
+                            return;
+                        }
+
+                        UpdateAllTerminalThemes();
+                        PostActiveSession();
+                        QueueEmbeddedTerminalResize();
+                    });
                     return;
                 }
 
@@ -690,8 +722,10 @@ namespace TxtAIEditor.Controls
 
             if (queueTimerStart && !_dispatcherQueue.TryEnqueue(() =>
             {
+                bool rendererReady;
                 lock (_outputLock)
                 {
+                    rendererReady = _webViewReady;
                     if ((_pendingOutputLength > 0 || _outputReplayPending) && _webViewReady)
                     {
                         _outputFlushTimer.Start();
@@ -700,6 +734,11 @@ namespace TxtAIEditor.Controls
                     {
                         _outputFlushStartQueued = false;
                     }
+                }
+
+                if (!rendererReady)
+                {
+                    RequestTerminalRendererRecovery();
                 }
             }))
             {
@@ -1181,9 +1220,18 @@ namespace TxtAIEditor.Controls
             });
         }
 
-        private void OnUnloaded(object sender, RoutedEventArgs e)
+        private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            StopAllSessions();
+            // Sessions used to be stopped from Unloaded, which fires on ordinary visual-tree reloads.
+            // That killed live shells, leaving an empty PowerShell pane and making cmd report a
+            // broken console pipe. Sessions now live until the panel or window is closed explicitly.
+            if (!HasSessions || !_webViewReady)
+            {
+                return;
+            }
+
+            QueueEmbeddedTerminalResize();
+            PostActiveSession();
         }
 
         private void OnTerminalWebViewSizeChanged(object sender, SizeChangedEventArgs e)

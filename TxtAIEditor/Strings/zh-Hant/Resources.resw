@@ -3961,6 +3961,12 @@
   <data name="AgentCompletedSessionsBadgeTooltip" xml:space="preserve">
     <value>已完成 {0:N0} 個背景工作階段</value>
   </data>
+  <data name="AgentApprovalPendingBadgeText" xml:space="preserve">
+    <value>等待核准</value>
+  </data>
+  <data name="AgentApprovalPendingBadgeTooltip" xml:space="preserve">
+    <value>代理程式正在等待你的核准。</value>
+  </data>
   <data name="AgentOpenSessionUntitled" xml:space="preserve">
     <value>新會話</value>
   </data>

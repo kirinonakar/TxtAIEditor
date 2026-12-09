@@ -307,6 +307,13 @@ namespace TxtAIEditor.Controls
                 TrackFileEditAsync,
                 action => uiDispatcher.RunAsync(action),
                 action => uiDispatcher.RunAsync(action));
+
+            void ApplyApprovalPending(bool pending)
+            {
+                AppBadgeNotificationService.UpdateApprovalPending(pending);
+                _ = uiDispatcher.RunAsync(() => agentPane.SetApprovalPending(pending));
+            }
+
             var confirmationController = new AgentConfirmationController(
                 settingsService,
                 agentPane,
@@ -315,7 +322,8 @@ namespace TxtAIEditor.Controls
                 async action => await uiDispatcher.RunAsync(action),
                 callbacks.AppendActivity,
                 getString,
-                callbacks.GetActiveRunContext);
+                callbacks.GetActiveRunContext,
+                ApplyApprovalPending);
             var planController = new AgentPlanController(
                 callbacks.GetActiveRunContext,
                 confirmationController,

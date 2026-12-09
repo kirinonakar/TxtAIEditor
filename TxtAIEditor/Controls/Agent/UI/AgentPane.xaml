@@ -303,6 +303,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <FontIcon Glyph="&#xE8BD;"
                           FontSize="13"
@@ -316,6 +317,26 @@
                            TextWrapping="NoWrap"
                            TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center"/>
+                <Border x:Name="AgentApprovalPendingBadge"
+                        Grid.Column="2"
+                        Height="18"
+                        Padding="8,0"
+                        CornerRadius="9"
+                        Background="#FACC15"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <FontIcon Glyph="&#xE7BA;"
+                                  FontSize="9"
+                                  Foreground="#1F2937"
+                                  VerticalAlignment="Center"/>
+                        <TextBlock x:Name="AgentApprovalPendingBadgeText"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="#1F2937"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
             </Grid>
         </Border>
 

@@ -4003,6 +4003,12 @@ Plan: {0}</value>
   <data name="AgentCompletedSessionsBadgeTooltip" xml:space="preserve">
     <value>{0:N0} background session(s) completed</value>
   </data>
+  <data name="AgentApprovalPendingBadgeText" xml:space="preserve">
+    <value>Approval pending</value>
+  </data>
+  <data name="AgentApprovalPendingBadgeTooltip" xml:space="preserve">
+    <value>The agent is waiting for your approval.</value>
+  </data>
   <data name="AgentOpenSessionUntitled" xml:space="preserve">
     <value>New session</value>
   </data>

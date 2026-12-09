@@ -366,6 +366,10 @@ namespace TxtAIEditor.Controls
             string newSessionButtonText = getString("AgentNewSessionButton", "새 세션");
             ToolTipService.SetToolTip(AgentRewindSessionButton, getString("AgentRewindSessionTooltip", "이전 프롬프트 입력 전으로 되감기"));
             ToolTipService.SetToolTip(AgentOpenSessionsButton, getString("AgentOpenSessionsTooltip", "열린 세션"));
+            AgentApprovalPendingBadgeText.Text = getString("AgentApprovalPendingBadgeText", "승인 대기");
+            string approvalPendingTooltip = getString("AgentApprovalPendingBadgeTooltip", "에이전트가 사용자 승인을 기다리고 있습니다.");
+            ToolTipService.SetToolTip(AgentApprovalPendingBadge, approvalPendingTooltip);
+            AutomationProperties.SetName(AgentApprovalPendingBadge, approvalPendingTooltip);
             AgentOpenSessionsTitleText.Text = getString("AgentOpenSessionsTitle", "열린 세션");
             AgentCloseAllOpenSessionsButton.Content = getString("AgentOpenSessionsCloseAllText", "모두 닫기");
             ToolTipService.SetToolTip(AgentHistoryButton, getString("AgentHistoryTooltip", "세션 히스토리"));
@@ -442,6 +446,11 @@ namespace TxtAIEditor.Controls
             string text = title ?? string.Empty;
             AgentSessionTitleText.Text = text;
             ToolTipService.SetToolTip(AgentSessionTitleText, text);
+        }
+
+        public void SetApprovalPending(bool pending)
+        {
+            AgentApprovalPendingBadge.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void UpdateRewindSessionButtonEnabled()

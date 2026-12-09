@@ -4003,6 +4003,12 @@
   <data name="AgentCompletedSessionsBadgeTooltip" xml:space="preserve">
     <value>완료된 백그라운드 세션 {0:N0}개</value>
   </data>
+  <data name="AgentApprovalPendingBadgeText" xml:space="preserve">
+    <value>승인 대기</value>
+  </data>
+  <data name="AgentApprovalPendingBadgeTooltip" xml:space="preserve">
+    <value>에이전트가 사용자 승인을 기다리고 있습니다.</value>
+  </data>
   <data name="AgentOpenSessionUntitled" xml:space="preserve">
     <value>새 세션</value>
   </data>

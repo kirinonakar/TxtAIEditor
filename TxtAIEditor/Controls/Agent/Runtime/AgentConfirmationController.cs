@@ -17,6 +17,7 @@ namespace TxtAIEditor.Controls
         private readonly Action<string> _appendActivity;
         private readonly Func<string, string, string> _getString;
         private readonly Func<AgentRunContext?> _activeRunContextProvider;
+        private readonly Action<bool> _approvalPendingChanged;
         private readonly SemaphoreSlim _approvalGate = new(1, 1);
         private TaskCompletionSource<bool>? _diffApprovalTcs;
         private string? _approvalSessionId;
@@ -35,7 +36,8 @@ namespace TxtAIEditor.Controls
             Func<Func<Task<bool>>, Task<bool>> runOnUIThreadAsync,
             Action<string> appendActivity,
             Func<string, string, string> getString,
-            Func<AgentRunContext?> activeRunContextProvider)
+            Func<AgentRunContext?> activeRunContextProvider,
+            Action<bool> approvalPendingChanged)
         {
             _settingsService = settingsService;
             _agentPane = agentPane;
@@ -45,6 +47,7 @@ namespace TxtAIEditor.Controls
             _appendActivity = appendActivity;
             _getString = getString;
             _activeRunContextProvider = activeRunContextProvider;
+            _approvalPendingChanged = approvalPendingChanged;
         }
 
         public void ApprovePending()
@@ -68,6 +71,7 @@ namespace TxtAIEditor.Controls
                 _approvalSessionId = sessionId;
                 _diffApprovalTcs = approval;
                 using var registration = cancellationToken.Register(() => approval.TrySetCanceled(cancellationToken));
+                _approvalPendingChanged(true);
                 show();
                 return await approval.Task;
             }
@@ -75,6 +79,7 @@ namespace TxtAIEditor.Controls
             {
                 _diffApprovalTcs = null;
                 _approvalSessionId = null;
+                _approvalPendingChanged(false);
                 _agentPane.HideDiffConfirm();
                 _approvalGate.Release();
             }

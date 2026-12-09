@@ -26,6 +26,8 @@ namespace TxtAIEditor.Core.Services
 
         private readonly object _disposeLock = new object();
         private readonly CancellationTokenSource _readCancellation = new CancellationTokenSource();
+        private readonly SemaphoreSlim _writeLock = new SemaphoreSlim(1, 1);
+        private readonly Decoder _outputDecoder = Encoding.UTF8.GetDecoder();
         private readonly SafeFileHandle _inputWrite;
         private readonly SafeFileHandle _outputRead;
         private readonly FileStream _inputWriter;
@@ -216,22 +218,47 @@ namespace TxtAIEditor.Core.Services
 
         public async Task WriteAsync(string data)
         {
-            if (_disposed || string.IsNullOrEmpty(data))
+            if (string.IsNullOrEmpty(data))
+            {
+                return;
+            }
+
+            byte[] bytes = Encoding.UTF8.GetBytes(data);
+            try
+            {
+                await _writeLock.WaitAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException)
             {
                 return;
             }
 
             try
             {
-                byte[] bytes = Encoding.UTF8.GetBytes(data);
+                if (_disposed)
+                {
+                    return;
+                }
+
                 await _inputWriter.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
                 await _inputWriter.FlushAsync().ConfigureAwait(false);
             }
-            catch (ObjectDisposedException) when (_disposed)
+            catch (ObjectDisposedException)
             {
             }
-            catch (IOException) when (_disposed)
+            catch (IOException ex)
             {
+                Debug.WriteLine($"ConPTY write failed: {ex.Message}");
+            }
+            finally
+            {
+                try
+                {
+                    _writeLock.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
         }
 
@@ -267,18 +294,22 @@ namespace TxtAIEditor.Core.Services
                 }
 
                 _disposed = true;
-                _readCancellation.Cancel();
 
-                try { _inputWriter.Dispose(); } catch { }
-                try { _outputReader.Dispose(); } catch { }
-                try { _inputWrite.Dispose(); } catch { }
-                try { _outputRead.Dispose(); } catch { }
-
+                // Close the session before the pipe handles. The read loop keeps draining the final
+                // frame while ClosePseudoConsole runs, so conhost and the hosted shell shut down in
+                // order instead of writing into a pipe that was already closed here.
                 if (_pseudoConsole != IntPtr.Zero)
                 {
                     ClosePseudoConsole(_pseudoConsole);
                     _pseudoConsole = IntPtr.Zero;
                 }
+
+                _readCancellation.Cancel();
+
+                try { _outputReader.Dispose(); } catch { }
+                try { _outputRead.Dispose(); } catch { }
+                try { _inputWriter.Dispose(); } catch { }
+                try { _inputWrite.Dispose(); } catch { }
 
                 try
                 {
@@ -295,6 +326,7 @@ namespace TxtAIEditor.Core.Services
 
                 try { Process.Dispose(); } catch { }
                 _readCancellation.Dispose();
+                _writeLock.Dispose();
             }
         }
 
@@ -303,6 +335,7 @@ namespace TxtAIEditor.Core.Services
             _ = Task.Run(async () =>
             {
                 var buffer = new byte[8192];
+                var charBuffer = new char[Encoding.UTF8.GetMaxCharCount(buffer.Length)];
                 while (!_readCancellation.IsCancellationRequested)
                 {
                     int read;
@@ -329,8 +362,22 @@ namespace TxtAIEditor.Core.Services
                         break;
                     }
 
-                    string text = Encoding.UTF8.GetString(buffer, 0, read);
-                    onOutput(text);
+                    // Decode incrementally: a multi-byte sequence can be split across two reads.
+                    int charCount = _outputDecoder.GetChars(buffer, 0, read, charBuffer, 0);
+                    if (charCount == 0)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        onOutput(new string(charBuffer, 0, charCount));
+                    }
+                    catch (Exception ex)
+                    {
+                        // A failing consumer must not stop the loop and leave the shell silent.
+                        Debug.WriteLine($"ConPTY output handler failed: {ex.Message}");
+                    }
                 }
             });
         }

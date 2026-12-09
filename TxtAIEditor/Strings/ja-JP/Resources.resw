@@ -3961,6 +3961,12 @@
   <data name="AgentCompletedSessionsBadgeTooltip" xml:space="preserve">
     <value>完了したバックグラウンド セッション {0:N0} 件</value>
   </data>
+  <data name="AgentApprovalPendingBadgeText" xml:space="preserve">
+    <value>承認待ち</value>
+  </data>
+  <data name="AgentApprovalPendingBadgeTooltip" xml:space="preserve">
+    <value>エージェントがユーザーの承認を待っています。</value>
+  </data>
   <data name="AgentOpenSessionUntitled" xml:space="preserve">
     <value>新規セッション</value>
   </data>
