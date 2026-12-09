@@ -32,8 +32,6 @@ namespace TxtAIEditor.Core.Services.LLM
             new Regex(@"<\|channel\>thought(.*?)(?:<channel\|>|$)", RegexOptions.Singleline | RegexOptions.IgnoreCase)
         };
 
-        private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
-
         public GeminiProvider(ILocalizationService localizationService, bool verbose = false, string thinkingLevel = "", string providerName = "Gemini")
         {
             _localizationService = localizationService;
@@ -369,26 +367,12 @@ namespace TxtAIEditor.Core.Services.LLM
             };
             LlmRequestTuning.SetTemperature(generationConfigDict, 0.5);
 
-            if (HasThinking)
+            LlmThinkingResolution thinking = LlmThinkingCapabilities.ResolveGemini(model, _thinkingLevel);
+            if (thinking.HasEffort)
             {
-                string levelStr = LlmThinkingLevelMapper.Normalize(_thinkingLevel).ToUpperInvariant();
-                if (model.Contains("gemma", StringComparison.OrdinalIgnoreCase) && levelStr == "LOW")
-                {
-                    levelStr = "MINIMAL";
-                }
-                else if (levelStr == "MINIMAL" && model.Contains("pro", StringComparison.OrdinalIgnoreCase))
-                {
-                    // Gemini Pro models only accept low/high thinking levels.
-                    levelStr = "LOW";
-                }
-                else if (levelStr == "XHIGH" || levelStr == "MAX")
-                {
-                    levelStr = "HIGH";
-                }
-
                 generationConfigDict["thinkingConfig"] = new Dictionary<string, object>
                 {
-                    ["thinkingLevel"] = levelStr
+                    ["thinkingLevel"] = thinking.Effort!.ToUpperInvariant()
                 };
             }
 

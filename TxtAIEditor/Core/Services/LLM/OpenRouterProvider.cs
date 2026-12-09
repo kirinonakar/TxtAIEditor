@@ -25,8 +25,6 @@ namespace TxtAIEditor.Core.Services.LLM
             _providerName = providerName ?? "OpenRouter";
         }
 
-        private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
-
         private Task<(int context, int output)> GetTokenLimitsAsync(string model, CancellationToken cancellationToken) =>
             GetCatalogTokenLimitsAsync(_providerName, model, cancellationToken, bestLimits: true);
 
@@ -127,18 +125,13 @@ namespace TxtAIEditor.Core.Services.LLM
                 payloadDict["max_tokens"] = outputLimit;
             }
 
-            if (HasThinking)
+            LlmThinkingResolution thinking = LlmThinkingCapabilities.ResolveOpenRouter(
+                model, LlmThinkingApiFormat.ChatCompletions, _thinkingLevel);
+            if (thinking.HasEffort)
             {
                 payloadDict["reasoning"] = new Dictionary<string, object>
                 {
-                    ["effort"] = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel)
-                };
-            }
-            else if (LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
-            {
-                payloadDict["reasoning"] = new Dictionary<string, object>
-                {
-                    ["effort"] = "none"
+                    ["effort"] = thinking.Effort!
                 };
             }
 
@@ -336,21 +329,9 @@ namespace TxtAIEditor.Core.Services.LLM
                    model.Contains("moonshot", StringComparison.OrdinalIgnoreCase);
         }
 
-        private string? GetResponsesReasoningEffort(string model)
-        {
-            if (HasThinking)
-            {
-                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel);
-                return effort.Equals("xhigh", StringComparison.OrdinalIgnoreCase) ||
-                       effort.Equals("max", StringComparison.OrdinalIgnoreCase)
-                    ? "high"
-                    : effort;
-            }
-
-            return LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel)
-                ? "none"
-                : null;
-        }
+        private string? GetResponsesReasoningEffort(string model) =>
+            LlmThinkingCapabilities.ResolveOpenRouter(
+                model, LlmThinkingApiFormat.Responses, _thinkingLevel).Effort;
 
         private static void ConfigureOpenRouterRequest(HttpRequestMessage request, string? sessionId = null)
         {

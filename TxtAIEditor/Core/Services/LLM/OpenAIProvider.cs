@@ -34,8 +34,6 @@ namespace TxtAIEditor.Core.Services.LLM
             return m.StartsWith("o1") || m.StartsWith("o3") || m.StartsWith("o4") || m.StartsWith("o5");
         }
 
-        private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
-
         private bool IsOpenAIService =>
             _providerName.Equals("OpenAI", StringComparison.OrdinalIgnoreCase) ||
             _providerName.Equals("OpenAI OAuth", StringComparison.OrdinalIgnoreCase) ||
@@ -512,25 +510,27 @@ namespace TxtAIEditor.Core.Services.LLM
                 return;
             }
 
-            LlmRequestTuning.SetTemperature(payload, IsKimiModel(model) ? 1.0 : 0.5);
+            LlmThinkingResolution thinking = LlmThinkingCapabilities.ResolveOpenAI(
+                _providerName, model, LlmThinkingApiFormat.ChatCompletions, _thinkingLevel);
+            bool reasoningModel = LlmThinkingCapabilities.IsKnownOpenAIReasoningModel(_providerName, model);
+
+            // OpenAI reasoning models reject sampling parameters, so temperature is
+            // dropped automatically instead of relying on the user to disable it.
+            if (!reasoningModel)
+            {
+                LlmRequestTuning.SetTemperature(payload, IsKimiModel(model) ? 1.0 : 0.5);
+            }
+
             if (outputLimit > 0)
             {
                 string tokenField = IsReasoningModel(model) ? "max_completion_tokens" : "max_tokens";
                 payload[tokenField] = outputLimit;
             }
-            if (HasThinking)
+
+            // Chat Completions uses the flat reasoning_effort field, not reasoning.effort.
+            if (thinking.HasEffort)
             {
-                payload["reasoning"] = new Dictionary<string, object>
-                {
-                    ["effort"] = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel, supportsMinimal: !IsReasoningModel(model))
-                };
-            }
-            else if (LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
-            {
-                payload["reasoning"] = new Dictionary<string, object>
-                {
-                    ["effort"] = "none"
-                };
+                payload["reasoning_effort"] = thinking.Effort!;
             }
         }
 
@@ -554,21 +554,9 @@ namespace TxtAIEditor.Core.Services.LLM
                 });
         }
 
-        private string? GetResponsesReasoningEffort(string model)
-        {
-            if (HasThinking)
-            {
-                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel, supportsMinimal: !IsReasoningModel(model));
-                return effort.Equals("xhigh", StringComparison.OrdinalIgnoreCase) ||
-                       effort.Equals("max", StringComparison.OrdinalIgnoreCase)
-                    ? "high"
-                    : effort;
-            }
-
-            return LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel)
-                ? "none"
-                : null;
-        }
+        private string? GetResponsesReasoningEffort(string model) =>
+            LlmThinkingCapabilities.ResolveOpenAI(
+                _providerName, model, LlmThinkingApiFormat.Responses, _thinkingLevel).Effort;
 
 
     }

@@ -229,33 +229,7 @@ namespace TxtAIEditor.Core.Services.LLM
 
         private static string? GetReasoningEffort(string model, string thinkingLevel)
         {
-            if (model.Contains("solar-mini", StringComparison.OrdinalIgnoreCase))
-            {
-                // solar-mini does not accept reasoning_effort; sending it returns HTTP 400.
-                return null;
-            }
-
-            string level = LlmThinkingLevelMapper.Normalize(thinkingLevel);
-            if (level == LlmThinkingLevelMapper.DefaultLevel)
-            {
-                return null;
-            }
-
-            if (LlmThinkingLevelMapper.IsThinkingOff(level))
-            {
-                return "minimal";
-            }
-
-            if (level == "xhigh" || level == "max")
-            {
-                return "high";
-            }
-
-            return level switch
-            {
-                "minimal" or "low" or "medium" or "high" => level,
-                _ => null
-            };
+            return LlmThinkingCapabilities.ResolveUpstage(model, thinkingLevel).Effort;
         }
 
 

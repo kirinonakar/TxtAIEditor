@@ -29,12 +29,9 @@ namespace TxtAIEditor.Core.Services.LLM
 
         private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
 
-        private string GetReasoningEffort()
-        {
-            // Ollama reasoning effort accepts none/low/medium/high, so "minimal" is sent as "low".
-            string level = LlmThinkingLevelMapper.MapEffort(string.Empty, _thinkingLevel, supportsMinimal: false);
-            return level == "xhigh" || level == "max" ? "high" : level;
-        }
+        private string GetReasoningEffort(string model, LlmThinkingApiFormat api) =>
+            // Ollama exposes the levels defined by each model, so the selected level is forwarded as-is.
+            LlmThinkingCapabilities.ResolveOllama(model, api, _thinkingLevel).Effort ?? "high";
 
         private async Task<(int context, int output)> GetTokenLimitsAsync(string model, CancellationToken cancellationToken)
         {
@@ -134,7 +131,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 ["stream"] = true
             };
             LlmRequestTuning.SetTemperature(payloadDict, 0.5);
-            AddResponsesReasoning(payloadDict);
+            AddResponsesReasoning(payloadDict, model);
             AddResponsesTools(payloadDict, tools);
 
             string jsonPayload = JsonSerializer.Serialize(payloadDict);
@@ -348,7 +345,7 @@ namespace TxtAIEditor.Core.Services.LLM
             {
                 payloadDict["reasoning"] = new Dictionary<string, object>
                 {
-                    ["effort"] = GetReasoningEffort()
+                    ["effort"] = GetReasoningEffort(model, LlmThinkingApiFormat.ChatCompletions)
                 };
             }
             else if (LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
@@ -579,13 +576,13 @@ namespace TxtAIEditor.Core.Services.LLM
             return sb.Length > 0 ? sb.ToString() : null;
         }
 
-        private void AddResponsesReasoning(Dictionary<string, object> payloadDict)
+        private void AddResponsesReasoning(Dictionary<string, object> payloadDict, string model)
         {
             if (HasThinking)
             {
                 payloadDict["reasoning"] = new Dictionary<string, object>
                 {
-                    ["effort"] = GetReasoningEffort()
+                    ["effort"] = GetReasoningEffort(model, LlmThinkingApiFormat.Responses)
                 };
             }
             else if (LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))

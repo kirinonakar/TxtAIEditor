@@ -215,6 +215,8 @@ namespace TxtAIEditor.Core.Services.LLM
                 payloadDict["tools"] = toolsList;
             }
 
+            LlmThinkingResolution thinkingResolution = LlmThinkingCapabilities.ResolveOpenCode(
+                _providerName, model, LlmThinkingApiFormat.ChatCompletions, _thinkingLevel);
             if (IsHy3Model(model))
             {
                 string? hy3Effort = MapHy3ThinkingLevel(_thinkingLevel);
@@ -223,16 +225,11 @@ namespace TxtAIEditor.Core.Services.LLM
                     payloadDict["reasoning_effort"] = hy3Effort;
                 }
             }
-            else if (HasThinking)
+            else if (thinkingResolution.HasEffort)
             {
-                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel, supportsMinimal: IsGptModel(model));
-                if (effort == "xhigh" && IsDeepSeekOrGlm(model))
-                {
-                    effort = "max";
-                }
-                payloadDict["reasoning_effort"] = effort;
+                payloadDict["reasoning_effort"] = thinkingResolution.Effort!;
             }
-            else if (IsDeepSeekOrGlm(model) && LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
+            else if (thinkingResolution.DisabledRequested && IsDeepSeekOrGlm(model))
             {
                 payloadDict["thinking"] = new Dictionary<string, object>
                 {
@@ -415,6 +412,8 @@ namespace TxtAIEditor.Core.Services.LLM
                 payloadDict["tools"] = toolsList;
             }
 
+            LlmThinkingResolution thinkingResolution = LlmThinkingCapabilities.ResolveOpenCode(
+                _providerName, model, LlmThinkingApiFormat.ChatCompletions, _thinkingLevel);
             if (IsHy3Model(model))
             {
                 string? hy3Effort = MapHy3ThinkingLevel(_thinkingLevel);
@@ -423,16 +422,11 @@ namespace TxtAIEditor.Core.Services.LLM
                     payloadDict["reasoning_effort"] = hy3Effort;
                 }
             }
-            else if (HasThinking)
+            else if (thinkingResolution.HasEffort)
             {
-                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel, supportsMinimal: IsGptModel(model));
-                if (effort == "xhigh" && IsDeepSeekOrGlm(model))
-                {
-                    effort = "max";
-                }
-                payloadDict["reasoning_effort"] = effort;
+                payloadDict["reasoning_effort"] = thinkingResolution.Effort!;
             }
-            else if (IsDeepSeekOrGlm(model) && LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel))
+            else if (thinkingResolution.DisabledRequested && IsDeepSeekOrGlm(model))
             {
                 payloadDict["thinking"] = new Dictionary<string, object>
                 {
@@ -904,12 +898,8 @@ namespace TxtAIEditor.Core.Services.LLM
                 payload["thinking"] = new { type = "adaptive" };
                 payload["output_config"] = new
                 {
-                    effort = LlmThinkingLevelMapper.MapEffort(completion.Model, _thinkingLevel, supportsMinimal: false) switch
-                    {
-                        "low" => "low",
-                        "medium" => "medium",
-                        _ => "high"
-                    }
+                    effort = LlmThinkingCapabilities.ResolveAnthropic(
+                        completion.Model, LlmThinkingApiFormat.AnthropicMessages, _thinkingLevel).Effort ?? "high"
                 };
             }
             else if (HasThinking)
@@ -981,24 +971,9 @@ namespace TxtAIEditor.Core.Services.LLM
                    model.Contains("moonshot", StringComparison.OrdinalIgnoreCase);
         }
 
-        private string? GetResponsesReasoningEffort(string model)
-        {
-            if (HasThinking)
-            {
-                string effort = LlmThinkingLevelMapper.MapEffort(model, _thinkingLevel, supportsMinimal: IsGptModel(model));
-                if (effort.Equals("xhigh", StringComparison.OrdinalIgnoreCase) ||
-                    effort.Equals("max", StringComparison.OrdinalIgnoreCase))
-                {
-                    return "high";
-                }
-
-                return effort;
-            }
-
-            return LlmThinkingLevelMapper.IsThinkingOff(_thinkingLevel)
-                ? "none"
-                : null;
-        }
+        private string? GetResponsesReasoningEffort(string model) =>
+            LlmThinkingCapabilities.ResolveOpenCode(
+                _providerName, model, LlmThinkingApiFormat.Responses, _thinkingLevel).Effort;
 
         private static List<object> BuildAnthropicTools(IReadOnlyList<LlmTool> tools)
         {

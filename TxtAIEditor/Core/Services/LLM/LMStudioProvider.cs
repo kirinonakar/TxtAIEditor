@@ -27,9 +27,9 @@ namespace TxtAIEditor.Core.Services.LLM
 
         private string GetReasoningEffort()
         {
-            // LM Studio models accept none/low/medium/high, so "minimal" is sent as "low".
-            string level = LlmThinkingLevelMapper.MapEffort(string.Empty, _thinkingLevel, supportsMinimal: false);
-            return level == "xhigh" || level == "max" ? "high" : level;
+            // LM Studio exposes off/low/medium/high; minimal and above-high are
+            // resolved to the closest supported level.
+            return LlmThinkingCapabilities.ResolveLMStudio(_thinkingLevel).Effort ?? "high";
         }
 
         private void AddReasoning(Dictionary<string, object> payloadDict)

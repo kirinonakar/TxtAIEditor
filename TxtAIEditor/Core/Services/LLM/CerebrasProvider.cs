@@ -465,38 +465,7 @@ namespace TxtAIEditor.Core.Services.LLM
 
         private static string? GetReasoningEffort(string model, string thinkingLevel)
         {
-            string level = LlmThinkingLevelMapper.Normalize(thinkingLevel);
-            if (level == LlmThinkingLevelMapper.DefaultLevel)
-            {
-                return null;
-            }
-
-            if (LlmThinkingLevelMapper.IsThinkingOff(level))
-            {
-                return IsGptOssModel(model) ? null : "none";
-            }
-
-            if (level == LlmThinkingLevelMapper.MinimalLevel)
-            {
-                // Cerebras only accepts low/medium/high, so "minimal" is sent as "low".
-                return "low";
-            }
-
-            if (level == "xhigh" || level == "max")
-            {
-                return "high";
-            }
-
-            return level switch
-            {
-                "low" or "medium" or "high" => level,
-                _ => null
-            };
-        }
-
-        private static bool IsGptOssModel(string model)
-        {
-            return model.Equals("gpt-oss-120b", StringComparison.OrdinalIgnoreCase);
+            return LlmThinkingCapabilities.ResolveCerebras(model, thinkingLevel).Effort;
         }
 
         private static bool IsGemmaModel(string model)

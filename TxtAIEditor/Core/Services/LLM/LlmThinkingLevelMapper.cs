@@ -5,9 +5,9 @@ namespace TxtAIEditor.Core.Services.LLM
     /// <summary>
     /// Normalizes user-selected thinking levels and maps them to the effective
     /// effort value sent to each model family. Legacy values such as "disable"
-    /// are treated as "none", Mimo 2.5 models only support up to "high", so
-    /// "xhigh"/"max" are downgraded to "high", and "minimal" is downgraded to
-    /// "low" for providers whose APIs do not accept it.
+    /// are treated as "none". Model-by-model capability checks live in
+    /// <see cref="LlmThinkingCapabilities"/>; this mapper only performs the
+    /// conversions an individual provider explicitly asks for.
     /// </summary>
     internal static class LlmThinkingLevelMapper
     {
@@ -15,12 +15,6 @@ namespace TxtAIEditor.Core.Services.LLM
         public const string NoneLevel = "none";
         public const string DisabledLevel = "disabled";
         public const string MinimalLevel = "minimal";
-
-        public static bool IsMimoModel(string model)
-        {
-            if (string.IsNullOrEmpty(model)) return false;
-            return model.Contains("mimo", StringComparison.OrdinalIgnoreCase);
-        }
 
         /// <summary>
         /// Returns the canonical value stored in settings. Empty means default and
@@ -66,11 +60,6 @@ namespace TxtAIEditor.Core.Services.LLM
             if (!supportsMinimal && effort.Equals(MinimalLevel, StringComparison.Ordinal))
             {
                 effort = "low";
-            }
-
-            if (IsMimoModel(model) && (effort == "xhigh" || effort == "max"))
-            {
-                return "high";
             }
 
             return effort;

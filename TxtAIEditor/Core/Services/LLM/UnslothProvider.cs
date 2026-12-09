@@ -27,9 +27,9 @@ namespace TxtAIEditor.Core.Services.LLM
 
         private string GetReasoningEffort()
         {
-            // Unsloth Desktop accepts none/minimal/low/medium/high/max/xhigh.
-            string level = LlmThinkingLevelMapper.MapEffort(string.Empty, _thinkingLevel);
-            return level == "xhigh" || level == "max" ? "high" : level;
+            // Unsloth Desktop accepts every level and lets the model chat template
+            // decide how much reasoning to apply, so the value is forwarded as-is.
+            return LlmThinkingCapabilities.ResolveUnsloth(string.Empty, _thinkingLevel).Effort ?? "high";
         }
 
         private void AddReasoning(Dictionary<string, object> payloadDict)

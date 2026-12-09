@@ -577,14 +577,9 @@ namespace TxtAIEditor.Core.Services.LLM
                 return "none";
             }
 
-            if (level == "xhigh" || level == "max")
-            {
-                return "high";
-            }
-
             return level switch
             {
-                "minimal" or "low" or "medium" or "high" => level,
+                "minimal" or "low" or "medium" or "high" or "xhigh" or "max" => level,
                 _ => null
             };
         }
