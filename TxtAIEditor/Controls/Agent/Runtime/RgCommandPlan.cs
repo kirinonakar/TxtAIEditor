@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace TxtAIEditor.Controls
 {
@@ -41,13 +43,48 @@ namespace TxtAIEditor.Controls
         internal List<string> Arguments { get; } = new() { "--no-config" };
         internal string? ScopeNote { get; private set; }
         private readonly List<string> _excludedExplicitPaths = new();
-        private readonly List<string> _workspacePaths = new();
+        private readonly List<PathArgument> _pathArguments = new();
+        private IReadOnlyCollection<string>? _resolvedReadPaths;
+
+        private readonly record struct PathArgument(int Index, int ValueOffset, string Value);
+
+        internal async Task<bool> AuthorizeReadPathsAsync(string workspaceRoot, AgentWorkspaceFileResolver workspace,
+            CancellationToken cancellationToken)
+        {
+            var resolvedPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+            bool hasExternalPaths = false;
+            foreach (PathArgument path in _pathArguments)
+            {
+                if (!resolvedPaths.TryGetValue(path.Value, out string? resolved))
+                {
+                    resolved = await workspace.ResolveSearchReadPathAsync(path.Value, cancellationToken).ConfigureAwait(false);
+                    resolvedPaths.Add(path.Value, resolved);
+                }
+
+                bool isExternal = !AgentWorkspaceFileResolver.IsInsidePhysicalRoot(workspaceRoot, resolved);
+                hasExternalPaths |= isExternal;
+                if (isExternal || !string.Equals(resolved, Path.GetFullPath(path.Value, workspaceRoot), StringComparison.Ordinal))
+                {
+                    Arguments[path.Index] = Arguments[path.Index][..path.ValueOffset] + resolved;
+                }
+            }
+            _resolvedReadPaths = resolvedPaths.Values;
+            return hasExternalPaths;
+        }
 
         internal void ValidateExplicitPaths(string workspaceRoot, Action<string> validatePath)
         {
-            foreach (string path in _workspacePaths)
+            if (_resolvedReadPaths != null)
             {
-                validatePath(path);
+                foreach (string path in _resolvedReadPaths)
+                {
+                    AgentWorkspaceFileResolver.VerifyPhysicalPath(path);
+                }
+                return;
+            }
+            foreach (PathArgument path in _pathArguments)
+            {
+                validatePath(path.Value);
             }
             foreach (string path in _excludedExplicitPaths)
             {
@@ -76,7 +113,7 @@ namespace TxtAIEditor.Controls
             }
             bool positionalOnly = false;
             int? optionInsertionIndex = null;
-            var positionalArguments = new List<string>();
+            var positionalArguments = new List<PathArgument>();
             bool hasExplicitPattern = false;
             bool listsFiles = false;
             List<string> arguments = stages[0];
@@ -85,7 +122,7 @@ namespace TxtAIEditor.Controls
                 string arg = arguments[i];
                 if (positionalOnly || !arg.StartsWith('-') || arg == "-")
                 {
-                    positionalArguments.Add(arg);
+                    positionalArguments.Add(new PathArgument(plan.Arguments.Count, 0, arg));
                     plan.Arguments.Add(arg);
                     continue;
                 }
@@ -98,7 +135,7 @@ namespace TxtAIEditor.Controls
                 }
                 bool takesValue = false;
                 bool inlineValue = false;
-                string? pathValue = null;
+                int pathValueOffset = 0;
                 bool readsPath = false;
                 bool acceptsStdin = false;
                 if (arg.StartsWith("--", StringComparison.Ordinal))
@@ -111,7 +148,7 @@ namespace TxtAIEditor.Controls
                     inlineValue = equal >= 0;
                     readsPath = name is "--file" or "--ignore-file";
                     acceptsStdin = name == "--file";
-                    if (readsPath && inlineValue) pathValue = arg[(equal + 1)..];
+                    if (readsPath && inlineValue) pathValueOffset = equal + 1;
                     if (!takesValue && (!Switches.Contains(name) || inlineValue))
                         throw new ArgumentException($"Option is not allowed: {name}");
                 }
@@ -126,7 +163,7 @@ namespace TxtAIEditor.Controls
                             inlineValue = j + 1 < arg.Length;
                             readsPath = arg[j] == 'f';
                             acceptsStdin = readsPath;
-                            if (readsPath && inlineValue) pathValue = arg[(arg[j + 1] == '=' ? j + 2 : j + 1)..];
+                            if (readsPath && inlineValue) pathValueOffset = arg[j + 1] == '=' ? j + 2 : j + 1;
                             break;
                         }
                         if (!ShortSwitches.Contains(arg[j]))
@@ -138,11 +175,16 @@ namespace TxtAIEditor.Controls
                 {
                     if (++i == arguments.Count) throw new ArgumentException($"Missing value for {arg}.");
                     plan.Arguments.Add(arguments[i]);
-                    if (readsPath) pathValue = arguments[i];
                 }
-                if (pathValue != null && (!acceptsStdin || pathValue != "-")) plan._workspacePaths.Add(pathValue);
+                if (readsPath)
+                {
+                    string pathValue = plan.Arguments[^1][pathValueOffset..];
+                    if (!acceptsStdin || pathValue != "-")
+                        plan._pathArguments.Add(new PathArgument(plan.Arguments.Count - 1, pathValueOffset, pathValue));
+                }
             }
-            plan._workspacePaths.AddRange(positionalArguments.Skip(hasExplicitPattern || listsFiles ? 0 : 1).Where(path => path != "-"));
+            var searchPaths = positionalArguments.Skip(hasExplicitPattern || listsFiles ? 0 : 1).Where(path => path.Value != "-").ToArray();
+            plan._pathArguments.AddRange(searchPaths);
             if (rga)
             {
                 var scopeOptions = new List<string>();
@@ -154,12 +196,12 @@ namespace TxtAIEditor.Controls
                     scopeOptions.Add("--pre-glob=!*.[iI][pP][yY][nN][bB]");
                 if (!includeArchives)
                     scopeOptions.Add("--iglob=!*.{" + ArchiveExtensions + "}");
-                foreach (string path in positionalArguments.Skip(hasExplicitPattern || listsFiles ? 0 : 1))
+                foreach (PathArgument path in searchPaths)
                 {
-                    string extension = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
+                    string extension = Path.GetExtension(path.Value).TrimStart('.').ToLowerInvariant();
                     if ((!includeNotebooks && extension == "ipynb") ||
                         (!includeArchives && ArchiveExtensions.Split(',').Contains(extension, StringComparer.Ordinal)))
-                        plan._excludedExplicitPaths.Add(path);
+                        plan._excludedExplicitPaths.Add(path.Value);
                 }
                 // Apply the explicit scope after user globs, before a real -- delimiter.
                 // A regex/option value equal to -- must not be mistaken for that delimiter.

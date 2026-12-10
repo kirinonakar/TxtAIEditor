@@ -42,6 +42,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 Tools (brackets mark optional arguments)
                 - list_files([glob], [maxResults]) accepts workspace globs. Use /* for root entries and **/*.cs for recursive matches.
                 - search_text(query, [glob], [maxResults]) for simple search, run_rg(arguments, [timeoutMs]) for regex or large searches, run_rga(arguments, [timeoutMs]) for specialized document search.
+                - Give run_rg explicit paths when searching outside the workspace. Such paths may require user approval before the search runs.
                 - read_file(path, [startLine], [lineCount]) uses 1-based lines. Read targeted ranges in large files and continue if relevant lines remain.
                 - read_image(path, [original]) accepts up to 25 MiB and proportionally scales down to a 2048 px longest side unless original is true. MCP image attachments retain original bytes and MIME type.
                 """);
@@ -67,6 +68,7 @@ namespace TxtAIEditor.Core.Services.LLM
 
                 Shell and skills
                 - run_powershell(command, [timeoutMs]) is for inspection and user-approved verification. Pass a script body with full cmdlets such as Get-ChildItem or Get-Command, without a powershell.exe -Command wrapper.
+                - Never assign to $home, $HOME, or any other casing of that name in PowerShell. PowerShell variable names are case-insensitive, and $HOME is a read-only automatic variable. Use a task-specific variable such as $cargoRegistryPath for assignments.
                 - Shell writes, deletes, moves, downloads, installs, downloaded scripts, and changes to permissions, settings, or Git history require an explicit user request and task need. For requested shell text writes, use -Encoding utf8. With Set-Content, read existing text via Get-Content -Raw and use -NoNewline.
                 - Use <workspace>/.venv/Scripts/python.exe for Python and -m pip, including skill scripts. If absent, create it with py -3 -m venv <workspace>/.venv when Python is needed.
                 - Skill descriptions are for routing. Load a relevant enabled skill via skill_use(name) with its name or SKILL.md path and follow the returned instructions. If loading fails, report it briefly and continue.

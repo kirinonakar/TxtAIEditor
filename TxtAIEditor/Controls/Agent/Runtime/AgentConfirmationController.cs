@@ -22,10 +22,9 @@ namespace TxtAIEditor.Controls
         private TaskCompletionSource<bool>? _diffApprovalTcs;
         private string? _approvalSessionId;
 
-        // External read approvals last for the run's session so repeated read_file
-        // calls on the same file (for example different line ranges) do not prompt again.
+        // Approval is scoped to the exact path shown in the prompt and the current session.
         private readonly object _externalReadApprovalLock = new();
-        private readonly HashSet<string> _approvedExternalReadPaths = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _approvedExternalReadPaths = new(StringComparer.Ordinal);
         private string? _approvedExternalReadSessionId;
 
         public AgentConfirmationController(
@@ -61,26 +60,43 @@ namespace TxtAIEditor.Controls
                 _diffApprovalTcs?.TrySetResult(false);
         }
 
-        private async Task<bool> WaitForApprovalAsync(Action show, string? sessionId, CancellationToken cancellationToken)
+        private async Task<bool> WaitForApprovalAsync(Action show, string? sessionId, CancellationToken cancellationToken,
+            string? externalReadPath = null)
         {
             await _approvalGate.WaitAsync(cancellationToken);
-            var approval = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (externalReadPath != null && IsExternalReadApprovedForSession(sessionId, externalReadPath))
+                {
+                    return true;
+                }
+
+                var approval = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _approvalSessionId = sessionId;
                 _diffApprovalTcs = approval;
-                using var registration = cancellationToken.Register(() => approval.TrySetCanceled(cancellationToken));
-                _approvalPendingChanged(true);
-                show();
-                return await approval.Task;
+                try
+                {
+                    using var registration = cancellationToken.Register(() => approval.TrySetCanceled(cancellationToken));
+                    _approvalPendingChanged(true);
+                    show();
+                    bool approved = await approval.Task;
+                    if (approved && externalReadPath != null)
+                    {
+                        RememberExternalReadApproval(sessionId, externalReadPath);
+                    }
+                    return approved;
+                }
+                finally
+                {
+                    _diffApprovalTcs = null;
+                    _approvalSessionId = null;
+                    _approvalPendingChanged(false);
+                    _agentPane.HideDiffConfirm();
+                }
             }
             finally
             {
-                _diffApprovalTcs = null;
-                _approvalSessionId = null;
-                _approvalPendingChanged(false);
-                _agentPane.HideDiffConfirm();
                 _approvalGate.Release();
             }
         }
@@ -152,7 +168,7 @@ namespace TxtAIEditor.Controls
                 return true;
             }
 
-            bool approved = await _runOnUIThreadAsync(() =>
+            return await _runOnUIThreadAsync(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (_agentPane.XamlRoot == null)
@@ -162,21 +178,14 @@ namespace TxtAIEditor.Controls
 
                 return WaitForApprovalAsync(() =>
                 {
-                    string header = _getString("AgentExternalReadTitle", "외부 파일 읽기 허가");
+                    string header = _getString("AgentExternalReadTitle", "작업 공간 밖 읽기 허가");
                     string description = string.Format(
-                        _getString("AgentExternalReadDescriptionFormat", "작업 폴더 밖에 있는 이 파일을 에이전트가 읽도록 허용하시겠습니까? 이 세션에서는 같은 파일을 다시 묻지 않습니다.\n\n{0}"),
+                        _getString("AgentExternalReadDescriptionFormat", "작업 공간 밖의 이 파일 또는 폴더(하위 파일 포함)를 에이전트가 읽도록 허용하시겠습니까? 이 세션에서는 같은 경로를 다시 묻지 않습니다.\n\n{0}"),
                         fullPath);
                     string approveText = _getString("AgentExternalReadAllowSession", "이 세션 동안 허용");
                     _agentPane.ShowExternalReadConfirm(header, description, approveText);
-                }, sessionId, cancellationToken);
+                }, sessionId, cancellationToken, externalReadPath: fullPath);
             }).ConfigureAwait(false);
-
-            if (approved)
-            {
-                RememberExternalReadApproval(sessionId, fullPath);
-            }
-
-            return approved;
         }
 
         private bool IsExternalReadApprovedForSession(string? sessionId, string fullPath)

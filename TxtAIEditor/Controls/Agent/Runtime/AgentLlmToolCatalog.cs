@@ -47,7 +47,7 @@ namespace TxtAIEditor.Controls
                 new LlmTool
                 {
                     Name = "run_rg",
-                    Description = "Search with ripgrep without a shell. Executable and config options are blocked.",
+                    Description = "Search with ripgrep without a shell. Explicit paths outside the workspace require read approval. Executable and config options are blocked.",
                     Parameters = new
                     {
                         type = "object",

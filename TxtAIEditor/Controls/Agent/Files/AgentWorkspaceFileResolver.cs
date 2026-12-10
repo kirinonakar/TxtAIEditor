@@ -77,19 +77,36 @@ namespace TxtAIEditor.Controls
             if (outsideWorkspace &&
                 _readAttachmentPathsProvider?.Invoke().Any(attachedPath => SamePhysicalPath(candidate, attachedPath)) != true)
             {
-                bool approved = _confirmExternalReadAsync != null &&
-                    await _confirmExternalReadAsync(fullPath, cancellationToken).ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!approved)
-                {
-                    throw new UnauthorizedAccessException($"Permission to read the external file was declined: {fullPath}");
-                }
+                await RequireExternalReadApprovalAsync(fullPath, cancellationToken).ConfigureAwait(false);
             }
 
             return fullPath;
         }
 
-        private (string FullPath, string Candidate, bool OutsideWorkspace) ResolvePath(string path, bool allowOutside)
+        internal async Task<string> ResolveSearchReadPathAsync(string path, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (fullPath, _, outsideWorkspace) = ResolvePath(path, allowOutside: true, allowExternalLinks: true);
+            if (outsideWorkspace)
+            {
+                await RequireExternalReadApprovalAsync(fullPath, cancellationToken).ConfigureAwait(false);
+            }
+            return fullPath;
+        }
+
+        private async Task RequireExternalReadApprovalAsync(string fullPath, CancellationToken cancellationToken)
+        {
+            bool approved = _confirmExternalReadAsync != null &&
+                await _confirmExternalReadAsync(fullPath, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!approved)
+            {
+                throw new UnauthorizedAccessException($"Permission to read the external path was declined: {fullPath}");
+            }
+        }
+
+        private (string FullPath, string Candidate, bool OutsideWorkspace) ResolvePath(string path, bool allowOutside,
+            bool allowExternalLinks = false)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
@@ -103,6 +120,11 @@ namespace TxtAIEditor.Controls
                 throw new InvalidOperationException($"Use a workspace-relative or fully qualified path: {path}");
             }
             string candidate = Path.GetFullPath(path, root);
+            if (allowExternalLinks)
+            {
+                string resolved = ResolvePhysicalPath(candidate);
+                return (resolved, candidate, !IsInsidePhysicalRoot(root, resolved));
+            }
 
             if (IsInsideRoot(root, candidate))
             {

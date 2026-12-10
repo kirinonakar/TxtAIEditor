@@ -2831,10 +2831,10 @@
     <value>Exaウェブページ読込中: {0}</value>
   </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
-    <value>外部ファイルの読み取り許可</value>
+    <value>ワークスペース外の読み取り許可</value>
   </data>
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
-    <value>エージェントがワークスペース外にあるこのファイルを読み取ることを許可しますか？同じファイルはこのセッション中に再度確認しません。&#10;&#10;{0}</value>
+    <value>エージェントがワークスペース外にあるこのファイルまたはフォルダー（配下のファイルを含む）を読み取ることを許可しますか？許可したパスはこのセッション中に再度確認しません。&#10;&#10;{0}</value>
   </data>
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
     <value>このセッション中は許可</value>

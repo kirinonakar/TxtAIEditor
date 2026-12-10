@@ -2831,10 +2831,10 @@
     <value>Exa 获取网页内容：{0}</value>
   </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
-    <value>允许读取外部文件</value>
+    <value>允许读取工作区之外的内容</value>
   </data>
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
-    <value>是否允许代理读取这个位于工作区之外的文件？在同一会话中不会再次询问此文件。&#10;&#10;{0}</value>
+    <value>是否允许代理读取这个位于工作区之外的文件或文件夹（包括其中的文件）？本会话中不会再次询问已获准的路径。&#10;&#10;{0}</value>
   </data>
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
     <value>本会话内允许</value>

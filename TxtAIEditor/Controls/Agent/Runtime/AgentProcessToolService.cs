@@ -56,10 +56,11 @@ namespace TxtAIEditor.Controls
             RgCommandPlan plan;
             try { plan = RgCommandPlan.Parse(arguments, false); }
             catch (ArgumentException ex) { return "run_rg failed: " + ex.Message; }
+            bool hasExternalPaths = await plan.AuthorizeReadPathsAsync(workspaceRoot, _workspace, cancellationToken);
             string result = await RunProcessAsync(resolvedRg, string.Empty, workspaceRoot, effectiveTimeoutMs,
                 cancellationToken, argumentList: plan.Arguments, rgPlan: plan);
 
-            if (LooksLikeProcessStartFailure(result) || result.Contains("timed out after", StringComparison.OrdinalIgnoreCase))
+            if (!hasExternalPaths && (LooksLikeProcessStartFailure(result) || result.Contains("timed out after", StringComparison.OrdinalIgnoreCase)))
             {
                 string query = ExtractQueryFromRgArguments(arguments);
                 if (!string.IsNullOrWhiteSpace(query))

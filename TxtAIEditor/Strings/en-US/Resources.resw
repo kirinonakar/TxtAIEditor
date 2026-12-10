@@ -2831,10 +2831,10 @@ Plan: {0}</value>
     <value>Exa fetching web content: {0}</value>
   </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
-    <value>Allow access to an external file</value>
+    <value>Allow access outside the workspace</value>
   </data>
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
-    <value>Allow the agent to read this file outside the workspace? The same file will not be asked again in this session.&#10;&#10;{0}</value>
+    <value>Allow the agent to read this file or folder (including its contents) outside the workspace? Approval applies to this path for the current session.&#10;&#10;{0}</value>
   </data>
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
     <value>Allow for this session</value>

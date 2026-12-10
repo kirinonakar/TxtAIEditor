@@ -2831,10 +2831,10 @@
     <value>Exa 取得網頁內容：{0}</value>
   </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
-    <value>允許讀取外部檔案</value>
+    <value>允許讀取工作區之外的內容</value>
   </data>
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
-    <value>是否允許代理讀取這個位於工作區之外的檔案？在同一工作階段中不會再次詢問此檔案。&#10;&#10;{0}</value>
+    <value>是否允許代理讀取這個位於工作區之外的檔案或資料夾（包括其中的檔案）？在同一工作階段中不會再次詢問已獲准的路徑。&#10;&#10;{0}</value>
   </data>
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
     <value>本工作階段內允許</value>

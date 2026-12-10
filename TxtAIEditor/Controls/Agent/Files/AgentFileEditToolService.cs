@@ -14,6 +14,10 @@ namespace TxtAIEditor.Controls
 {
     internal sealed class AgentFileEditToolService
     {
+        private const int SharingViolation = unchecked((int)0x80070020);
+        private const int LockViolation = unchecked((int)0x80070021);
+        private const int UnableToRemoveReplacedFile = unchecked((int)0x80070497);
+        private static readonly int[] ReplaceRetryDelaysMs = [50, 150, 350];
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(
             encoderShouldEmitUTF8Identifier: false,
             throwOnInvalidBytes: true);
@@ -1572,19 +1576,15 @@ namespace TxtAIEditor.Controls
                     await using var writer = new StreamWriter(stagingStream, strictEncoding);
                     await writer.WriteAsync(content.AsMemory(), token);
                 }
-                verifyPath();
-                AgentWorkspaceFileResolver.VerifyPhysicalPath(tempPath);
-                using FileStream? original = expectedHash == null ? null : await OpenUnchangedFileAsync(fullPath, expectedHash, token);
-                token.ThrowIfCancellationRequested();
-                verifyPath();
-                if (original != null)
+                if (expectedHash != null)
                 {
-                    using FileStream verifiedTarget = OpenSameFile(fullPath, original);
-                    token.ThrowIfCancellationRequested();
-                    File.Replace(tempPath, fullPath, destinationBackupFileName: null);
+                    await ReplaceExistingFileAsync(fullPath, tempPath, expectedHash, verifyPath, token);
                 }
                 else
                 {
+                    AgentWorkspaceFileResolver.VerifyPhysicalPath(tempPath);
+                    token.ThrowIfCancellationRequested();
+                    verifyPath();
                     try
                     {
                         File.Move(tempPath, fullPath);
@@ -1625,6 +1625,38 @@ namespace TxtAIEditor.Controls
                     {
                     }
                 }
+            }
+        }
+
+        private static async Task ReplaceExistingFileAsync(string fullPath, string tempPath, byte[] expectedHash,
+            Action verifyPath, CancellationToken token)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                token.ThrowIfCancellationRequested();
+                verifyPath();
+                try
+                {
+                    // Recheck the original after each delay. Another writer may have saved in the meantime.
+                    using FileStream original = await OpenUnchangedFileAsync(fullPath, expectedHash, token);
+                    AgentWorkspaceFileResolver.VerifyPhysicalPath(tempPath);
+                    verifyPath();
+                    using FileStream verifiedTarget = OpenSameFile(fullPath, original);
+                    token.ThrowIfCancellationRequested();
+                    File.Replace(tempPath, fullPath, destinationBackupFileName: null);
+                    return;
+                }
+                catch (IOException ex) when (ex.HResult is SharingViolation or LockViolation or UnableToRemoveReplacedFile)
+                {
+                    // These errors leave the original and the staged replacement in place.
+                    if (attempt == ReplaceRetryDelaysMs.Length)
+                    {
+                        throw new IOException($"Could not replace '{fullPath}' after {attempt + 1} attempts (Windows error {ex.HResult & 0xffff}). " +
+                            "The original was kept. Check for a file lock or delete permission, then re-read the file before retrying.", ex);
+                    }
+                }
+
+                await Task.Delay(ReplaceRetryDelaysMs[attempt], token);
             }
         }
 
