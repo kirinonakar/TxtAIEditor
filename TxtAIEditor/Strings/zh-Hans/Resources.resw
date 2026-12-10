@@ -4181,7 +4181,7 @@
     <value>压缩后，协调代理的输入仍超出模型的上下文限制。</value>
   </data>
   <data name="AgentContextCompressedNotice" xml:space="preserve">
-    <value>已执行上下文压缩。</value>
+    <value>已执行上下文压缩。 ({0:N0} to {1:N0})</value>
   </data>
   <data name="SettingsLlmTokenUsageHtmlButton" xml:space="preserve">
     <value>以 HTML 查看</value>

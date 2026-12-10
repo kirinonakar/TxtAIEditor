@@ -101,7 +101,7 @@ namespace TxtAIEditor.Controls
                 runSelectionContext, planningMode, runContext.HasEnabledSkills, runContext.HasEnabledMcp,
                 agentTools, imageAttachments);
 
-            bool compressed = false;
+            int? requestTokensBeforeCompression = null;
             int requestTokens = 0;
             for (int pass = 0; ; pass++)
             {
@@ -121,7 +121,7 @@ namespace TxtAIEditor.Controls
                     runContext.RequestTokenCalibration);
                 if (compressionResult.Compressed)
                 {
-                    compressed = true;
+                    requestTokensBeforeCompression ??= compressionResult.RequestTokensBeforeCompression;
                     transcript.Reasoning.ReplaceTranscriptPrefix(compressionResult.ReplacedPrefixLength, compressionResult.NewPrefixLength);
                     transcript.ModelText = compressionResult.Transcript;
                 }
@@ -140,7 +140,7 @@ namespace TxtAIEditor.Controls
                         transcript.ModelText + eventBatch, taskStartEditIndex, runContext.SessionEdits);
                 }
 
-                if (orchestration == null && !compressed)
+                if (orchestration == null && !requestTokensBeforeCompression.HasValue)
                 {
                     break;
                 }
@@ -161,15 +161,16 @@ namespace TxtAIEditor.Controls
             }
 
             transcript.ModelText += eventBatch;
-            if (compressed)
+            if (requestTokensBeforeCompression is int beforeCompressionTokens)
             {
                 // The panel token display must show the compressed request that is
                 // actually sent to the model, not the pre-compression transcript size.
                 runContext.ActualRequestTokens = requestTokens;
                 runContext.ActualRequestTokensBase = runContext.CurrentRunTranscriptTokens;
-                string compressionNotice = getString(
-                    "AgentContextCompressedNotice",
-                    "context 압축이 시행되었습니다.");
+                string compressionNotice = string.Format(
+                    getString("AgentContextCompressedNotice", "context 압축이 시행되었습니다. ({0:N0} to {1:N0})"),
+                    beforeCompressionTokens,
+                    requestTokens);
                 transcript.DisplayText +=
                     Environment.NewLine + Environment.NewLine +
                     compressionNotice +
