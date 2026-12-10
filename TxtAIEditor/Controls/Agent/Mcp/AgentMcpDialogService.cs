@@ -364,11 +364,9 @@ namespace TxtAIEditor.Controls
             };
             var uiaDirectToggle = new ToggleSwitch
             {
-                Header = _getString("AgentMcpBrowserUseUiaDirectLabel", "UIA 직접 실행"),
-                IsOn = initial.UiaDirectExecution,
-                IsEnabled = initial.AllowInteraction
+                Header = _getString("AgentMcpBrowserUseUiaDirectLabel", "UIA 백그라운드 실행"),
+                IsOn = initial.UiaDirectExecution
             };
-            interactionToggle.Toggled += (_, _) => uiaDirectToggle.IsEnabled = interactionToggle.IsOn;
 
             var stack = new StackPanel { Spacing = 12, Width = 460 };
             stack.Children.Add(captureToggle);
@@ -377,10 +375,10 @@ namespace TxtAIEditor.Controls
             stack.Children.Add(uiaDirectToggle);
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseUiaDirectInfo",
-                "요소 참조 클릭과 값 바꾸기에 UIA 패턴을 우선 사용합니다. 직접 실행 시 마우스나 창 포커스를 이동하지 않습니다. 지원 패턴이 없거나 좌표·키 입력을 사용하면 기존 전경 입력으로 전환합니다. 오래되거나 모호한 참조는 거부합니다. 앱 자체가 포커스를 변경할 수 있습니다.")));
+                "다른 창에서 작업하는 동안 UIA와 대상 창 메시지로 조작하고, 가려진 창도 캡처합니다. 전경 입력이 필요한 동작은 실행할 수 없습니다. 앱이 실행되거나 자체 동작으로 포커스를 바꿀 수 있습니다.")));
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseSettingsInfo",
-                "Browser Use는 Windows 기본 브라우저를 실행하고 키보드·마우스 입력으로 조작합니다. 읽기 전용 URL 열기, 상태 확인 및 페이지 텍스트 읽기는 이 옵션과 관계없이 사용할 수 있습니다.")));
+                "상태 확인과 페이지 텍스트 읽기는 입력 허용 설정과 관계없이 사용할 수 있습니다.")));
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseComputerUseInfo",
                 "Computer Use를 켜면 Agent가 실행 중인 다른 프로그램 창을 선택하거나 프로그램을 실행하고, 동일한 이미지 캡처·클릭·키 입력 도구로 조작할 수 있습니다.")));

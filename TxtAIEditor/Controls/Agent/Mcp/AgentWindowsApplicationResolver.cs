@@ -29,8 +29,17 @@ namespace TxtAIEditor.Controls
             }
 
             string? officePath = TryResolveOfficeExecutable(executableName);
-            return !string.IsNullOrWhiteSpace(officePath) ? officePath : trimmed;
+            return !string.IsNullOrWhiteSpace(officePath) ? officePath :
+                IsCalculatorAlias(trimmed) ? executableName : trimmed;
         }
+
+        public static bool IsCalculatorAlias(string target) => target.Trim().ToLowerInvariant() is
+            "calculator" or "calc" or "calc.exe" or "계산기";
+
+        public static bool MatchesWindowProcess(string executableName, string processName) =>
+            processName.Length > 0 && (processName.Equals(executableName, StringComparison.OrdinalIgnoreCase) ||
+                (executableName.Equals("calc", StringComparison.OrdinalIgnoreCase) &&
+                    processName.Equals("CalculatorApp", StringComparison.OrdinalIgnoreCase)));
 
         private static string MapFriendlyName(string target)
         {

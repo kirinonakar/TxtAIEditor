@@ -24,11 +24,14 @@ namespace TxtAIEditor.Controls
         private readonly AgentBrowserAccessibilityService _accessibility = new();
         private readonly AgentBrowserCaptureService _captureService;
         private readonly AgentWindowsInputService _inputService = new();
+        private readonly SemaphoreSlim _executionGate = new(1, 1);
         private IntPtr _browserWindow;
+        private uint _controlledProcessId;
         private bool _controlledWindowIsBrowser = true;
         private string _defaultBrowserProcessName = string.Empty;
         private string _defaultBrowserExecutablePath = string.Empty;
         private AgentBrowserCapture? _lastCapture;
+        private int _snapshotNodeLimit = DefaultAccessibilityNodeLimit;
 
         public AgentMcpBrowserUseTool(Func<EditorSettings> settingsProvider, Action<LlmMessageAttachment>? addImageAttachment = null)
         {
@@ -67,6 +70,7 @@ namespace TxtAIEditor.Controls
 
         public async Task<string> ExecuteAsync(AgentMcpToolAlias alias, JsonElement arguments, CancellationToken cancellationToken)
         {
+            await _executionGate.WaitAsync(cancellationToken);
             try
             {
                 return alias.ToolName switch
@@ -99,6 +103,10 @@ namespace TxtAIEditor.Controls
             {
                 return $"MCP tool failed: Browser Use: {ex.Message}";
             }
+            finally
+            {
+                _executionGate.Release();
+            }
         }
 
         private async Task<string> OpenUrlAsync(JsonElement arguments, CancellationToken cancellationToken)
@@ -106,6 +114,7 @@ namespace TxtAIEditor.Controls
             string url = AgentToolHelpers.GetFirstStringArgument(arguments, "url", "uri", "address").Trim();
             ValidateUrl(url);
             bool newWindow = AgentToolHelpers.GetBoolArgument(arguments, "newWindow", false);
+            EnsureForegroundMode("open_url", "Use snapshot and click a link by ref in the selected browser.");
 
             if (TryGetBrowserWindow(out IntPtr browserWindow, requireBrowser: true))
             {
@@ -117,11 +126,12 @@ namespace TxtAIEditor.Controls
                     IntPtr foreground = GetForegroundWindow();
                     GetWindowThreadProcessId(browserWindow, out uint originalProcessId);
                     GetWindowThreadProcessId(foreground, out uint foregroundProcessId);
-                    _browserWindow = foreground != IntPtr.Zero &&
+                    IntPtr newHandle = foreground != IntPtr.Zero &&
                         IsWindowVisible(foreground) &&
                         TryGetProcessName(foregroundProcessId).Equals(TryGetProcessName(originalProcessId), StringComparison.OrdinalIgnoreCase)
                             ? foreground
                             : IntPtr.Zero;
+                    SetControlledWindow(newHandle, newHandle == IntPtr.Zero ? 0 : foregroundProcessId, isBrowser: true);
                     browserWindow = await EnsureBrowserWindowAsync(cancellationToken, requireBrowser: true);
                     FocusBrowserWindow(browserWindow);
                 }
@@ -242,16 +252,37 @@ namespace TxtAIEditor.Controls
 
             string processArguments = AgentToolHelpers.GetFirstStringArgument(arguments, "arguments", "args");
             string resolvedTarget = AgentWindowsApplicationResolver.Resolve(target);
+            bool background = _settingsProvider().BrowserUseUiaDirectExecution;
+            string expectedProcessName = Path.GetFileNameWithoutExtension(resolvedTarget);
+            if (background && processArguments.Length == 0 && AgentWindowsApplicationResolver.IsCalculatorAlias(target))
+            {
+                var running = EnumerateControllableWindows()
+                    .Where(window => AgentWindowsApplicationResolver.MatchesWindowProcess(expectedProcessName, window.ProcessName))
+                    .OrderByDescending(window => window.Handle == _browserWindow)
+                    .FirstOrDefault();
+                if (running != null)
+                {
+                    string? result = await DescribeSelectedAppAsync(running,
+                        "MCP tool result: Computer Use selected the existing application window.", cancellationToken);
+                    if (result != null)
+                    {
+                        return result;
+                    }
+                }
+            }
+
             IntPtr foregroundBefore = GetForegroundWindow();
             Process? launchedProcess;
             try
             {
-                launchedProcess = Process.Start(new ProcessStartInfo
-                {
-                    FileName = resolvedTarget,
-                    Arguments = processArguments,
-                    UseShellExecute = true
-                });
+                launchedProcess = background
+                    ? AgentWindowsBackgroundInput.LaunchApplication(resolvedTarget, processArguments)
+                    : Process.Start(new ProcessStartInfo
+                    {
+                        FileName = resolvedTarget,
+                        Arguments = processArguments,
+                        UseShellExecute = true
+                    });
             }
             catch (Win32Exception ex) when (!resolvedTarget.Equals(target, StringComparison.OrdinalIgnoreCase))
             {
@@ -260,19 +291,19 @@ namespace TxtAIEditor.Controls
                     ex);
             }
 
-            string expectedProcessName = Path.GetFileNameWithoutExtension(resolvedTarget);
+            using Process? process = launchedProcess;
             DateTimeOffset deadline = DateTimeOffset.UtcNow.AddSeconds(8);
             DateTimeOffset foregroundFallbackAt = DateTimeOffset.UtcNow.AddSeconds(2);
             while (DateTimeOffset.UtcNow < deadline)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 IntPtr handle = IntPtr.Zero;
-                if (launchedProcess != null)
+                if (process != null)
                 {
                     try
                     {
-                        launchedProcess.Refresh();
-                        handle = launchedProcess.MainWindowHandle;
+                        process.Refresh();
+                        handle = process.MainWindowHandle;
                     }
                     catch
                     {
@@ -282,11 +313,11 @@ namespace TxtAIEditor.Controls
                 if (handle == IntPtr.Zero && !string.IsNullOrWhiteSpace(expectedProcessName))
                 {
                     handle = EnumerateControllableWindows()
-                        .FirstOrDefault(item => item.ProcessName.Equals(expectedProcessName, StringComparison.OrdinalIgnoreCase))
+                        .FirstOrDefault(item => AgentWindowsApplicationResolver.MatchesWindowProcess(expectedProcessName, item.ProcessName))
                         ?.Handle ?? IntPtr.Zero;
                 }
 
-                if (handle == IntPtr.Zero && DateTimeOffset.UtcNow >= foregroundFallbackAt)
+                if (!background && handle == IntPtr.Zero && DateTimeOffset.UtcNow >= foregroundFallbackAt)
                 {
                     IntPtr foreground = GetForegroundWindow();
                     if (foreground != IntPtr.Zero && foreground != foregroundBefore && IsWindowVisible(foreground))
@@ -299,11 +330,11 @@ namespace TxtAIEditor.Controls
                     }
                 }
 
-                if (handle != IntPtr.Zero && TryCreateWindowInfo(handle, out WindowInfo window))
+                if (handle != IntPtr.Zero && TryCreateWindowInfo(handle, out _))
                 {
                     try
                     {
-                        if (!_settingsProvider().BrowserUseUiaDirectExecution)
+                        if (!background)
                         {
                             FocusBrowserWindow(handle);
                         }
@@ -321,33 +352,36 @@ namespace TxtAIEditor.Controls
                         continue;
                     }
 
-                    SelectControlledWindow(stableWindow);
-                    string status = await BuildStatusResultAsync(
+                    string? result = await DescribeSelectedAppAsync(stableWindow,
                         "MCP tool result: Computer Use launched and selected an application window.",
-                        handle,
-                        includeUrl: _controlledWindowIsBrowser,
                         cancellationToken);
-                    try
+                    if (result != null)
                     {
-                        string snapshot = await CaptureInitialAccessibilitySnapshotAsync(handle, cancellationToken);
-                        return status + "\n" + snapshot;
-                    }
-                    catch (Exception ex)
-                    {
-                        if (!TryCreateWindowInfo(handle, out _))
-                        {
-                            await Task.Delay(150, cancellationToken);
-                            continue;
-                        }
-
-                        return status + $"\n(Warning: Initial accessibility snapshot failed: {ex.Message})";
+                        return result;
                     }
                 }
 
                 await Task.Delay(150, cancellationToken);
             }
 
-            throw new InvalidOperationException($"The application was launched but no visible window was found: {target}");
+            throw new InvalidOperationException($"The application was launched but no matching visible window was found: {target}. Use list_windows and focus_window to select the opened window.");
+        }
+
+        private async Task<string?> DescribeSelectedAppAsync(WindowInfo window, string header, CancellationToken cancellationToken)
+        {
+            SelectControlledWindow(window);
+            string status = await BuildStatusResultAsync(header, window.Handle, _controlledWindowIsBrowser, cancellationToken);
+            try
+            {
+                string snapshot = await CaptureInitialAccessibilitySnapshotAsync(window.Handle, cancellationToken);
+                return status + "\n" + snapshot;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return TryCreateWindowInfo(window.Handle, out _)
+                    ? status + $"\n(Warning: Initial accessibility snapshot failed: {ex.Message})"
+                    : null;
+            }
         }
 
         private async Task<string> CaptureInitialAccessibilitySnapshotAsync(
@@ -388,9 +422,15 @@ namespace TxtAIEditor.Controls
             }
 
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
-            FocusBrowserWindow(browserWindow);
-            await Task.Delay(200, cancellationToken);
-            _lastCapture = await _captureService.CaptureAsync(browserWindow, cancellationToken);
+            bool background = _settingsProvider().BrowserUseUiaDirectExecution;
+            _lastCapture = null;
+            if (!background)
+            {
+                FocusBrowserWindow(browserWindow);
+                await Task.Delay(200, cancellationToken);
+            }
+
+            _lastCapture = await _captureService.CaptureAsync(browserWindow, background, cancellationToken);
 
             return
                 "MCP tool result: Browser Use captured the current controlled window.\n" +
@@ -398,6 +438,7 @@ namespace TxtAIEditor.Controls
                 $"window_title: {SanitizeWindowTitle(GetWindowTitle(browserWindow))}\n" +
                 $"image_dimensions: {_lastCapture.ImageWidth}x{_lastCapture.ImageHeight}\n" +
                 $"controlled_window_dimensions: {_lastCapture.WindowWidth}x{_lastCapture.WindowHeight}\n" +
+                $"capture_mode: {(background ? "window" : "foreground")}\n" +
                 "next_action: Verify screenshot clicks with mcp_browser_use_capture_target.";
         }
 
@@ -406,6 +447,7 @@ namespace TxtAIEditor.Controls
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
             int maxNodes = AgentToolHelpers.GetIntArgument(arguments, "maxNodes", DefaultAccessibilityNodeLimit);
             string snapshot = _accessibility.CaptureSnapshot(browserWindow, maxNodes);
+            _snapshotNodeLimit = Math.Clamp(maxNodes, 20, 500);
             bool includeScreenshot = AgentToolHelpers.GetBoolArgument(arguments, "includeScreenshot", false);
             if (!includeScreenshot)
             {
@@ -417,7 +459,14 @@ namespace TxtAIEditor.Controls
                 return snapshot + "\n(Warning: Screenshot was requested but Browser Use capture is disabled.)";
             }
 
-            return snapshot + "\n\n" + await CaptureAsync(cancellationToken);
+            try
+            {
+                return snapshot + "\n\n" + await CaptureAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && _settingsProvider().BrowserUseUiaDirectExecution)
+            {
+                return snapshot + $"\n(Warning: Background screenshot unavailable: {ex.Message})";
+            }
         }
 
         private async Task<string> CaptureTargetAsync(JsonElement arguments, CancellationToken cancellationToken)
@@ -428,7 +477,8 @@ namespace TxtAIEditor.Controls
             }
 
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
-            AgentBrowserCapture? capture = _lastCapture != null && _lastCapture.Window == browserWindow
+            AgentBrowserCapture? capture = _lastCapture != null && _lastCapture.Window == browserWindow &&
+                _lastCapture.Background == _settingsProvider().BrowserUseUiaDirectExecution
                 ? _lastCapture
                 : null;
             if (capture == null)
@@ -455,6 +505,15 @@ namespace TxtAIEditor.Controls
         private async Task<string> ReadPageAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken, requireBrowser: true);
+            int requestedLimit = AgentToolHelpers.GetIntArgument(arguments, "maxCharacters", 30_000);
+            int limit = Math.Clamp(requestedLimit, 1_000, MaxPageTextLength);
+            if (_settingsProvider().BrowserUseUiaDirectExecution)
+            {
+                string backgroundText = _accessibility.ReadDocumentText(browserWindow, limit + 1)
+                    ?? throw new InvalidOperationException("The browser does not expose page text through UIA TextPattern. Use snapshot for the available content.");
+                return FormatPageText(browserWindow, backgroundText, limit, url: null);
+            }
+
             FocusBrowserWindow(browserWindow);
             string url = await CopyCurrentUrlAsync(cancellationToken);
             SendVirtualKey(0x1B); // Escape restores the page focus in common browsers.
@@ -486,8 +545,11 @@ namespace TxtAIEditor.Controls
             }
 
             SendVirtualKey(0x1B);
-            int requestedLimit = AgentToolHelpers.GetIntArgument(arguments, "maxCharacters", 30_000);
-            int limit = Math.Clamp(requestedLimit, 1_000, MaxPageTextLength);
+            return FormatPageText(browserWindow, text, limit, url);
+        }
+
+        private static string FormatPageText(IntPtr browserWindow, string text, int limit, string? url)
+        {
             bool truncated = text.Length > limit;
             if (truncated)
             {
@@ -497,7 +559,10 @@ namespace TxtAIEditor.Controls
             var builder = new StringBuilder();
             builder.AppendLine("MCP tool result: Browser Use page text.");
             builder.AppendLine($"title: {GetWindowTitle(browserWindow)}");
-            builder.AppendLine($"url: {url}");
+            if (url != null)
+            {
+                builder.AppendLine($"url: {url}");
+            }
             builder.AppendLine($"text_length: {text.Length}");
             builder.AppendLine("page_text:");
             builder.Append(text);
@@ -530,7 +595,8 @@ namespace TxtAIEditor.Controls
 
             int clickCount = Math.Clamp(AgentToolHelpers.GetIntArgument(arguments, "clickCount", 1), 1, 3);
             cancellationToken.ThrowIfCancellationRequested();
-            if (_settingsProvider().BrowserUseUiaDirectExecution && elementRef.Length > 0 &&
+            bool background = _settingsProvider().BrowserUseUiaDirectExecution;
+            if (background && elementRef.Length > 0 &&
                 button == "left" && clickCount == 1)
             {
                 string? pattern = _accessibility.TryClickDirect(elementRef, browserWindow);
@@ -561,6 +627,12 @@ namespace TxtAIEditor.Controls
             if (!TryResolvePoint(elementRef, hasX, x, hasY, y, coordinateSpace, browserWindow, rect, windowWidth, windowHeight, out int screenX, out int screenY, out string targetDescription))
             {
                 throw new InvalidOperationException("click requires a snapshot ref or integer x and y coordinates.");
+            }
+
+            if (background)
+            {
+                AgentWindowsBackgroundInput.Click(browserWindow, screenX, screenY, button, clickCount);
+                return await BuildBackgroundInputResultAsync($"queued {button} click at {targetDescription}", browserWindow, 350, cancellationToken);
             }
 
             FocusBrowserWindow(browserWindow);
@@ -595,6 +667,7 @@ namespace TxtAIEditor.Controls
         private async Task<string> DragAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             EnsureInteractionAllowed();
+            EnsureForegroundMode("drag", "Use a UIA control action if the application exposes an equivalent.");
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
 
             string startRef = AgentToolHelpers.GetFirstStringArgument(arguments, "startRef", "fromRef", "start_ref", "from_ref").Trim();
@@ -722,12 +795,33 @@ namespace TxtAIEditor.Controls
 
             if (coordinateSpace == "screenshot")
             {
-                AgentBrowserCapture? capture = _lastCapture != null && _lastCapture.Window == browserWindow
+                AgentBrowserCapture? capture = _lastCapture != null && _lastCapture.Window == browserWindow &&
+                    _lastCapture.Background == _settingsProvider().BrowserUseUiaDirectExecution
                     ? _lastCapture
                     : null;
                 if (capture == null)
                 {
                     throw new InvalidOperationException("Screenshot coordinates require a prior explicit mcp_browser_use_capture result. Prefer a stable accessibility ref when available.");
+                }
+
+                if (capture.Background)
+                {
+                    int imageX = x - capture.PaddingLeft;
+                    int imageY = y - capture.PaddingTop;
+                    if (capture.WindowWidth != windowWidth || capture.WindowHeight != windowHeight)
+                    {
+                        throw new InvalidOperationException("The window size changed. Capture it again before using screenshot coordinates.");
+                    }
+
+                    if (imageX < 0 || imageX >= capture.OriginalImageWidth || imageY < 0 || imageY >= capture.OriginalImageHeight)
+                    {
+                        throw new InvalidOperationException("Choose a point inside the captured window, outside the screenshot padding.");
+                    }
+
+                    screenX = rect.Left + capture.ContentOffsetX + AgentBrowserCaptureService.ScalePixelCenter(imageX, capture.OriginalImageWidth, capture.ContentWidth);
+                    screenY = rect.Top + capture.ContentOffsetY + AgentBrowserCaptureService.ScalePixelCenter(imageY, capture.OriginalImageHeight, capture.ContentHeight);
+                    description = $"screenshot ({x}, {y})";
+                    return true;
                 }
 
                 x = Math.Clamp(x, 0, capture.ImageWidth - 1);
@@ -782,23 +876,57 @@ namespace TxtAIEditor.Controls
         {
             EnsureInteractionAllowed();
             string text = AgentToolHelpers.GetFirstStringArgument(arguments, "text", "value", "content");
-            IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
             string elementRef = AgentToolHelpers.GetFirstStringArgument(arguments, "ref", "elementRef", "element_ref").Trim();
+            string submitRef = AgentToolHelpers.GetFirstStringArgument(arguments, "submitRef", "submit_ref").Trim();
             bool replace = AgentToolHelpers.GetBoolArgument(arguments, "replace", false);
             bool pressEnter = AgentToolHelpers.GetBoolArgument(arguments, "pressEnter", false);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_settingsProvider().BrowserUseUiaDirectExecution && elementRef.Length > 0 && replace && !pressEnter)
+            bool background = _settingsProvider().BrowserUseUiaDirectExecution;
+            if (submitRef.Length > 0 && (!background || !replace || elementRef.Length == 0 ||
+                submitRef.Equals(elementRef, StringComparison.OrdinalIgnoreCase)))
             {
+                throw new InvalidOperationException("submitRef requires background mode, replace=true, and separate current refs for the text field and submit button or link.");
+            }
+
+            IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (background && elementRef.Length > 0 && replace)
+            {
+                Action? submit = submitRef.Length > 0 ? _accessibility.PrepareSubmitAction(submitRef, browserWindow) : null;
                 var writeResult = _accessibility.TrySetValueDirect(elementRef, browserWindow, text);
                 if (writeResult is { } completed)
                 {
                     await Task.Delay(150, cancellationToken);
-                    string verification = completed.ValueVerified
-                        ? "\nvalue_verification: exact_match"
-                        : "\nvalue_verification: unconfirmed\nnote: SetValue completed successfully, but immediate UIA readback did not confirm an exact match. The app may format the value or update asynchronously. Inspect the fresh snapshot below before deciding whether any correction is needed; do not automatically repeat the write.";
-                    return $"MCP tool result: Browser Use completed ValuePattern.SetValue for {text.Length:N0} characters.\ninput_mode: uia_direct" +
-                        verification + BuildPostActionContext(browserWindow);
+                    var submission = CompleteBackgroundTextSubmission(completed.ValueVerified, pressEnter, submit);
+                    if (submission.Dispatched)
+                    {
+                        await Task.Delay(350, cancellationToken);
+                    }
+
+                    string verification = completed.ValueVerified ? "exact_match" : "unconfirmed";
+                    return $"MCP tool result: Browser Use completed ValuePattern.SetValue for {text.Length:N0} characters.\ninput_mode: uia_direct\n" +
+                        $"text_status: applied\nvalue_verification: {verification}\n{submission.Details}" + BuildPostActionContext(browserWindow);
                 }
+
+                if (submit != null)
+                {
+                    throw new InvalidOperationException("The text field does not support UIA ValuePattern. Neither text input nor submitRef was dispatched. Choose a writable field ref.");
+                }
+            }
+
+            if (background)
+            {
+                IntPtr target = elementRef.Length > 0
+                    ? _accessibility.ResolveNativeHandle(elementRef, browserWindow)
+                    : AgentWindowsBackgroundInput.GetFocusedControl(browserWindow);
+                if (target == IntPtr.Zero)
+                {
+                    throw new InvalidOperationException(replace
+                        ? "This field exposes neither writable UIA ValuePattern nor native Edit input. Inspect the latest snapshot for a writable field ref."
+                        : "This field has no native Edit control for caret-based typing. Use replace=true with its writable UIA ref to set the field value.");
+                }
+
+                AgentWindowsBackgroundInput.TypeText(browserWindow, target, text, replace, pressEnter);
+                return await BuildBackgroundInputResultAsync($"sent {text.Length:N0} text characters to a native Edit control", browserWindow, 150, cancellationToken);
             }
 
             // An explicit ref must target that field even when ValuePattern is absent.
@@ -844,6 +972,32 @@ namespace TxtAIEditor.Controls
                 BuildPostActionContext(browserWindow);
         }
 
+        private static (bool Dispatched, string Details) CompleteBackgroundTextSubmission(bool valueVerified, bool pressEnter, Action? submit)
+        {
+            if (!valueVerified)
+            {
+                string status = pressEnter || submit != null ? "not_dispatched" : "not_requested";
+                return (false, $"submit_status: {status}\nnext_action: Inspect the fresh snapshot to verify the value before the next action. Avoid repeating a successful write.");
+            }
+
+            if (submit == null)
+            {
+                return pressEnter
+                    ? (false, "submit_status: requires_click\nnext_action: The field was filled. Click the submit button or a matching suggestion from the fresh snapshot by ref. Use read_page after results appear.")
+                    : (false, "submit_status: not_requested");
+            }
+
+            try
+            {
+                submit();
+                return (true, "submit_status: dispatched\nnext_action: Inspect the new page or use read_page after results appear.");
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or COMException or InvalidComObjectException)
+            {
+                return (false, $"submit_status: unconfirmed\nsubmit_error: {ex.Message}\nnext_action: The field was filled. Inspect the fresh snapshot for results or a current submit control before trying again.");
+            }
+        }
+
         private async Task<string> PressKeyAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             EnsureInteractionAllowed();
@@ -853,13 +1007,25 @@ namespace TxtAIEditor.Controls
                 throw new InvalidOperationException($"Unsupported browser key: {key}");
             }
 
+            bool ctrl = AgentToolHelpers.GetBoolArgument(arguments, "ctrl", false);
+            bool alt = AgentToolHelpers.GetBoolArgument(arguments, "alt", false);
+            bool shift = AgentToolHelpers.GetBoolArgument(arguments, "shift", false);
+            bool background = _settingsProvider().BrowserUseUiaDirectExecution;
+            if (background && (ctrl || alt || shift))
+            {
+                throw new InvalidOperationException("Background key input supports unmodified keys. Use a UIA ref for the corresponding command.");
+            }
+
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
+            if (background)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                AgentWindowsBackgroundInput.PressKey(browserWindow, virtualKey);
+                return await BuildBackgroundInputResultAsync($"queued key {key}", browserWindow, 120, cancellationToken);
+            }
+
             FocusBrowserWindow(browserWindow);
-            SendKeyWithModifiers(
-                virtualKey,
-                AgentToolHelpers.GetBoolArgument(arguments, "ctrl", false),
-                AgentToolHelpers.GetBoolArgument(arguments, "alt", false),
-                AgentToolHelpers.GetBoolArgument(arguments, "shift", false));
+            SendKeyWithModifiers(virtualKey, ctrl, alt, shift);
             await Task.Delay(120, cancellationToken);
             return $"MCP tool result: Browser Use pressed {key}." +
                 BuildPostActionContext(browserWindow);
@@ -869,6 +1035,13 @@ namespace TxtAIEditor.Controls
         {
             EnsureInteractionAllowed();
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
+            int deltaY = AgentToolHelpers.GetIntArgument(arguments, "deltaY", -720);
+            int deltaX = AgentToolHelpers.GetIntArgument(arguments, "deltaX", 0);
+            if (_settingsProvider().BrowserUseUiaDirectExecution)
+            {
+                return await ScrollInBackgroundAsync(arguments, browserWindow, deltaX, deltaY, cancellationToken);
+            }
+
             FocusBrowserWindow(browserWindow);
             if (GetWindowRect(browserWindow, out Rect rect))
             {
@@ -877,8 +1050,6 @@ namespace TxtAIEditor.Controls
                     rect.Top + ((rect.Bottom - rect.Top) / 2));
             }
 
-            int deltaY = AgentToolHelpers.GetIntArgument(arguments, "deltaY", -720);
-            int deltaX = AgentToolHelpers.GetIntArgument(arguments, "deltaX", 0);
             if (deltaY != 0)
             {
                 SendMouseWheel(deltaY, horizontal: false);
@@ -896,8 +1067,54 @@ namespace TxtAIEditor.Controls
                 BuildPostActionContext(browserWindow);
         }
 
+        private async Task<string> ScrollInBackgroundAsync(JsonElement arguments, IntPtr window, int deltaX, int deltaY,
+            CancellationToken cancellationToken)
+        {
+            if (deltaX == 0 && deltaY == 0)
+            {
+                return "MCP tool result: Browser Use received zero scroll deltas.";
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            string elementRef = AgentToolHelpers.GetFirstStringArgument(arguments, "ref", "elementRef", "element_ref").Trim();
+            int screenX;
+            int screenY;
+            if (elementRef.Length > 0)
+            {
+                // A UIA scroll call has discrete steps. Use wheel messages for larger deltas.
+                if (Math.Abs((long)deltaX) <= 1200 && Math.Abs((long)deltaY) <= 1200 &&
+                    _accessibility.TryScrollDirect(elementRef, window, deltaX, deltaY))
+                {
+                    await Task.Delay(150, cancellationToken);
+                    return $"MCP tool result: Browser Use dispatched ScrollPattern.Scroll for ref {elementRef}.\ninput_mode: uia_direct" +
+                        BuildPostActionContext(window);
+                }
+
+                if (!_accessibility.TryResolveRef(elementRef, window, out var target))
+                {
+                    throw new InvalidOperationException("The scroll ref has no usable bounds. Request a fresh snapshot.");
+                }
+
+                (screenX, screenY) = (target.ScreenX, target.ScreenY);
+            }
+            else
+            {
+                if (!GetWindowRect(window, out Rect rect))
+                {
+                    throw new InvalidOperationException("Cannot read the controlled window bounds.");
+                }
+
+                screenX = rect.Left + ((rect.Right - rect.Left) / 2);
+                screenY = rect.Top + ((rect.Bottom - rect.Top) / 2);
+            }
+
+            AgentWindowsBackgroundInput.Scroll(window, screenX, screenY, deltaX, deltaY);
+            return await BuildBackgroundInputResultAsync($"queued wheel input (deltaY: {deltaY}, deltaX: {deltaX})", window, 150, cancellationToken);
+        }
+
         private async Task<string> NavigateAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
+            EnsureForegroundMode("navigate", "Use an accessible browser navigation button by ref.");
             string action = AgentToolHelpers.GetFirstStringArgument(arguments, "action", "command").Trim().ToLowerInvariant();
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken, requireBrowser: true);
             FocusBrowserWindow(browserWindow);
@@ -918,6 +1135,7 @@ namespace TxtAIEditor.Controls
 
         private async Task<string> TabAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
+            EnsureForegroundMode("tab", "Use an accessible tab or tab button by ref.");
             string action = AgentToolHelpers.GetFirstStringArgument(arguments, "action", "command").Trim().ToLowerInvariant();
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken, requireBrowser: true);
             FocusBrowserWindow(browserWindow);
@@ -939,6 +1157,7 @@ namespace TxtAIEditor.Controls
         private async Task<string> FindAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             EnsureInteractionAllowed();
+            EnsureForegroundMode("find", "Use read_page or snapshot to search exposed page text.");
             string text = AgentToolHelpers.GetFirstStringArgument(arguments, "text", "query", "find");
             if (string.IsNullOrEmpty(text))
             {
@@ -961,6 +1180,14 @@ namespace TxtAIEditor.Controls
                 BuildPostActionContext(browserWindow);
         }
 
+        private async Task<string> BuildBackgroundInputResultAsync(string action, IntPtr window, int delay,
+            CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, cancellationToken);
+            return $"MCP tool result: Browser Use {action}. Inspect the result because the target may ignore window messages.\ninput_mode: window_message" +
+                BuildPostActionContext(window);
+        }
+
         private string BuildPostActionContext(IntPtr browserWindow)
         {
             // Keep the last explicit capture so screenshot coordinates stay valid after interactions.
@@ -968,7 +1195,7 @@ namespace TxtAIEditor.Controls
             string context;
             try
             {
-                context = "\n" + _accessibility.CaptureSnapshot(browserWindow, DefaultAccessibilityNodeLimit);
+                context = "\n" + _accessibility.CaptureSnapshot(browserWindow, _snapshotNodeLimit);
             }
             catch (Exception ex)
             {
@@ -1028,18 +1255,55 @@ namespace TxtAIEditor.Controls
             {
                 Handle = handle,
                 ProcessId = processId,
-                ProcessName = TryGetProcessName(processId),
+                ProcessName = GetWindowApplicationProcessName(handle, processId),
                 Title = title,
                 Bounds = bounds
             };
             return true;
         }
 
+        private static string GetWindowApplicationProcessName(IntPtr window, uint processId)
+        {
+            string processName = TryGetProcessName(processId);
+            if (!processName.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
+            {
+                return processName;
+            }
+
+            // UWP windows keep a shell-owned top-level HWND and a child owned by the actual app.
+            var className = new StringBuilder(64);
+            EnumChildWindows(window, (child, _) =>
+            {
+                GetWindowThreadProcessId(child, out uint childProcessId);
+                if (childProcessId != 0 && childProcessId != processId &&
+                    GetClassName(child, className, className.Capacity) > 0 &&
+                    className.ToString().Equals("Windows.UI.Core.CoreWindow", StringComparison.Ordinal))
+                {
+                    string appName = TryGetProcessName(childProcessId);
+                    if (appName.Length > 0)
+                    {
+                        processName = appName;
+                        return false;
+                    }
+                }
+
+                return true;
+            }, IntPtr.Zero);
+            return processName;
+        }
+
         private void SelectControlledWindow(WindowInfo window)
         {
-            _browserWindow = window.Handle;
-            _controlledWindowIsBrowser = IsDefaultBrowserProcess(window.ProcessName);
+            SetControlledWindow(window.Handle, window.ProcessId, IsDefaultBrowserProcess(window.ProcessName));
+        }
+
+        private void SetControlledWindow(IntPtr window, uint processId, bool isBrowser)
+        {
+            _browserWindow = window;
+            _controlledProcessId = processId;
+            _controlledWindowIsBrowser = isBrowser;
             _lastCapture = null;
+            _snapshotNodeLimit = DefaultAccessibilityNodeLimit;
         }
 
         private bool IsDefaultBrowserProcess(string processName)
@@ -1081,6 +1345,11 @@ namespace TxtAIEditor.Controls
             CancellationToken cancellationToken,
             bool requireBrowser = false)
         {
+            if (_settingsProvider().BrowserUseUiaDirectExecution && requireBrowser && !_controlledWindowIsBrowser)
+            {
+                throw new InvalidOperationException("The selected window is an application. Select a browser window to use this command.");
+            }
+
             if (TryGetBrowserWindow(out IntPtr browserWindow, requireBrowser))
             {
                 return browserWindow;
@@ -1090,6 +1359,11 @@ namespace TxtAIEditor.Controls
             {
                 throw new InvalidOperationException(
                     "The selected Computer Use application window is no longer available. Use list_windows, focus_window, or open_app to select it again.");
+            }
+
+            if (_settingsProvider().BrowserUseUiaDirectExecution)
+            {
+                throw new InvalidOperationException("No matching window is available for background control. Use list_windows and focus_window to select an open window, or open_app to launch one explicitly.");
             }
 
             LaunchDefaultBrowser("about:blank");
@@ -1103,11 +1377,16 @@ namespace TxtAIEditor.Controls
                 IsWindowVisible(_browserWindow) &&
                 (!requireBrowser || _controlledWindowIsBrowser))
             {
-                browserWindow = _browserWindow;
-                return true;
+                GetWindowThreadProcessId(_browserWindow, out uint processId);
+                if (processId != 0 && processId == _controlledProcessId)
+                {
+                    browserWindow = _browserWindow;
+                    return true;
+                }
             }
 
-            if (!requireBrowser && _browserWindow != IntPtr.Zero && !_controlledWindowIsBrowser)
+            if (_browserWindow != IntPtr.Zero && (_settingsProvider().BrowserUseUiaDirectExecution ||
+                (!requireBrowser && !_controlledWindowIsBrowser)))
             {
                 browserWindow = IntPtr.Zero;
                 return false;
@@ -1124,8 +1403,7 @@ namespace TxtAIEditor.Controls
                     processes.FirstOrDefault();
                 if (process != null)
                 {
-                    _browserWindow = process.MainWindowHandle;
-                    _controlledWindowIsBrowser = true;
+                    SetControlledWindow(process.MainWindowHandle, (uint)process.Id, isBrowser: true);
                     browserWindow = _browserWindow;
                     return true;
                 }
@@ -1143,8 +1421,6 @@ namespace TxtAIEditor.Controls
                 cancellationToken.ThrowIfCancellationRequested();
                 if (TryGetBrowserWindow(out IntPtr browserWindow, requireBrowser: true))
                 {
-                    _browserWindow = browserWindow;
-                    _controlledWindowIsBrowser = true;
                     return browserWindow;
                 }
 
@@ -1159,8 +1435,7 @@ namespace TxtAIEditor.Controls
                         if (string.IsNullOrWhiteSpace(defaultProcess) ||
                             foregroundProcess.Equals(defaultProcess, StringComparison.OrdinalIgnoreCase))
                         {
-                            _browserWindow = foreground;
-                            _controlledWindowIsBrowser = true;
+                            SetControlledWindow(foreground, processId, isBrowser: true);
                             return foreground;
                         }
                     }
@@ -1252,9 +1527,10 @@ namespace TxtAIEditor.Controls
             builder.AppendLine(header);
             builder.AppendLine($"window_id: {FormatWindowId(browserWindow)}");
             builder.AppendLine($"window_type: {(_controlledWindowIsBrowser ? "browser" : "application")}");
+            builder.AppendLine($"input_mode: {(_settingsProvider().BrowserUseUiaDirectExecution ? "background" : "foreground")}");
             builder.AppendLine($"title: {GetWindowTitle(browserWindow)}");
             GetWindowThreadProcessId(browserWindow, out uint processId);
-            builder.AppendLine($"process: {TryGetProcessName(processId)}");
+            builder.AppendLine($"process: {GetWindowApplicationProcessName(browserWindow, processId)}");
             if (GetWindowRect(browserWindow, out Rect rect))
             {
                 builder.AppendLine($"window_bounds: x={rect.Left}, y={rect.Top}, width={rect.Right - rect.Left}, height={rect.Bottom - rect.Top}");
@@ -1294,7 +1570,16 @@ namespace TxtAIEditor.Controls
 
         private void FocusBrowserWindow(IntPtr browserWindow)
         {
+            EnsureForegroundMode("window activation", "Select the window with focus_window for background control.");
             _inputService.FocusWindow(browserWindow);
+        }
+
+        private void EnsureForegroundMode(string action, string guidance)
+        {
+            if (_settingsProvider().BrowserUseUiaDirectExecution)
+            {
+                throw new InvalidOperationException($"{action} requires foreground input. {guidance}");
+            }
         }
 
         private string GetDefaultBrowserExecutablePath()
@@ -1473,6 +1758,12 @@ namespace TxtAIEditor.Controls
 
         [DllImport("user32.dll")]
         private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumChildWindows(IntPtr parent, EnumWindowsCallback callback, IntPtr parameter);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr window, StringBuilder className, int maxCount);
 
         [DllImport("user32.dll")]
         private static extern bool IsWindow(IntPtr window);

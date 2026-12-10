@@ -3847,16 +3847,16 @@
     <value>Computer Use - 他のアプリを操作</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
-    <value>UIA 直接実行</value>
+    <value>UIA バックグラウンド実行</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
-    <value>要素参照のクリックと値の置換に UIA パターンを優先し、マウスやウィンドウのフォーカスを移動しません。非対応パターン、座標、キー操作は前面入力を使用します。古い参照や曖昧な参照は拒否します。対象アプリ自体がフォーカスを変更する場合があります。</value>
+    <value>別のウィンドウで作業中に、UIA とウィンドウメッセージで対象を操作します。他のウィンドウに隠れていてもキャプチャできます。前面入力が必要な操作はこのモードでは使用できません。対象アプリが起動時や動作中にフォーカスを変更する場合があります。</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>Computer Use を有効にすると、Agent は開いている別のアプリケーションウィンドウを選択したり、プログラムを起動したりして、同じ画像キャプチャ、クリック、キー入力ツールで操作できます。</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
-    <value>Browser Use &amp; Computer Use は Windows の既定ブラウザーやその他のアプリを起動し、キーボードとマウス入力で操作します。この設定に関係なく、URL を開く、状態を確認する、ページテキストを読む操作は利用できます。</value>
+    <value>入力許可の設定にかかわらず、状態の確認とページテキストの読み取りを利用できます。</value>
   </data>
   <data name="AgentMcpBuiltInLockedTooltip" xml:space="preserve">
     <value>組み込みプラグインは編集または削除できません。</value>

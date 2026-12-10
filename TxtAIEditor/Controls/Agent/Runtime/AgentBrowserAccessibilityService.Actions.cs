@@ -6,6 +6,9 @@ namespace TxtAIEditor.Controls
 {
     internal sealed partial class AgentBrowserAccessibilityService
     {
+        private static readonly Guid CUiAutomation8ClassId = new("E22AD333-B25F-460C-83D0-0581107395C9");
+        private static readonly Guid IUiAutomation2Id = new("34723AFF-0C9D-49D0-9896-7AB52DF8CD8A");
+
         public string? TryClickDirect(string elementRef, IntPtr window)
         {
             return WithResolvedElement(elementRef, window, (element, data) => TryClickElementDirect(element));
@@ -64,6 +67,64 @@ namespace TxtAIEditor.Controls
             return WithResolvedElement(elementRef, window, (element, data) => TrySetElementValueDirect(element, value));
         }
 
+        public Action PrepareSubmitAction(string submitRef, IntPtr window)
+        {
+            AccessibilityRef entry = GetLiveReference(submitRef, window);
+            UseSubmitTarget(dispatch: false);
+            return () => UseSubmitTarget(dispatch: true);
+
+            void UseSubmitTarget(bool dispatch)
+            {
+                // SetValue invalidates the snapshot ref table. Re-resolve this exact
+                // target from the same window before using it again in the same call.
+                WithResolvedElement(submitRef, window, entry, (element, data) =>
+                {
+                    if (data.IsOffscreen || data.Role is not ("button" or "hyperlink") ||
+                        !TryUsePattern<IUIAutomationInvokePattern>(element, 10000,
+                            pattern => !dispatch || Dispatch(() => pattern.Invoke()), out _))
+                    {
+                        throw new InvalidOperationException($"submitRef '{submitRef}' must identify a visible, enabled button or link that supports InvokePattern.");
+                    }
+
+                    return true;
+                });
+            }
+        }
+
+        public IntPtr ResolveNativeHandle(string elementRef, IntPtr window) =>
+            WithResolvedElement(elementRef, window, (element, _) =>
+            {
+                ThrowIfFailed(element.GetCurrentNativeWindowHandle(out IntPtr handle));
+                return handle;
+            });
+
+        public bool TryScrollDirect(string elementRef, IntPtr window, int deltaX, int deltaY)
+        {
+            return WithResolvedElement(elementRef, window, (element, _) =>
+                TryUsePattern<IUIAutomationScrollPattern>(element, 10004, pattern =>
+                {
+                    ThrowIfFailed(pattern.GetCurrentHorizontallyScrollable(out int horizontal));
+                    ThrowIfFailed(pattern.GetCurrentVerticallyScrollable(out int vertical));
+                    if ((deltaX != 0 && horizontal == 0) || (deltaY != 0 && vertical == 0))
+                    {
+                        return false;
+                    }
+
+                    int horizontalSteps = (int)Math.Ceiling(Math.Abs(deltaX / 120.0));
+                    int verticalSteps = (int)Math.Ceiling(Math.Abs(deltaY / 120.0));
+                    for (int step = 0; step < Math.Max(horizontalSteps, verticalSteps); step++)
+                    {
+                        ScrollAmount x = step >= horizontalSteps ? ScrollAmount.NoAmount :
+                            deltaX < 0 ? ScrollAmount.SmallDecrement : ScrollAmount.SmallIncrement;
+                        ScrollAmount y = step >= verticalSteps ? ScrollAmount.NoAmount :
+                            deltaY > 0 ? ScrollAmount.SmallDecrement : ScrollAmount.SmallIncrement;
+                        Dispatch(() => pattern.Scroll(x, y));
+                    }
+
+                    return true;
+                }, out bool scrolled) && scrolled);
+        }
+
         private DirectValueWriteResult? TrySetElementValueDirect(IUIAutomationElement element, string value)
         {
             bool valueVerified = false;
@@ -104,7 +165,7 @@ namespace TxtAIEditor.Controls
             if (result < 0)
             {
                 throw new InvalidOperationException(
-                    $"UIA action failed (0x{result:X8}). It may have been applied. No physical retry was sent; request a fresh snapshot.");
+                    $"UIA action failed (0x{result:X8}). It may have been applied. Inspect a fresh snapshot before retrying.");
             }
 
             return true;
@@ -120,8 +181,8 @@ namespace TxtAIEditor.Controls
             try
             {
                 int status = element.GetCurrentPatternAs(patternId, ref interfaceId, out pointer);
-                // Only genuine absence permits foreground fallback. Provider failures
-                // must not turn an uncertain operation into a physical click.
+                // Only an unsupported pattern permits a fallback. A provider failure
+                // may follow a mutation, so it must not trigger a second action.
                 if (status == unchecked((int)0x80040204) || status == unchecked((int)0x80004002))
                 {
                     return false; // UIA_E_NOTSUPPORTED / E_NOINTERFACE
@@ -148,8 +209,7 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private T WithResolvedElement<T>(string elementRef, IntPtr window,
-            Func<IUIAutomationElement, ElementData, T> action)
+        private AccessibilityRef GetLiveReference(string elementRef, IntPtr window)
         {
             if (!_elementsByRef.TryGetValue(elementRef, out AccessibilityRef? entry) ||
                 entry.Window != window || entry.Generation != _generation ||
@@ -158,6 +218,16 @@ namespace TxtAIEditor.Controls
                 throw StaleReference(elementRef);
             }
 
+            return entry;
+        }
+
+        private T WithResolvedElement<T>(string elementRef, IntPtr window,
+            Func<IUIAutomationElement, ElementData, T> action) =>
+            WithResolvedElement(elementRef, window, GetLiveReference(elementRef, window), action);
+
+        private T WithResolvedElement<T>(string elementRef, IntPtr window, AccessibilityRef entry,
+            Func<IUIAutomationElement, ElementData, T> action)
+        {
             int initializationResult = CoInitializeEx(IntPtr.Zero, 0);
             bool shouldUninitialize = initializationResult >= 0;
             if (initializationResult < 0 && initializationResult != RpcEChangedMode)
@@ -172,8 +242,9 @@ namespace TxtAIEditor.Controls
             var stack = new Stack<IUIAutomationElement>();
             try
             {
-                automationObject = Activator.CreateInstance(Type.GetTypeFromCLSID(CUiAutomationClassId, true)!)
+                automationObject = Activator.CreateInstance(Type.GetTypeFromCLSID(CUiAutomation8ClassId, true)!)
                     ?? throw new InvalidOperationException("Windows UI Automation could not be initialized.");
+                DisableAutomaticFocus(automationObject);
                 var automation = (IUIAutomation)automationObject;
                 ThrowIfFailed(automation.ElementFromHandle(window, out root));
                 ThrowIfFailed(automation.GetControlViewWalker(out walker));
@@ -248,6 +319,31 @@ namespace TxtAIEditor.Controls
             }
         }
 
+        private static unsafe void DisableAutomaticFocus(object automation)
+        {
+            IntPtr unknown = Marshal.GetIUnknownForObject(automation);
+            IntPtr automation2 = IntPtr.Zero;
+            try
+            {
+                ThrowIfFailed(Marshal.QueryInterface(unknown, in IUiAutomation2Id, out automation2));
+                // IUIAutomation2 appends get_AutoSetFocus and put_AutoSetFocus to the
+                // IUIAutomation vtable. Use the SDK slot to keep the partial COM interface.
+                const int putAutoSetFocusSlot = 59;
+                IntPtr* vtable = *(IntPtr**)automation2;
+                var putAutoSetFocus = (delegate* unmanaged[Stdcall]<IntPtr, int, int>)vtable[putAutoSetFocusSlot];
+                ThrowIfFailed(putAutoSetFocus(automation2, 0));
+            }
+            finally
+            {
+                if (automation2 != IntPtr.Zero)
+                {
+                    Marshal.Release(automation2);
+                }
+
+                Marshal.Release(unknown);
+            }
+        }
+
         private static InvalidOperationException StaleReference(string elementRef) => new(
             $"Accessibility ref '{elementRef}' is stale, ambiguous, disabled, or unverifiable. Request mcp_browser_use_snapshot and use a current ref. No input was sent.");
 
@@ -283,6 +379,21 @@ namespace TxtAIEditor.Controls
             [PreserveSig] int SetValue([MarshalAs(UnmanagedType.BStr)] string value);
             [PreserveSig] int GetCurrentValue([MarshalAs(UnmanagedType.BStr)] out string value);
             [PreserveSig] int GetCurrentIsReadOnly(out int readOnly);
+        }
+
+        private enum ScrollAmount { LargeDecrement, SmallDecrement, NoAmount, LargeIncrement, SmallIncrement }
+
+        [ComImport, Guid("88F4D42A-E881-459D-A77C-73BBBB7E02DC"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IUIAutomationScrollPattern
+        {
+            [PreserveSig] int Scroll(ScrollAmount horizontal, ScrollAmount vertical);
+            [PreserveSig] int SetScrollPercent(double horizontal, double vertical);
+            [PreserveSig] int GetCurrentHorizontalScrollPercent(out double percent);
+            [PreserveSig] int GetCurrentVerticalScrollPercent(out double percent);
+            [PreserveSig] int GetCurrentHorizontalViewSize(out double size);
+            [PreserveSig] int GetCurrentVerticalViewSize(out double size);
+            [PreserveSig] int GetCurrentHorizontallyScrollable(out int scrollable);
+            [PreserveSig] int GetCurrentVerticallyScrollable(out int scrollable);
         }
 
         [ComImport, Guid("828055AD-355B-4435-86D5-3B51C14A9B1B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

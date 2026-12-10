@@ -80,7 +80,7 @@ namespace TxtAIEditor.Controls
 
             try
             {
-                return TryCollapseTextSelectionCore(window);
+                return VisitVisibleDocument(window, TryCollapseElementTextSelection);
             }
             catch (COMException)
             {
@@ -99,7 +99,49 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private static bool TryCollapseTextSelectionCore(IntPtr window)
+        public string? ReadDocumentText(IntPtr window, int maxLength)
+        {
+            int initializationResult = CoInitializeEx(IntPtr.Zero, 0);
+            if (initializationResult < 0 && initializationResult != RpcEChangedMode)
+            {
+                Marshal.ThrowExceptionForHR(initializationResult);
+            }
+
+            string? text = null;
+            try
+            {
+                VisitVisibleDocument(window, element => TryUsePattern<IUIAutomationTextPattern>(element, UiaTextPatternId, pattern =>
+                {
+                    IUIAutomationTextRange? range = null;
+                    try
+                    {
+                        ThrowIfFailed(pattern.get_DocumentRange(out range));
+                        if (range == null)
+                        {
+                            return false;
+                        }
+
+                        ThrowIfFailed(range.GetText(maxLength, out string value));
+                        text = value;
+                        return true;
+                    }
+                    finally
+                    {
+                        ReleaseComObject(range);
+                    }
+                }, out bool read) && read);
+                return text;
+            }
+            finally
+            {
+                if (initializationResult >= 0)
+                {
+                    CoUninitialize();
+                }
+            }
+        }
+
+        private static bool VisitVisibleDocument(IntPtr window, Func<IUIAutomationElement, bool> visit)
         {
             object automationObject = Activator.CreateInstance(
                 Type.GetTypeFromCLSID(CUiAutomationClassId, throwOnError: true)!)
@@ -131,7 +173,7 @@ namespace TxtAIEditor.Controls
                             controlType == 50030 &&
                             element.GetCurrentIsOffscreen(out int isOffscreen) >= 0 &&
                             isOffscreen == 0 &&
-                            TryCollapseElementTextSelection(element))
+                            visit(element))
                         {
                             return true;
                         }

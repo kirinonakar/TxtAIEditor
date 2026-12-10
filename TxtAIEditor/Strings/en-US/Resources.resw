@@ -3889,16 +3889,16 @@ Plan: {0}</value>
     <value>Computer Use - control other apps</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
-    <value>UIA direct execution</value>
+    <value>UIA background execution</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
-    <value>Prefer UIA patterns for element-ref clicks and value replacement without moving the mouse or activating the window. Unsupported patterns, coordinates, and keyboard actions use foreground input. Stale or ambiguous refs are rejected. The target app itself may change focus.</value>
+    <value>Use UIA and window messages while you work in another window. Capture works even when another window covers the target. Actions that require foreground input are unavailable in this mode. The target app may take focus when launched or during its own actions.</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>When Computer Use is enabled, the Agent can select other open application windows or launch a program and control it with the same image capture, click, and keyboard tools.</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
-    <value>Browser Use &amp; Computer Use launches the Windows default browser or other applications and controls them with keyboard and mouse input. Read-only URL opening, status checks, and page-text reading remain available regardless of this option.</value>
+    <value>Status checks and page-text reading are available regardless of the input permission setting.</value>
   </data>
   <data name="AgentMcpBuiltInLockedTooltip" xml:space="preserve">
     <value>Built-in plugins cannot be edited or deleted.</value>

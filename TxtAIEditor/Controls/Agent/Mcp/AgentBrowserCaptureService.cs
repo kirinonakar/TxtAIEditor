@@ -11,7 +11,7 @@ using Windows.Storage.Streams;
 
 namespace TxtAIEditor.Controls
 {
-    internal sealed class AgentBrowserCaptureService
+    internal sealed partial class AgentBrowserCaptureService
     {
         private const int MaxCaptureDimension = 1024;
         private const uint Srccopy = 0x00CC0020;
@@ -28,7 +28,7 @@ namespace TxtAIEditor.Controls
             _addImageAttachment = addImageAttachment;
         }
 
-        public async Task<AgentBrowserCapture> CaptureAsync(IntPtr window, CancellationToken cancellationToken)
+        public async Task<AgentBrowserCapture> CaptureAsync(IntPtr window, bool background, CancellationToken cancellationToken)
         {
             if (!GetWindowRect(window, out Rect rect))
             {
@@ -42,10 +42,27 @@ namespace TxtAIEditor.Controls
                 throw new InvalidOperationException("The controlled window has invalid bounds.");
             }
 
-            double scale = Math.Min(1.0, MaxCaptureDimension / (double)Math.Max(windowWidth, windowHeight));
-            int imageWidth = Math.Max(1, (int)Math.Round(windowWidth * scale));
-            int imageHeight = Math.Max(1, (int)Math.Round(windowHeight * scale));
-            byte[] pixels = CaptureWindowPixels(rect, windowWidth, windowHeight, imageWidth, imageHeight);
+            Rect contentBounds = rect;
+            byte[] pixels;
+            int imageWidth;
+            int imageHeight;
+            if (background)
+            {
+                var frame = await CaptureBackgroundFrameAsync(window, cancellationToken);
+                (contentBounds, imageWidth, imageHeight, pixels) = frame;
+                if (!GetWindowRect(window, out Rect current) || current.Left != rect.Left || current.Top != rect.Top ||
+                    current.Right != rect.Right || current.Bottom != rect.Bottom ||
+                    contentBounds.Left < rect.Left || contentBounds.Top < rect.Top ||
+                    contentBounds.Right > rect.Right || contentBounds.Bottom > rect.Bottom)
+                {
+                    throw new InvalidOperationException("The window geometry changed during capture. Capture the window again.");
+                }
+            }
+            else
+            {
+                (imageWidth, imageHeight) = GetImageSize(windowWidth, windowHeight);
+                pixels = CaptureWindowPixels(rect, windowWidth, windowHeight, imageWidth, imageHeight);
+            }
 
             byte[] paddedPixels = new byte[MaxCaptureDimension * MaxCaptureDimension * 4];
             for (int i = 3; i < paddedPixels.Length; i += 4)
@@ -88,8 +105,19 @@ namespace TxtAIEditor.Controls
                 PaddingLeft = offsetX,
                 PaddingTop = offsetY,
                 WindowWidth = windowWidth,
-                WindowHeight = windowHeight
+                WindowHeight = windowHeight,
+                ContentOffsetX = contentBounds.Left - rect.Left,
+                ContentOffsetY = contentBounds.Top - rect.Top,
+                ContentWidth = contentBounds.Right - contentBounds.Left,
+                ContentHeight = contentBounds.Bottom - contentBounds.Top,
+                Background = background
             };
+        }
+
+        private static (int Width, int Height) GetImageSize(int width, int height)
+        {
+            double scale = Math.Min(1.0, MaxCaptureDimension / (double)Math.Max(width, height));
+            return (Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)));
         }
 
         public async Task<string> MarkTargetAsync(
@@ -461,5 +489,10 @@ namespace TxtAIEditor.Controls
         public int PaddingTop { get; set; }
         public int WindowWidth { get; set; }
         public int WindowHeight { get; set; }
+        public int ContentOffsetX { get; set; }
+        public int ContentOffsetY { get; set; }
+        public int ContentWidth { get; set; }
+        public int ContentHeight { get; set; }
+        public bool Background { get; set; }
     }
 }

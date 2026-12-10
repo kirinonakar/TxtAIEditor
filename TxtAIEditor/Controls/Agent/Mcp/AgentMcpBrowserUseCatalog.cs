@@ -27,7 +27,7 @@ namespace TxtAIEditor.Controls
         {
             var aliases = new List<AgentMcpToolAlias>
             {
-                CreateAlias("mcp_browser_use_open_url", "open_url", "Open an absolute http, https, file, or about:blank URL in the Windows default browser.", """
+                CreateAlias("mcp_browser_use_open_url", "open_url", "In foreground mode, open an absolute http, https, file, or about:blank URL in the Windows default browser.", """
                 {"type":"object","properties":{"url":{"type":"string"},"newWindow":{"type":"boolean","default":false}},"required":["url"]}
                 """),
                 CreateAlias("mcp_browser_use_status", "status", "Report the controlled window's title, process, bounds, and browser URL when available.", """
@@ -36,34 +36,51 @@ namespace TxtAIEditor.Controls
                 CreateAlias("mcp_browser_use_snapshot", "snapshot", "Get the current accessibility tree and element refs. Request a screenshot only for visual context.", """
                 {"type":"object","properties":{"maxNodes":{"type":"integer","minimum":20,"maximum":500,"default":180},"includeScreenshot":{"type":"boolean","default":false}}}
                 """),
-                CreateAlias("mcp_browser_use_read_page", "read_page", "Copy selectable page text with its URL and title. Canvas or protected text may be unavailable.", """
+                CreateAlias("mcp_browser_use_read_page", "read_page", "Read page text and title using UIA in background mode. Foreground mode also reads the URL.", """
                 {"type":"object","properties":{"maxCharacters":{"type":"integer","minimum":1000,"maximum":60000,"default":30000}}}
                 """),
                 CreateAlias("mcp_browser_use_click", "click", "Click by latest ref (preferred) or by x/y. Verify screenshot clicks with mcp_browser_use_capture_target first.", """
                 {"type":"object","description":"Give ref, or x and y, for the target control.","properties":{"ref":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},"coordinateSpace":{"type":"string","enum":["screenshot","window"],"default":"screenshot","description":"Pixels from the latest capture or from the unscaled window's top left."},"button":{"type":"string","enum":["left","right","middle"],"default":"left"},"clickCount":{"type":"integer","minimum":1,"maximum":3,"default":1}}}
                 """),
-                CreateAlias("mcp_browser_use_drag", "drag", "Drag between two endpoints. Give a current ref or an x/y pair for each.", """
+                CreateAlias("mcp_browser_use_drag", "drag", "In foreground mode, drag between two endpoints. Give a current ref or an x/y pair for each.", """
                 {"type":"object","properties":{"startRef":{"type":"string"},"endRef":{"type":"string"},"startX":{"type":"integer"},"startY":{"type":"integer"},"endX":{"type":"integer"},"endY":{"type":"integer"},"coordinateSpace":{"type":"string","enum":["screenshot","window"],"default":"screenshot","description":"Pixels from the latest capture or from the unscaled window's top left."},"button":{"type":"string","enum":["left","right","middle"],"default":"left"}}}
                 """),
-                CreateAlias("mcp_browser_use_type_text", "type_text", "Type Unicode into the control identified by ref, or into the focused control when ref is omitted.", """
-                {"type":"object","properties":{"text":{"type":"string"},"ref":{"type":"string"},"replace":{"type":"boolean","default":false},"pressEnter":{"type":"boolean","default":false}},"required":["text"]}
+                CreateAlias("mcp_browser_use_type_text", "type_text",
+                    settings.BrowserUseUiaDirectExecution
+                        ? "Fill a UIA field using its latest ref and replace=true. For web forms, provide submitRef for a visible submit button or suggestion link, or click its latest ref after filling the field."
+                        : "Type Unicode into the control identified by ref, or into the focused control when ref is omitted.",
+                    settings.BrowserUseUiaDirectExecution ? """
+                    {"type":"object","properties":{"text":{"type":"string"},"ref":{"type":"string","description":"The current writable UIA field, required for browser form input."},"replace":{"type":"boolean","default":false,"description":"Set true to replace a UIA field value."},"submitRef":{"type":"string","description":"Optional current ref of a separate visible submit button or link. Requires ref and replace=true."},"pressEnter":{"type":"boolean","default":false,"description":"Requests Enter for native Edit controls. For a UIA field this fills the field and returns submit guidance unless submitRef is provided."}},"required":["text"]}
+                    """ : """
+                    {"type":"object","properties":{"text":{"type":"string"},"ref":{"type":"string"},"replace":{"type":"boolean","default":false},"pressEnter":{"type":"boolean","default":false}},"required":["text"]}
+                    """),
+                CreateAlias("mcp_browser_use_key", "key",
+                    settings.BrowserUseUiaDirectExecution
+                        ? "Send one unmodified key to an already focused native control in the target window. For web forms, submit with type_text submitRef or click an accessible submit control."
+                        : "Send a key or shortcut. Keys include enter, escape, tab, space, backspace, delete, home, end, pageup, pagedown, up, down, left, right, f5, f6, and f11.",
+                    settings.BrowserUseUiaDirectExecution ? """
+                    {"type":"object","properties":{"key":{"type":"string"}},"required":["key"]}
+                    """ : """
+                    {"type":"object","properties":{"key":{"type":"string"},"ctrl":{"type":"boolean","default":false},"alt":{"type":"boolean","default":false},"shift":{"type":"boolean","default":false}},"required":["key"]}
+                    """),
+                CreateAlias("mcp_browser_use_scroll", "scroll", "Scroll the controlled window. In background mode, give the latest ref for a scrollable area or send wheel input at the window center.", """
+                {"type":"object","properties":{"ref":{"type":"string","description":"Optional scroll target from the latest snapshot for background mode."},"deltaY":{"type":"integer","description":"Negative scrolls down, positive scrolls up.","default":-720},"deltaX":{"type":"integer","description":"Horizontal wheel delta.","default":0}}}
                 """),
-                CreateAlias("mcp_browser_use_key", "key", "Send a key or shortcut. Keys include enter, escape, tab, space, backspace, delete, home, end, pageup, pagedown, up, down, left, right, f5, f6, and f11.", """
-                {"type":"object","properties":{"key":{"type":"string"},"ctrl":{"type":"boolean","default":false},"alt":{"type":"boolean","default":false},"shift":{"type":"boolean","default":false}},"required":["key"]}
-                """),
-                CreateAlias("mcp_browser_use_scroll", "scroll", "Scroll the controlled window.", """
-                {"type":"object","properties":{"deltaY":{"type":"integer","description":"Negative scrolls down, positive scrolls up.","default":-720},"deltaX":{"type":"integer","description":"Horizontal via Shift+wheel.","default":0}}}
-                """),
-                CreateAlias("mcp_browser_use_navigate", "navigate", "Navigate the current browser tab.", """
+                CreateAlias("mcp_browser_use_navigate", "navigate", "Run a navigation shortcut on the current browser tab in foreground mode.", """
                 {"type":"object","properties":{"action":{"type":"string","enum":["back","forward","refresh","stop","home"]}},"required":["action"]}
                 """),
-                CreateAlias("mcp_browser_use_tab", "tab", "Manage browser tabs.", """
+                CreateAlias("mcp_browser_use_tab", "tab", "Run a browser tab shortcut in foreground mode.", """
                 {"type":"object","properties":{"action":{"type":"string","enum":["new","close","next","previous","reopen"]}},"required":["action"]}
                 """),
-                CreateAlias("mcp_browser_use_find", "find", "Search the current page using the browser's find box.", """
+                CreateAlias("mcp_browser_use_find", "find", "Search the current page using the browser's find box in foreground mode.", """
                 {"type":"object","properties":{"text":{"type":"string"},"next":{"type":"boolean","default":false}},"required":["text"]}
                 """)
             };
+
+            if (settings.BrowserUseUiaDirectExecution)
+            {
+                aliases.RemoveAll(alias => alias.ToolName is "open_url" or "drag" or "navigate" or "tab" or "find");
+            }
 
             if (settings.BrowserUseCaptureEnabled)
             {
@@ -95,7 +112,7 @@ namespace TxtAIEditor.Controls
                 aliases.Add(CreateAlias(
                     "mcp_browser_use_focus_window",
                     "focus_window",
-                    "Select by window ID (preferred), title, or process. Activates the window unless UIA direct mode is on.",
+                    "Select by window ID (preferred), title, or process. Background mode selects the window while the user keeps working in their current window.",
                     """
                     {"type":"object","properties":{"windowId":{"type":"string","description":"ID from list_windows."},"title":{"type":"string","description":"Case-insensitive substring."},"process":{"type":"string","description":"Case-insensitive substring."}}}
                     """));

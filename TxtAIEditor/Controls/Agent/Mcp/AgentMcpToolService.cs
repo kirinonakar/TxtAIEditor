@@ -83,7 +83,8 @@ namespace TxtAIEditor.Controls
                 builder.AppendLine("Use refs from the latest snapshot or interaction result. Use returned IDs and observed coordinates.");
                 if (_settingsService.CurrentSettings.BrowserUseUiaDirectExecution)
                 {
-                    builder.AppendLine("UIA direct mode avoids foreground input for supported single left clicks by ref and type_text with ref, replace=true, pressEnter=false. Other actions use foreground input. UIA provider errors do not trigger foreground retries. status skips URL copying.");
+                    builder.AppendLine("For a browser form, use type_text with the writable field ref and replace=true. Pass submitRef when the snapshot already shows a separate submit button or link. Otherwise, fill the field, then click the submit button or matching suggestion in the returned snapshot. If submit_status is requires_click, the text was already written. If submission is unconfirmed, inspect before retrying. Read the page after confirming the results appeared.");
+                    builder.AppendLine("UIA background mode keeps the user's foreground window and pointer available. Prefer current refs for click and scroll. Coordinate clicks and native key messages do not establish browser-field focus. Use the controls exposed in the selected window. Select an open target with list_windows and focus_window when available. Explicit app launches request background showing, and the application may activate itself.");
                 }
                 if (!_settingsService.CurrentSettings.BrowserUseCaptureEnabled)
                 {

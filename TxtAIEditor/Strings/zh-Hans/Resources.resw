@@ -3847,16 +3847,16 @@
     <value>Computer Use - 控制其他应用</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
-    <value>UIA 直接执行</value>
+    <value>UIA 后台执行</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
-    <value>优先使用 UIA 模式点击元素引用和替换值，不移动鼠标或激活窗口。不支持的模式、坐标和键盘操作使用前台输入。拒绝过期或不明确的引用。目标应用自身仍可能改变焦点。</value>
+    <value>在其他窗口工作时，通过 UIA 和窗口消息操作目标。目标被遮挡时也可截图。此模式下无法执行需要前台输入的操作。目标应用在启动或执行自身操作时可能更改焦点。</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>启用 Computer Use 后，Agent 可以选择其他已打开的应用程序窗口或启动程序，并使用相同的图像捕获、点击和键盘工具进行控制。</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
-    <value>Browser Use &amp; Computer Use 会启动 Windows 默认浏览器或其他应用程序，并通过键盘和鼠标输入进行控制。无论此选项如何设置，仍可使用只读的 URL 打开、状态检查和页面文本读取功能。</value>
+    <value>无论是否允许输入，均可检查状态和读取页面文本。</value>
   </data>
   <data name="AgentMcpBuiltInLockedTooltip" xml:space="preserve">
     <value>内置插件无法编辑或删除。</value>
