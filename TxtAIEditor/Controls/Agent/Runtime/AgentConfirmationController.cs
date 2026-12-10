@@ -162,6 +162,12 @@ namespace TxtAIEditor.Controls
 
         public async Task<bool> ConfirmExternalReadAsync(string fullPath, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_settingsService.CurrentSettings.LlmAgentAutoApproveExternalReads)
+            {
+                return true;
+            }
+
             string? sessionId = _activeRunContextProvider()?.SessionId;
             if (IsExternalReadApprovedForSession(sessionId, fullPath))
             {

@@ -2874,6 +2874,9 @@ Plan: {0}</value>
   <data name="SettingsLlmAgentAutoApproveGitEdits" xml:space="preserve">
     <value>Auto-approve file changes/creation in Git folders</value>
   </data>
+  <data name="SettingsLlmAgentAutoApproveExternalReads" xml:space="preserve">
+    <value>Auto-approve reading files outside the workspace</value>
+  </data>
   <data name="SettingsLlmAgentAutoApprovePowerShell" xml:space="preserve">
     <value>Auto-approve PowerShell except high-risk commands</value>
   </data>

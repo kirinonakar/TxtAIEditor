@@ -1806,6 +1806,7 @@ namespace TxtAIEditor.Controls
                 LlmRetainThinking = settings.LlmRetainThinking,
                 LlmDisableTemperature = settings.LlmDisableTemperature,
                 LlmAgentAutoApproveGitEdits = settings.LlmAgentAutoApproveGitEdits,
+                LlmAgentAutoApproveExternalReads = settings.LlmAgentAutoApproveExternalReads,
                 LlmAgentAutoApprovePowerShell = settings.LlmAgentAutoApprovePowerShell,
                 LlmAgentAutoApprovePlanning = settings.LlmAgentAutoApprovePlanning,
                 LlmMaxToolCalls = settings.LlmMaxToolCalls,
