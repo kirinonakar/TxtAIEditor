@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace TxtAIEditor.Controls
 {
@@ -10,6 +12,7 @@ namespace TxtAIEditor.Controls
         private const uint InputMouse = 0;
         private const uint KeyEventKeyUp = 0x0002;
         private const uint KeyEventUnicode = 0x0004;
+        private const uint MouseEventMove = 0x0001;
         private const uint MouseEventLeftDown = 0x0002;
         private const uint MouseEventLeftUp = 0x0004;
         private const uint MouseEventRightDown = 0x0008;
@@ -17,6 +20,9 @@ namespace TxtAIEditor.Controls
         private const uint MouseEventMiddleDown = 0x0020;
         private const uint MouseEventMiddleUp = 0x0040;
         private const uint MouseEventWheel = 0x0800;
+        private const uint MouseEventMoveNoCoalesce = 0x2000;
+        private const uint MouseEventVirtualDesk = 0x4000;
+        private const uint MouseEventAbsolute = 0x8000;
         private const uint CfUnicodeText = 13;
 
         public void FocusWindow(IntPtr window)
@@ -91,6 +97,104 @@ namespace TxtAIEditor.Controls
             {
                 throw new InvalidOperationException($"Mouse cursor coordinate verification failed. requested=({screenX}, {screenY}), actual=({cursor.X}, {cursor.Y}).");
             }
+        }
+
+        public static bool IsPointerOverWindow(IntPtr window, int screenX, int screenY)
+        {
+            IntPtr hit = WindowFromPoint(new Point { X = screenX, Y = screenY });
+            return hit != IntPtr.Zero && (hit == window || IsChild(window, hit));
+        }
+
+        public void VerifyForegroundPointerTarget(IntPtr window, int screenX, int screenY)
+        {
+            if (GetForegroundWindow() != window)
+            {
+                throw new InvalidOperationException("The target window lost foreground focus. Pointer input stopped. Inspect the window before retrying.");
+            }
+
+            if (!IsPointerOverWindow(window, screenX, screenY))
+            {
+                throw new InvalidOperationException($"Screen point ({screenX}, {screenY}) does not hit the target window. Choose an exposed part of the window and capture it again.");
+            }
+        }
+
+        public async Task DragAsync(IntPtr window, IReadOnlyList<(int X, int Y)[]> strokes, string button, CancellationToken cancellationToken)
+        {
+            var desktop = (Left: GetSystemMetrics(76), Top: GetSystemMetrics(77),
+                Width: GetSystemMetrics(78), Height: GetSystemMetrics(79));
+            if (desktop.Width <= 0 || desktop.Height <= 0)
+            {
+                throw new InvalidOperationException("Cannot read the virtual desktop bounds for pointer input.");
+            }
+
+            foreach (var stroke in strokes)
+            {
+                foreach (var point in stroke)
+                {
+                    VerifyForegroundPointerTarget(window, point.X, point.Y);
+                }
+            }
+
+            foreach (var stroke in strokes)
+            {
+                await SendStrokeAsync(window, stroke, desktop, button, cancellationToken);
+            }
+        }
+
+        private async Task SendStrokeAsync(IntPtr window, (int X, int Y)[] path,
+            (int Left, int Top, int Width, int Height) desktop, string button, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var previous = path[0];
+            VerifyForegroundPointerTarget(window, previous.X, previous.Y);
+            MovePointer(previous, desktop);
+            await Task.Delay(75, cancellationToken);
+            VerifyForegroundPointerTarget(window, previous.X, previous.Y);
+            VerifyCursorPosition(previous.X, previous.Y);
+
+            SendMouseDown(button);
+            try
+            {
+                await Task.Delay(50, cancellationToken);
+                for (int index = 1; index < path.Length; index++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var point = path[index];
+                    VerifyCursorPosition(previous.X, previous.Y);
+                    VerifyForegroundPointerTarget(window, point.X, point.Y);
+                    MovePointer(point, desktop);
+                    previous = point;
+                    await Task.Delay(15, cancellationToken);
+                }
+
+                VerifyForegroundPointerTarget(window, previous.X, previous.Y);
+                VerifyCursorPosition(previous.X, previous.Y);
+            }
+            finally
+            {
+                SendMouseUp(button);
+            }
+        }
+
+        private static void MovePointer((int X, int Y) point, (int Left, int Top, int Width, int Height) desktop)
+        {
+            // Keep pointer movement and button transitions in the same input stream.
+            Input move = CreateMouseInput(MouseEventMove | MouseEventMoveNoCoalesce | MouseEventVirtualDesk | MouseEventAbsolute, 0);
+            move.Union.Mouse.X = NormalizeMouseCoordinate(point.X, desktop.Left, desktop.Width);
+            move.Union.Mouse.Y = NormalizeMouseCoordinate(point.Y, desktop.Top, desktop.Height);
+            SendInputs(new[] { move });
+        }
+
+        private static int NormalizeMouseCoordinate(int pixel, int origin, int extent)
+        {
+            long offset = (long)pixel - origin;
+            if (offset < 0 || offset >= extent)
+            {
+                throw new InvalidOperationException("The pointer point is outside the virtual desktop.");
+            }
+
+            // Use the center of the physical pixel in the 16-bit input range.
+            return (int)(((offset * 2 + 1) * 65536) / (2L * extent));
         }
 
         public void PositionCursor(int screenX, int screenY)
@@ -206,7 +310,7 @@ namespace TxtAIEditor.Controls
             SendInputs(new[] { CreateMouseInput(up, 0) });
         }
 
-        public void SendMouseDown(string button)
+        private void SendMouseDown(string button)
         {
             uint down = button switch
             {
@@ -218,7 +322,7 @@ namespace TxtAIEditor.Controls
             SendInputs(new[] { CreateMouseInput(down, 0) });
         }
 
-        public void SendMouseUp(string button)
+        private void SendMouseUp(string button)
         {
             uint up = button switch
             {
@@ -393,6 +497,15 @@ namespace TxtAIEditor.Controls
 
         [DllImport("user32.dll")]
         private static extern bool GetCursorPos(out Point point);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr WindowFromPoint(Point point);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsChild(IntPtr parent, IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int index);
 
         [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);

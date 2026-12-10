@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -28,7 +29,8 @@ namespace TxtAIEditor.Controls
             _addImageAttachment = addImageAttachment;
         }
 
-        public async Task<AgentBrowserCapture> CaptureAsync(IntPtr window, bool background, CancellationToken cancellationToken)
+        public async Task<AgentBrowserCapture> CaptureAsync(IntPtr window, bool background, CancellationToken cancellationToken,
+            bool attach = true)
         {
             if (!GetWindowRect(window, out Rect rect))
             {
@@ -79,19 +81,16 @@ namespace TxtAIEditor.Controls
                 Array.Copy(pixels, sourceOffset, paddedPixels, destinationOffset, imageWidth * 4);
             }
 
-            string captureDirectory = Path.Combine(Path.GetTempPath(), "TxtAIEditor", "BrowserUse");
-            Directory.CreateDirectory(captureDirectory);
-            string imagePath = Path.Combine(
-                captureDirectory,
-                $"browser-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png");
-            await SavePngAsync(
-                imagePath,
-                MaxCaptureDimension,
-                MaxCaptureDimension,
-                paddedPixels,
-                cancellationToken);
-            CleanupOldCaptures(captureDirectory);
-            await AttachImageAsync(imagePath, cancellationToken);
+            string imagePath = string.Empty;
+            if (attach)
+            {
+                string captureDirectory = Path.Combine(Path.GetTempPath(), "TxtAIEditor", "BrowserUse");
+                Directory.CreateDirectory(captureDirectory);
+                imagePath = Path.Combine(captureDirectory, $"browser-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png");
+                await SavePngAsync(imagePath, MaxCaptureDimension, MaxCaptureDimension, paddedPixels, cancellationToken);
+                CleanupOldCaptures(captureDirectory);
+                await AttachImageAsync(imagePath, cancellationToken);
+            }
 
             return new AgentBrowserCapture
             {
@@ -112,6 +111,75 @@ namespace TxtAIEditor.Controls
                 ContentHeight = contentBounds.Bottom - contentBounds.Top,
                 Background = background
             };
+        }
+
+        public static bool? HasStrokePixelChanges(AgentBrowserCapture before, AgentBrowserCapture after,
+            IReadOnlyList<(int X, int Y)[]> windowStrokes)
+        {
+            static (int, int, int, int, int, int, int, int, int, int) Geometry(AgentBrowserCapture capture) =>
+                (capture.ImageWidth, capture.ImageHeight, capture.OriginalImageWidth, capture.OriginalImageHeight,
+                    capture.ContentOffsetX, capture.ContentOffsetY, capture.ContentWidth, capture.ContentHeight,
+                    capture.PaddingLeft, capture.PaddingTop);
+
+            if (before.Window != after.Window || before.Background != after.Background ||
+                before.WindowWidth != after.WindowWidth || before.WindowHeight != after.WindowHeight || Geometry(before) != Geometry(after) ||
+                before.ContentWidth <= 0 || before.ContentHeight <= 0 ||
+                before.PixelData.Length != before.ImageWidth * before.ImageHeight * 4 ||
+                before.PixelData.Length != after.PixelData.Length)
+            {
+                return null;
+            }
+
+            var changedPixels = new HashSet<int>();
+            foreach (var stroke in windowStrokes)
+            {
+                for (int index = 1; index < stroke.Length; index++)
+                {
+                    var start = ToCapturePoint(stroke[index - 1]);
+                    var end = ToCapturePoint(stroke[index]);
+                    int dx = end.X - start.X;
+                    int dy = end.Y - start.Y;
+                    int steps = Math.Max(1, Math.Max(Math.Abs(dx), Math.Abs(dy)));
+                    for (int step = 0; step <= steps; step++)
+                    {
+                        int x = start.X + dx * step / steps;
+                        int y = start.Y + dy * step / steps;
+                        if (HasChangesNear(x, y))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+
+            (int X, int Y) ToCapturePoint((int X, int Y) point) =>
+                (before.PaddingLeft + ScalePixelCenter(point.X - before.ContentOffsetX, before.ContentWidth, before.OriginalImageWidth),
+                    before.PaddingTop + ScalePixelCenter(point.Y - before.ContentOffsetY, before.ContentHeight, before.OriginalImageHeight));
+
+            bool HasChangesNear(int centerX, int centerY)
+            {
+                const int radius = 2;
+                for (int y = Math.Max(centerY - radius, before.PaddingTop);
+                    y <= Math.Min(centerY + radius, before.PaddingTop + before.OriginalImageHeight - 1); y++)
+                {
+                    for (int x = Math.Max(centerX - radius, before.PaddingLeft);
+                        x <= Math.Min(centerX + radius, before.PaddingLeft + before.OriginalImageWidth - 1); x++)
+                    {
+                        int offset = (y * before.ImageWidth + x) * 4;
+                        int difference = Math.Abs(before.PixelData[offset] - after.PixelData[offset]) +
+                            Math.Abs(before.PixelData[offset + 1] - after.PixelData[offset + 1]) +
+                            Math.Abs(before.PixelData[offset + 2] - after.PixelData[offset + 2]);
+                        if (difference >= 60 && changedPixels.Add(offset) && changedPixels.Count >= 4)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
         }
 
         private static (int Width, int Height) GetImageSize(int width, int height)

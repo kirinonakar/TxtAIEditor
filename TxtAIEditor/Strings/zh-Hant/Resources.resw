@@ -3850,7 +3850,7 @@
     <value>UIA 背景執行</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
-    <value>在其他視窗工作時，可透過 UIA 和視窗訊息操作目標。目標被遮擋時也能擷取畫面。此模式無法執行需要前景輸入的操作。目標應用程式在啟動或執行自身動作時可能改變焦點。</value>
+    <value>在其他視窗工作時，可透過 UIA 和視窗訊息操作目標。目標被遮擋時也能擷取畫面。繪圖等需要使用實際指標的操作可透過 Computer Use 啟用選取的視窗。目標應用程式在啟動或執行自身動作時可能改變焦點。</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>啟用 Computer Use 後，Agent 可以選擇其他已開啟的應用程式視窗或啟動程式，並使用相同的影像擷取、點擊和鍵盤工具進行控制。</value>

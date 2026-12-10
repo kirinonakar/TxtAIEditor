@@ -3892,7 +3892,7 @@ Plan: {0}</value>
     <value>UIA background execution</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
-    <value>Use UIA and window messages while you work in another window. Capture works even when another window covers the target. Actions that require foreground input are unavailable in this mode. The target app may take focus when launched or during its own actions.</value>
+    <value>Use UIA and window messages while you work in another window. Capture works even when another window covers the target. Computer Use can activate the selected window for actions that need the real pointer, such as drawing. The target app may take focus when launched or during its own actions.</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>When Computer Use is enabled, the Agent can select other open application windows or launch a program and control it with the same image capture, click, and keyboard tools.</value>

@@ -86,6 +86,10 @@ namespace TxtAIEditor.Controls
                     builder.AppendLine("For a browser form, use type_text with the writable field ref and replace=true. Pass submitRef when the snapshot already shows a separate submit button or link. Otherwise, fill the field, then click the submit button or matching suggestion in the returned snapshot. If submit_status is requires_click, the text was already written. If submission is unconfirmed, inspect before retrying. Read the page after confirming the results appeared.");
                     builder.AppendLine("UIA background mode keeps the user's foreground window and pointer available. Prefer current refs for click and scroll. Coordinate clicks and native key messages do not establish browser-field focus. Use the controls exposed in the selected window. Select an open target with list_windows and focus_window when available. Explicit app launches request background showing, and the application may activate itself.");
                 }
+                if (_settingsService.CurrentSettings.BrowserUseComputerUseEnabled && _settingsService.CurrentSettings.BrowserUseAllowInteraction)
+                {
+                    builder.AppendLine("For drawing in Paint, select the application and activate it with focus_window, its exact windowId, and foreground=true. Inspect the canvas, choose the drawing tool and color, and pass points directly in screenshot coordinates. In one drag call, use strokes for separate lines and foreground=true with the same windowId. Use the returned image to verify the requested marks. If visual_change_along_path is not_detected, check the tool, color, and coordinates before retrying. Undo being enabled is not visual confirmation.");
+                }
                 if (!_settingsService.CurrentSettings.BrowserUseCaptureEnabled)
                 {
                     builder.AppendLine("Capture is disabled. Use accessibility refs.");

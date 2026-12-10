@@ -3850,7 +3850,7 @@
     <value>UIA 后台执行</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
-    <value>在其他窗口工作时，通过 UIA 和窗口消息操作目标。目标被遮挡时也可截图。此模式下无法执行需要前台输入的操作。目标应用在启动或执行自身操作时可能更改焦点。</value>
+    <value>在其他窗口工作时，通过 UIA 和窗口消息操作目标。目标被遮挡时也可截图。绘图等需要使用实际指针的操作可通过 Computer Use 激活选定的窗口。目标应用在启动或执行自身操作时可能更改焦点。</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>启用 Computer Use 后，Agent 可以选择其他已打开的应用程序窗口或启动程序，并使用相同的图像捕获、点击和键盘工具进行控制。</value>

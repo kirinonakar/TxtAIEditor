@@ -39,11 +39,11 @@ namespace TxtAIEditor.Controls
                 CreateAlias("mcp_browser_use_read_page", "read_page", "Read page text and title using UIA in background mode. Foreground mode also reads the URL.", """
                 {"type":"object","properties":{"maxCharacters":{"type":"integer","minimum":1000,"maximum":60000,"default":30000}}}
                 """),
-                CreateAlias("mcp_browser_use_click", "click", "Click by latest ref (preferred) or by x/y. Verify screenshot clicks with mcp_browser_use_capture_target first.", """
-                {"type":"object","description":"Give ref, or x and y, for the target control.","properties":{"ref":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},"coordinateSpace":{"type":"string","enum":["screenshot","window"],"default":"screenshot","description":"Pixels from the latest capture or from the unscaled window's top left."},"button":{"type":"string","enum":["left","right","middle"],"default":"left"},"clickCount":{"type":"integer","minimum":1,"maximum":3,"default":1}}}
+                CreateAlias("mcp_browser_use_click", "click", "Click a current ref or x/y. For a Paint canvas click that needs the real pointer, set foreground=true and pass the selected windowId. Verify screenshot clicks with capture_target.", """
+                {"type":"object","description":"Give ref, or x and y, for the target control.","properties":{"ref":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},"coordinateSpace":{"type":"string","enum":["screenshot","window"],"default":"screenshot","description":"Pixels from the latest capture or from the unscaled window's top left."},"button":{"type":"string","enum":["left","right","middle"],"default":"left"},"clickCount":{"type":"integer","minimum":1,"maximum":3,"default":1},"foreground":{"type":"boolean","default":false,"description":"Use the real pointer for this action only. Requires Computer Use and the selected windowId."},"windowId":{"type":"string","description":"Exact ID of the selected window, required when foreground=true."}}}
                 """),
-                CreateAlias("mcp_browser_use_drag", "drag", "In foreground mode, drag between two endpoints. Give a current ref or an x/y pair for each.", """
-                {"type":"object","properties":{"startRef":{"type":"string"},"endRef":{"type":"string"},"startX":{"type":"integer"},"startY":{"type":"integer"},"endX":{"type":"integer"},"endY":{"type":"integer"},"coordinateSpace":{"type":"string","enum":["screenshot","window"],"default":"screenshot","description":"Pixels from the latest capture or from the unscaled window's top left."},"button":{"type":"string","enum":["left","right","middle"],"default":"left"}}}
+                CreateAlias("mcp_browser_use_drag", "drag", "Send one drag or several separate drawing strokes. Use strokes in one call for a drawing with multiple lines. With UIA background enabled, set foreground=true and pass the selected windowId.", """
+                {"type":"object","properties":{"startRef":{"type":"string"},"endRef":{"type":"string"},"startX":{"type":"integer"},"startY":{"type":"integer"},"endX":{"type":"integer"},"endY":{"type":"integer"},"path":{"type":"array","minItems":2,"maxItems":128,"description":"Ordered points for one continuous stroke, in place of the start/end fields.","items":{"type":"object","properties":{"x":{"type":"integer"},"y":{"type":"integer"}},"required":["x","y"]}},"strokes":{"type":"array","minItems":1,"maxItems":8,"description":"Separate strokes as arrays of [x,y] points, up to 128 points in total. The mouse button is released between strokes. Use in place of path or endpoints.","items":{"type":"array","minItems":2,"maxItems":128,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer"}}}},"verify":{"type":"boolean","description":"With image capture enabled, compare before and after pixels along the strokes and attach the result. Defaults to true for Paint and multiple strokes."},"coordinateSpace":{"type":"string","enum":["screenshot","window"],"default":"screenshot","description":"Pixels from the latest capture or from the unscaled window's top left."},"button":{"type":"string","enum":["left","right","middle"],"default":"left"},"foreground":{"type":"boolean","default":false,"description":"Use the real pointer for this action only. Requires Computer Use and the selected windowId."},"windowId":{"type":"string","description":"Exact ID of the selected window, required when foreground=true."}}}
                 """),
                 CreateAlias("mcp_browser_use_type_text", "type_text",
                     settings.BrowserUseUiaDirectExecution
@@ -79,7 +79,8 @@ namespace TxtAIEditor.Controls
 
             if (settings.BrowserUseUiaDirectExecution)
             {
-                aliases.RemoveAll(alias => alias.ToolName is "open_url" or "drag" or "navigate" or "tab" or "find");
+                aliases.RemoveAll(alias => alias.ToolName is "open_url" or "navigate" or "tab" or "find" ||
+                    (alias.ToolName == "drag" && !settings.BrowserUseComputerUseEnabled));
             }
 
             if (settings.BrowserUseCaptureEnabled)
@@ -94,7 +95,7 @@ namespace TxtAIEditor.Controls
                 aliases.Insert(3, CreateAlias(
                     "mcp_browser_use_capture_target",
                     "capture_target",
-                    "Preview a red plus on the latest capture without clicking. Adjust and recheck until it is centered on the intended control. Then click the same x/y with coordinateSpace=screenshot.",
+                    "Preview a red plus on the latest capture and check whether the point currently hits the selected window on screen. Use the same x/y with coordinateSpace=screenshot.",
                     """
                     {"type":"object","properties":{"x":{"type":"integer"},"y":{"type":"integer"}},"required":["x","y"]}
                     """));
@@ -112,9 +113,9 @@ namespace TxtAIEditor.Controls
                 aliases.Add(CreateAlias(
                     "mcp_browser_use_focus_window",
                     "focus_window",
-                    "Select by window ID (preferred), title, or process. Background mode selects the window while the user keeps working in their current window.",
+                    "Select by window ID, title, or process. In UIA background mode this normally selects only. For a task that needs the real pointer, pass foreground=true with an exact windowId to activate it.",
                     """
-                    {"type":"object","properties":{"windowId":{"type":"string","description":"ID from list_windows."},"title":{"type":"string","description":"Case-insensitive substring."},"process":{"type":"string","description":"Case-insensitive substring."}}}
+                    {"type":"object","properties":{"windowId":{"type":"string","description":"Exact ID from open_app or list_windows. Required when foreground=true."},"title":{"type":"string","description":"Case-insensitive substring."},"process":{"type":"string","description":"Case-insensitive substring."},"foreground":{"type":"boolean","default":false,"description":"Explicitly activate this window. Subsequent actions still use the configured mode unless they request foreground input."}}}
                     """));
                 aliases.Add(CreateAlias(
                     "mcp_browser_use_open_app",

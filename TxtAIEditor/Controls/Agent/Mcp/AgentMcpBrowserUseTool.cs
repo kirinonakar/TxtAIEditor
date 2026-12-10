@@ -19,6 +19,8 @@ namespace TxtAIEditor.Controls
     {
         private const int MaxPageTextLength = 60_000;
         private const int DefaultAccessibilityNodeLimit = 180;
+        internal const int MaxDragPoints = 128;
+        private const int MaxDragStrokes = 8;
 
         private readonly Func<EditorSettings> _settingsProvider;
         private readonly AgentBrowserAccessibilityService _accessibility = new();
@@ -187,6 +189,14 @@ namespace TxtAIEditor.Controls
         private async Task<string> FocusWindowAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             EnsureComputerUseEnabled();
+            bool foreground = AgentToolHelpers.GetBoolArgument(arguments, "foreground", false);
+            IntPtr foregroundTarget = IntPtr.Zero;
+            if (foreground)
+            {
+                EnsureInteractionAllowed();
+                foregroundTarget = ReadForegroundWindowId(arguments);
+            }
+
             string windowId = AgentToolHelpers.GetFirstStringArgument(arguments, "windowId", "window_id", "id").Trim();
             string title = AgentToolHelpers.GetFirstStringArgument(arguments, "title", "windowTitle", "window_title").Trim();
             string processName = AgentToolHelpers.GetFirstStringArgument(arguments, "process", "processName", "process_name").Trim();
@@ -197,7 +207,11 @@ namespace TxtAIEditor.Controls
 
             List<WindowInfo> windows = EnumerateControllableWindows();
             WindowInfo? selected = null;
-            if (!string.IsNullOrWhiteSpace(windowId))
+            if (foreground)
+            {
+                selected = windows.FirstOrDefault(item => item.Handle == foregroundTarget);
+            }
+            else if (!string.IsNullOrWhiteSpace(windowId))
             {
                 if (!TryParseWindowId(windowId, out IntPtr handle))
                 {
@@ -219,8 +233,8 @@ namespace TxtAIEditor.Controls
                     matches = matches.Where(item => item.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
                 }
 
-                IntPtr foreground = GetForegroundWindow();
-                selected = matches.FirstOrDefault(item => item.Handle == foreground) ?? matches.FirstOrDefault();
+                IntPtr activeWindow = GetForegroundWindow();
+                selected = matches.FirstOrDefault(item => item.Handle == activeWindow) ?? matches.FirstOrDefault();
             }
 
             if (selected == null)
@@ -228,14 +242,21 @@ namespace TxtAIEditor.Controls
                 throw new InvalidOperationException("The requested application window is not open or controllable.");
             }
 
-            SelectControlledWindow(selected);
-            if (!_settingsProvider().BrowserUseUiaDirectExecution)
+            if (foreground || !_settingsProvider().BrowserUseUiaDirectExecution)
             {
-                FocusBrowserWindow(selected.Handle);
+                cancellationToken.ThrowIfCancellationRequested();
+                ActivatePointerWindow(selected.Handle, foreground, selected.ProcessId);
                 await Task.Delay(180, cancellationToken);
+                if (GetForegroundWindow() != selected.Handle)
+                {
+                    throw new InvalidOperationException("The selected application did not stay in the foreground. No pointer input was sent.");
+                }
             }
+
+            SelectControlledWindow(selected);
             return await BuildStatusResultAsync(
-                "MCP tool result: Computer Use selected an application window.",
+                foreground ? "MCP tool result: Computer Use activated the selected application window." :
+                    "MCP tool result: Computer Use selected an application window.",
                 selected.Handle,
                 includeUrl: _controlledWindowIsBrowser,
                 cancellationToken);
@@ -492,11 +513,18 @@ namespace TxtAIEditor.Controls
                 throw new InvalidOperationException("capture_target requires integer x and y screenshot coordinates.");
             }
 
+            Rect rect = ReadWindowBounds(browserWindow);
+            TryResolvePoint(string.Empty, true, x, true, y, "screenshot", browserWindow, rect,
+                rect.Right - rect.Left, rect.Bottom - rect.Top, out int screenX, out int screenY, out _, requireInside: true);
+            bool pointerTarget = AgentWindowsInputService.IsPointerOverWindow(browserWindow, screenX, screenY);
+
             await _captureService.MarkTargetAsync(capture, x, y, cancellationToken);
             return
                 "MCP tool result: Browser Use marked the selected target with a red plus and attached the verification image.\n" +
                 $"window_id: {FormatWindowId(browserWindow)}\n" +
                 $"target_screenshot_coordinates: ({x}, {y})\n" +
+                $"target_screen_coordinates: ({screenX}, {screenY})\n" +
+                $"pointer_target_visible: {(pointerTarget ? "true" : "false")}\n" +
                 $"image_dimensions: {capture.ImageWidth}x{capture.ImageHeight}\n" +
                 "interaction_performed: false\n" +
                 "next_action: Adjust and recheck until the red plus is centered on the intended control. Click the same verified x/y with coordinateSpace=screenshot.";
@@ -578,6 +606,7 @@ namespace TxtAIEditor.Controls
         private async Task<string> ClickAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             EnsureInteractionAllowed();
+            bool foreground = RequestsForegroundPointer(arguments);
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
             string elementRef = AgentToolHelpers.GetFirstStringArgument(arguments, "ref", "elementRef", "element_ref").Trim();
             bool hasX = TryGetFirstInt(arguments, out int x, "x");
@@ -595,7 +624,7 @@ namespace TxtAIEditor.Controls
 
             int clickCount = Math.Clamp(AgentToolHelpers.GetIntArgument(arguments, "clickCount", 1), 1, 3);
             cancellationToken.ThrowIfCancellationRequested();
-            bool background = _settingsProvider().BrowserUseUiaDirectExecution;
+            bool background = _settingsProvider().BrowserUseUiaDirectExecution && !foreground;
             if (background && elementRef.Length > 0 &&
                 button == "left" && clickCount == 1)
             {
@@ -608,23 +637,12 @@ namespace TxtAIEditor.Controls
                 }
             }
 
-            if (!GetWindowRect(browserWindow, out Rect rect))
-            {
-                throw new InvalidOperationException("Cannot read the controlled window bounds.");
-            }
-
+            Rect rect = ReadWindowBounds(browserWindow);
             int windowWidth = rect.Right - rect.Left;
             int windowHeight = rect.Bottom - rect.Top;
-
-            string coordinateSpace = AgentToolHelpers.GetFirstStringArgument(arguments, "coordinateSpace", "coordinate_space")
-                .Trim()
-                .ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(coordinateSpace))
-            {
-                coordinateSpace = "screenshot";
-            }
-
-            if (!TryResolvePoint(elementRef, hasX, x, hasY, y, coordinateSpace, browserWindow, rect, windowWidth, windowHeight, out int screenX, out int screenY, out string targetDescription))
+            string coordinateSpace = ReadCoordinateSpace(arguments);
+            if (!TryResolvePoint(elementRef, hasX, x, hasY, y, coordinateSpace, browserWindow, rect, windowWidth, windowHeight,
+                out int screenX, out int screenY, out string targetDescription, requireInside: foreground))
             {
                 throw new InvalidOperationException("click requires a snapshot ref or integer x and y coordinates.");
             }
@@ -635,25 +653,26 @@ namespace TxtAIEditor.Controls
                 return await BuildBackgroundInputResultAsync($"queued {button} click at {targetDescription}", browserWindow, 350, cancellationToken);
             }
 
-            FocusBrowserWindow(browserWindow);
-            if (GetForegroundWindow() != browserWindow)
-            {
-                throw new InvalidOperationException("Windows did not activate the target window, so the click was cancelled to avoid clicking another application.");
-            }
-
+            ActivatePointerWindow(browserWindow, foreground, _controlledProcessId);
             if (elementRef.Length > 0)
             {
                 // Activating a window can move its controls; resolve again after activation.
                 TryResolvePoint(elementRef, false, 0, false, 0, coordinateSpace, browserWindow, rect,
                     windowWidth, windowHeight, out screenX, out screenY, out targetDescription);
             }
+            else
+            {
+                VerifyUnchangedWindowBounds(browserWindow, rect);
+            }
 
+            _inputService.VerifyForegroundPointerTarget(browserWindow, screenX, screenY);
             _inputService.SetCursorPosition(screenX, screenY);
             await Task.Delay(75, cancellationToken);
-            _inputService.VerifyCursorPosition(screenX, screenY);
 
             for (int i = 0; i < clickCount; i++)
             {
+                _inputService.VerifyForegroundPointerTarget(browserWindow, screenX, screenY);
+                _inputService.VerifyCursorPosition(screenX, screenY);
                 SendMouseClick(button);
                 await Task.Delay(80, cancellationToken);
             }
@@ -667,8 +686,182 @@ namespace TxtAIEditor.Controls
         private async Task<string> DragAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             EnsureInteractionAllowed();
-            EnsureForegroundMode("drag", "Use a UIA control action if the application exposes an equivalent.");
+            bool foreground = RequestsForegroundPointer(arguments);
+            if (!foreground)
+            {
+                EnsureForegroundMode("drag", "For canvas drawing, supply foreground=true and the selected application's windowId.");
+            }
+
+            var strokes = ReadDragStrokes(arguments);
+            string button = AgentToolHelpers.GetFirstStringArgument(arguments, "button").Trim().ToLowerInvariant();
+            if (button.Length == 0)
+            {
+                button = "left";
+            }
+
+            if (button is not ("left" or "right" or "middle"))
+            {
+                throw new InvalidOperationException($"Unsupported mouse button: {button}");
+            }
+
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
+            Rect rect = ReadWindowBounds(browserWindow);
+            string coordinateSpace = ReadCoordinateSpace(arguments);
+            var (paths, description) = ResolveDragPaths(arguments, strokes, browserWindow, rect, coordinateSpace, foreground);
+            bool alreadyForeground = GetForegroundWindow() == browserWindow;
+            cancellationToken.ThrowIfCancellationRequested();
+            ActivatePointerWindow(browserWindow, foreground, _controlledProcessId);
+            VerifyUnchangedWindowBounds(browserWindow, rect);
+            if (!alreadyForeground && strokes == null)
+            {
+                // Bringing a window forward can move controls inside unchanged outer bounds.
+                (paths, description) = ResolveDragPaths(arguments, strokes, browserWindow, rect, coordinateSpace, foreground);
+            }
+
+            bool verify = AgentToolHelpers.GetBoolArgument(arguments, "verify", paths.Length > 1 ||
+                GetWindowApplicationProcessName(browserWindow, _controlledProcessId).Equals("mspaint", StringComparison.OrdinalIgnoreCase));
+            bool compareFrames = verify && _settingsProvider().BrowserUseCaptureEnabled;
+            bool backgroundCapture = _settingsProvider().BrowserUseUiaDirectExecution;
+            (AgentBrowserCapture? Frame, string? Error) before = default;
+            if (compareFrames)
+            {
+                before = await TryCaptureStrokeFrameAsync(browserWindow, backgroundCapture, false, cancellationToken);
+                VerifyUnchangedWindowBounds(browserWindow, rect);
+            }
+
+            await _inputService.DragAsync(browserWindow, paths, button, cancellationToken);
+            await Task.Delay(450, cancellationToken);
+            string visualResult;
+            if (compareFrames)
+            {
+                var after = await TryCaptureStrokeFrameAsync(browserWindow, backgroundCapture, true, cancellationToken);
+                if (after.Frame != null)
+                {
+                    _lastCapture = after.Frame;
+                }
+
+                var windowPaths = paths.Select(path => path.Select(point => (point.X - rect.Left, point.Y - rect.Top)).ToArray()).ToArray();
+                bool? changed = before.Frame != null && after.Frame != null
+                    ? AgentBrowserCaptureService.HasStrokePixelChanges(before.Frame, after.Frame, windowPaths)
+                    : null;
+                visualResult = changed switch
+                {
+                    true => "visual_change_along_path: detected\nnext_action: Inspect the new screenshot for the expected strokes.",
+                    false => "visual_change_along_path: not_detected\nnext_action: Inspect the new screenshot, canvas location, active tool, and selected color before retrying.",
+                    null => "visual_change_along_path: unverified\nnote: " + (before.Error ?? after.Error ?? "The before and after frames cannot be compared.")
+                };
+            }
+            else
+            {
+                visualResult = "visual_change_along_path: not_checked";
+            }
+
+            return $"MCP tool result: Browser Use sent {button} drag input {description}.\ninput_mode: foreground\n{visualResult}" +
+                BuildPostActionContext(browserWindow);
+        }
+
+        private async Task<(AgentBrowserCapture? Frame, string? Error)> TryCaptureStrokeFrameAsync(IntPtr window,
+            bool background, bool attach, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return (await _captureService.CaptureAsync(window, background, cancellationToken, attach), null);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return (null, ex.Message);
+            }
+        }
+
+        private static (int X, int Y)[][]? ReadDragStrokes(JsonElement arguments)
+        {
+            if (arguments.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            bool hasPath = arguments.TryGetProperty("path", out JsonElement path);
+            if (!arguments.TryGetProperty("strokes", out JsonElement batch))
+            {
+                return hasPath ? [ReadStrokePoints(path, compact: false)] : null;
+            }
+
+            if (hasPath || batch.ValueKind != JsonValueKind.Array || batch.GetArrayLength() is < 1 or > MaxDragStrokes)
+            {
+                throw new InvalidOperationException($"Give either one drag path or 1 to {MaxDragStrokes} separate strokes.");
+            }
+
+            var strokes = new (int X, int Y)[batch.GetArrayLength()][];
+            int index = 0;
+            int pointCount = 0;
+            foreach (JsonElement stroke in batch.EnumerateArray())
+            {
+                var points = ReadStrokePoints(stroke, compact: true);
+                pointCount += points.Length;
+                if (pointCount > MaxDragPoints)
+                {
+                    throw new InvalidOperationException($"Use at most {MaxDragPoints} points across all strokes in one drag call.");
+                }
+
+                strokes[index++] = points;
+            }
+
+            return strokes;
+        }
+
+        private static (int X, int Y)[] ReadStrokePoints(JsonElement path, bool compact)
+        {
+            if (path.ValueKind != JsonValueKind.Array || path.GetArrayLength() is < 2 or > MaxDragPoints)
+            {
+                throw new InvalidOperationException($"drag path must contain 2 to {MaxDragPoints} points.");
+            }
+
+            var points = new (int X, int Y)[path.GetArrayLength()];
+            int index = 0;
+            foreach (JsonElement point in path.EnumerateArray())
+            {
+                int x = 0;
+                int y = 0;
+                bool valid = compact
+                    ? point.ValueKind == JsonValueKind.Array && point.GetArrayLength() == 2 &&
+                        TryReadCoordinate(point[0], out x) && TryReadCoordinate(point[1], out y)
+                    : TryGetInt(point, "x", out x) && TryGetInt(point, "y", out y);
+                if (!valid)
+                {
+                    throw new InvalidOperationException(compact ? "Every batched stroke point must be an integer [x, y] pair." :
+                        "Every drag path point requires integer x and y coordinates.");
+                }
+
+                points[index++] = (x, y);
+            }
+
+            return points;
+        }
+
+        private ((int X, int Y)[][] Paths, string Description) ResolveDragPaths(JsonElement arguments,
+            (int X, int Y)[][]? strokes, IntPtr window, Rect rect, string coordinateSpace, bool requireInside)
+        {
+            int width = rect.Right - rect.Left;
+            int height = rect.Bottom - rect.Top;
+            if (strokes != null)
+            {
+                var mapped = new (int X, int Y)[strokes.Length][];
+                for (int stroke = 0; stroke < strokes.Length; stroke++)
+                {
+                    var strokePoints = strokes[stroke];
+                    var screenPath = new (int X, int Y)[strokePoints.Length];
+                    for (int index = 0; index < strokePoints.Length; index++)
+                    {
+                        TryResolvePoint(string.Empty, true, strokePoints[index].X, true, strokePoints[index].Y, coordinateSpace,
+                            window, rect, width, height, out int screenX, out int screenY, out _, requireInside: true);
+                        screenPath[index] = (screenX, screenY);
+                    }
+
+                    mapped[stroke] = screenPath;
+                }
+
+                return (mapped, $"for {strokes.Length} stroke(s) through {strokes.Sum(path => path.Length)} points in {coordinateSpace} coordinates");
+            }
 
             string startRef = AgentToolHelpers.GetFirstStringArgument(arguments, "startRef", "fromRef", "start_ref", "from_ref").Trim();
             string endRef = AgentToolHelpers.GetFirstStringArgument(arguments, "endRef", "toRef", "end_ref", "to_ref", "targetRef", "target_ref").Trim();
@@ -689,71 +882,29 @@ namespace TxtAIEditor.Controls
                 }
             }
 
-            if (!GetWindowRect(browserWindow, out Rect rect))
-            {
-                throw new InvalidOperationException("Cannot read the controlled window bounds.");
-            }
-
-            int windowWidth = rect.Right - rect.Left;
-            int windowHeight = rect.Bottom - rect.Top;
-
-            string coordinateSpace = AgentToolHelpers.GetFirstStringArgument(arguments, "coordinateSpace", "coordinate_space")
-                .Trim()
-                .ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(coordinateSpace))
-            {
-                coordinateSpace = "screenshot";
-            }
-
-            if (!TryResolvePoint(startRef, hasStartX, startX, hasStartY, startY, coordinateSpace, browserWindow, rect, windowWidth, windowHeight, out int startScreenX, out int startScreenY, out string startDesc))
+            if (!TryResolvePoint(startRef, hasStartX, startX, hasStartY, startY, coordinateSpace, window, rect, width, height,
+                out int startScreenX, out int startScreenY, out string startDesc, requireInside))
             {
                 throw new InvalidOperationException("drag requires a valid start location (startRef or startX and startY coordinates).");
             }
 
-            if (!TryResolvePoint(endRef, hasEndX, endX, hasEndY, endY, coordinateSpace, browserWindow, rect, windowWidth, windowHeight, out int endScreenX, out int endScreenY, out string endDesc))
+            if (!TryResolvePoint(endRef, hasEndX, endX, hasEndY, endY, coordinateSpace, window, rect, width, height,
+                out int endScreenX, out int endScreenY, out string endDesc, requireInside))
             {
                 throw new InvalidOperationException("drag requires a valid end location (endRef or endX and endY coordinates).");
             }
 
-            string button = AgentToolHelpers.GetFirstStringArgument(arguments, "button").Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(button))
-            {
-                button = "left";
-            }
-
-            FocusBrowserWindow(browserWindow);
-            if (GetForegroundWindow() != browserWindow)
-            {
-                throw new InvalidOperationException("Windows did not activate the target window, so drag was cancelled to avoid controlling another application.");
-            }
-
-            _inputService.SetCursorPosition(startScreenX, startScreenY);
-            await Task.Delay(75, cancellationToken);
-            _inputService.VerifyCursorPosition(startScreenX, startScreenY);
-
-            _inputService.SendMouseDown(button);
-            await Task.Delay(50, cancellationToken);
-
             const int steps = 15;
+            var path = new (int X, int Y)[steps + 1];
+            path[0] = (startScreenX, startScreenY);
             for (int step = 1; step <= steps; step++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                int currentX = startScreenX + (int)Math.Round((endScreenX - startScreenX) * ((double)step / steps));
-                int currentY = startScreenY + (int)Math.Round((endScreenY - startScreenY) * ((double)step / steps));
-                _inputService.PositionCursor(currentX, currentY);
-                await Task.Delay(15, cancellationToken);
+                double fraction = (double)step / steps;
+                path[step] = (startScreenX + (int)Math.Round((endScreenX - startScreenX) * fraction),
+                    startScreenY + (int)Math.Round((endScreenY - startScreenY) * fraction));
             }
 
-            _inputService.SetCursorPosition(endScreenX, endScreenY);
-            await Task.Delay(50, cancellationToken);
-
-            _inputService.SendMouseUp(button);
-            await Task.Delay(100, cancellationToken);
-
-            await Task.Delay(350, cancellationToken);
-            string postActionContext = BuildPostActionContext(browserWindow);
-
-            return $"MCP tool result: Browser Use dragged {button} mouse button from {startDesc} (screen {startScreenX}, {startScreenY}) to {endDesc} (screen {endScreenX}, {endScreenY})." + postActionContext;
+            return ([path], $"from {startDesc} to {endDesc}");
         }
 
         private bool TryResolvePoint(
@@ -769,7 +920,8 @@ namespace TxtAIEditor.Controls
             int windowHeight,
             out int screenX,
             out int screenY,
-            out string description)
+            out string description,
+            bool requireInside = false)
         {
             screenX = 0;
             screenY = 0;
@@ -804,7 +956,7 @@ namespace TxtAIEditor.Controls
                     throw new InvalidOperationException("Screenshot coordinates require a prior explicit mcp_browser_use_capture result. Prefer a stable accessibility ref when available.");
                 }
 
-                if (capture.Background)
+                if (capture.Background || requireInside)
                 {
                     int imageX = x - capture.PaddingLeft;
                     int imageY = y - capture.PaddingTop;
@@ -818,10 +970,13 @@ namespace TxtAIEditor.Controls
                         throw new InvalidOperationException("Choose a point inside the captured window, outside the screenshot padding.");
                     }
 
-                    screenX = rect.Left + capture.ContentOffsetX + AgentBrowserCaptureService.ScalePixelCenter(imageX, capture.OriginalImageWidth, capture.ContentWidth);
-                    screenY = rect.Top + capture.ContentOffsetY + AgentBrowserCaptureService.ScalePixelCenter(imageY, capture.OriginalImageHeight, capture.ContentHeight);
-                    description = $"screenshot ({x}, {y})";
-                    return true;
+                    if (capture.Background)
+                    {
+                        screenX = rect.Left + capture.ContentOffsetX + AgentBrowserCaptureService.ScalePixelCenter(imageX, capture.OriginalImageWidth, capture.ContentWidth);
+                        screenY = rect.Top + capture.ContentOffsetY + AgentBrowserCaptureService.ScalePixelCenter(imageY, capture.OriginalImageHeight, capture.ContentHeight);
+                        description = $"screenshot ({x}, {y})";
+                        return true;
+                    }
                 }
 
                 x = Math.Clamp(x, 0, capture.ImageWidth - 1);
@@ -846,6 +1001,11 @@ namespace TxtAIEditor.Controls
             }
             else if (coordinateSpace == "window")
             {
+                if (requireInside && (x < 0 || x >= windowWidth || y < 0 || y >= windowHeight))
+                {
+                    throw new InvalidOperationException("Choose coordinates inside the selected window.");
+                }
+
                 x = Math.Clamp(x, 0, windowWidth - 1);
                 y = Math.Clamp(y, 0, windowHeight - 1);
 
@@ -1528,6 +1688,7 @@ namespace TxtAIEditor.Controls
             builder.AppendLine($"window_id: {FormatWindowId(browserWindow)}");
             builder.AppendLine($"window_type: {(_controlledWindowIsBrowser ? "browser" : "application")}");
             builder.AppendLine($"input_mode: {(_settingsProvider().BrowserUseUiaDirectExecution ? "background" : "foreground")}");
+            builder.AppendLine($"window_foreground: {(GetForegroundWindow() == browserWindow ? "true" : "false")}");
             builder.AppendLine($"title: {GetWindowTitle(browserWindow)}");
             GetWindowThreadProcessId(browserWindow, out uint processId);
             builder.AppendLine($"process: {GetWindowApplicationProcessName(browserWindow, processId)}");
@@ -1565,6 +1726,77 @@ namespace TxtAIEditor.Controls
             if (!_settingsProvider().BrowserUseComputerUseEnabled)
             {
                 throw new InvalidOperationException("Computer Use is disabled in Browser Use settings.");
+            }
+        }
+
+        private bool RequestsForegroundPointer(JsonElement arguments)
+        {
+            if (!AgentToolHelpers.GetBoolArgument(arguments, "foreground", false))
+            {
+                return false;
+            }
+
+            EnsureComputerUseEnabled();
+            if (ReadForegroundWindowId(arguments) != _browserWindow || _controlledProcessId == 0)
+            {
+                throw new InvalidOperationException("The windowId must match the selected application window. Use open_app or focus_window to select it first.");
+            }
+
+            return true;
+        }
+
+        private static IntPtr ReadForegroundWindowId(JsonElement arguments)
+        {
+            string id = AgentToolHelpers.GetFirstStringArgument(arguments, "windowId", "window_id", "id");
+            if (!TryParseWindowId(id, out IntPtr window))
+            {
+                throw new InvalidOperationException("foreground=true requires an exact windowId returned by open_app, list_windows, or capture.");
+            }
+
+            return window;
+        }
+
+        private static string ReadCoordinateSpace(JsonElement arguments)
+        {
+            string space = AgentToolHelpers.GetFirstStringArgument(arguments, "coordinateSpace", "coordinate_space").Trim().ToLowerInvariant();
+            return space.Length == 0 ? "screenshot" : space;
+        }
+
+        private static Rect ReadWindowBounds(IntPtr window)
+        {
+            if (!GetWindowRect(window, out Rect bounds) || bounds.Left >= bounds.Right || bounds.Top >= bounds.Bottom)
+            {
+                throw new InvalidOperationException("Cannot read the controlled window bounds.");
+            }
+
+            return bounds;
+        }
+
+        private static void VerifyUnchangedWindowBounds(IntPtr window, Rect previous)
+        {
+            Rect current = ReadWindowBounds(window);
+            if (current.Left != previous.Left || current.Top != previous.Top ||
+                current.Right != previous.Right || current.Bottom != previous.Bottom)
+            {
+                throw new InvalidOperationException("The window moved or resized during activation. Capture it again before sending a pointer gesture.");
+            }
+        }
+
+        private void ActivatePointerWindow(IntPtr window, bool explicitForeground, uint expectedProcessId)
+        {
+            GetWindowThreadProcessId(window, out uint processId);
+            if (processId == 0 || processId != expectedProcessId)
+            {
+                throw new InvalidOperationException("The selected window is no longer available. Select it again before sending foreground input.");
+            }
+
+            if (explicitForeground)
+            {
+                _inputService.FocusWindow(window);
+            }
+            else
+            {
+                FocusBrowserWindow(window);
             }
         }
 
@@ -1679,7 +1911,13 @@ namespace TxtAIEditor.Controls
             value = 0;
             return arguments.ValueKind == JsonValueKind.Object &&
                 arguments.TryGetProperty(propertyName, out JsonElement element) &&
-                element.TryGetInt32(out value);
+                TryReadCoordinate(element, out value);
+        }
+
+        private static bool TryReadCoordinate(JsonElement element, out int value)
+        {
+            value = 0;
+            return element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out value);
         }
 
         private bool TryMapKey(string key, out ushort virtualKey)

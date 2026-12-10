@@ -375,7 +375,7 @@ namespace TxtAIEditor.Controls
             stack.Children.Add(uiaDirectToggle);
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseUiaDirectInfo",
-                "다른 창에서 작업하는 동안 UIA와 대상 창 메시지로 조작하고, 가려진 창도 캡처합니다. 전경 입력이 필요한 동작은 실행할 수 없습니다. 앱이 실행되거나 자체 동작으로 포커스를 바꿀 수 있습니다.")));
+                "다른 창에서 작업하는 동안 UIA와 대상 창 메시지로 조작하고, 가려진 창도 캡처합니다. Computer Use에서 그림 그리기처럼 실제 포인터가 필요한 작업은 선택한 창을 전경으로 활성화할 수 있습니다. 앱이 실행되거나 자체 동작으로 포커스를 바꿀 수 있습니다.")));
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseSettingsInfo",
                 "상태 확인과 페이지 텍스트 읽기는 입력 허용 설정과 관계없이 사용할 수 있습니다.")));

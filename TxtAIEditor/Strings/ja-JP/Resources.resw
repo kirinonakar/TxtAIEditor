@@ -3850,7 +3850,7 @@
     <value>UIA バックグラウンド実行</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
-    <value>別のウィンドウで作業中に、UIA とウィンドウメッセージで対象を操作します。他のウィンドウに隠れていてもキャプチャできます。前面入力が必要な操作はこのモードでは使用できません。対象アプリが起動時や動作中にフォーカスを変更する場合があります。</value>
+    <value>別のウィンドウで作業中に、UIA とウィンドウメッセージで対象を操作します。他のウィンドウに隠れていてもキャプチャできます。描画など実際のポインターが必要な操作では、Computer Use で選択したウィンドウを前面にできます。対象アプリが起動時や動作中にフォーカスを変更する場合があります。</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>Computer Use を有効にすると、Agent は開いている別のアプリケーションウィンドウを選択したり、プログラムを起動したりして、同じ画像キャプチャ、クリック、キー入力ツールで操作できます。</value>
