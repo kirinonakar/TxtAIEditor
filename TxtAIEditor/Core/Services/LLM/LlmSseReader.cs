@@ -7,16 +7,36 @@ using System.Threading.Tasks;
 namespace TxtAIEditor.Core.Services.LLM
 {
     // An orderly TCP EOF is not necessarily a completed model response.
-    internal sealed class LlmSseReader : StreamReader
+    internal sealed class LlmSseReader(Stream stream, bool validateCompletion = true) : IDisposable
     {
+        // StreamReader subclasses fall back to a background synchronous read.
+        private readonly StreamReader _reader = new(stream);
         private bool _completed;
         private bool _truncated;
 
-        public LlmSseReader(Stream stream) : base(stream) { }
+        public void Dispose() => _reader.Dispose();
 
-        public override async ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken)
+        public async ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken)
         {
-            string? line = await base.ReadLineAsync(cancellationToken);
+            using var readCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            readCancellation.CancelAfter(TimeSpan.FromSeconds(60));
+
+            string? line;
+            try
+            {
+                line = await _reader.ReadLineAsync(readCancellation.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (
+                readCancellation.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("The model stream did not send a line within 60 seconds.", ex);
+            }
+
+            if (!validateCompletion)
+            {
+                return line;
+            }
+
             if (line == null && _truncated) throw new ResponseTruncatedException();
             if (line == null && !_completed)
             {

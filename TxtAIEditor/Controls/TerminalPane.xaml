@@ -139,6 +139,7 @@
             <ListView x:Name="TerminalSessionsList"
                       Padding="0,2,8,2"
                       SelectionMode="Single"
+                      ItemContainerStyle="{StaticResource ListViewItemWithoutSelectionIndicator}"
                       SelectionChanged="OnTerminalSessionsListSelectionChanged">
                 <ListView.ItemTemplate>
                     <DataTemplate>

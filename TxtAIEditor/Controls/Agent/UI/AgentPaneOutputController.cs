@@ -83,6 +83,8 @@ namespace TxtAIEditor.Controls
             _outputPages.ElementClearing += OnOutputPageClearing;
             _outputPages.Loaded += (_, _) => QueueOutputScrollToEnd();
             _outputPages.SizeChanged += (_, _) => QueueOutputScrollToEnd();
+            _outputScrollViewer.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty,
+                (_, _) => QueueOutputScrollToEnd());
             _resourceOwner.ActualThemeChanged += OnActualThemeChanged;
         }
 
@@ -738,40 +740,25 @@ namespace TxtAIEditor.Controls
                 _outputLength = currentLength;
             }
 
-            if (!_userScrolledUp)
-            {
-                if (force)
-                {
-                    ChangeOutputViewToEnd();
-                }
-
-                QueueOutputScrollToEnd();
-            }
+            QueueOutputScrollToEnd();
         }
 
         private void QueueOutputScrollToEnd()
         {
-            if (_outputScrollQueued)
+            if (_userScrolledUp || _outputScrollQueued)
             {
                 return;
             }
 
-            _outputScrollQueued = true;
-            _resourceOwner.DispatcherQueue.TryEnqueue(
+            // The virtualized extent can change again after the queued scroll runs.
+            // ScrollableHeight notifications schedule another pass when layout publishes it.
+            _outputScrollQueued = _resourceOwner.DispatcherQueue.TryEnqueue(
                 Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () =>
                 {
                     _outputScrollQueued = false;
                     ChangeOutputViewToEnd();
-                    QueueDeferredOutputScrollToEnd();
                 });
-        }
-
-        private void QueueDeferredOutputScrollToEnd()
-        {
-            _resourceOwner.DispatcherQueue.TryEnqueue(
-                Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                ChangeOutputViewToEnd);
         }
 
         private void ChangeOutputViewToEnd()
@@ -798,7 +785,11 @@ namespace TxtAIEditor.Controls
                 }
                 else
                 {
-                    _outputScrollViewer.ChangeView(null, double.MaxValue, null, true);
+                    double bottom = _outputScrollViewer.ScrollableHeight;
+                    if (_outputScrollViewer.VerticalOffset < bottom - 0.5)
+                    {
+                        _outputScrollViewer.ChangeView(null, bottom, null, true);
+                    }
                 }
             }
             finally

@@ -24,7 +24,9 @@
         </Grid>
         <TextBlock x:Name="ErrorText" Grid.Row="1" Visibility="Collapsed" TextWrapping="Wrap"
                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
-        <ListView x:Name="ScheduleList" Grid.Row="2" SelectionChanged="OnSelectionChanged">
+        <ListView x:Name="ScheduleList" Grid.Row="2"
+                  ItemContainerStyle="{StaticResource ListViewItemWithoutSelectionIndicator}"
+                  SelectionChanged="OnSelectionChanged">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:AgentScheduleRow">
                     <StackPanel Spacing="3" Padding="0,6,0,6" ToolTipService.ToolTip="{x:Bind Detail}">

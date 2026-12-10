@@ -28,6 +28,8 @@ namespace TxtAIEditor.Controls
                 ? $"MCP tool returned an error: {alias}"
                 : $"MCP tool result: {alias}");
 
+            bool appendStructuredContent = result.TryGetProperty("structuredContent", out var structuredContent);
+
             // Each call needs distinct names: the run context replaces attachments with the same name.
             string callId = Guid.NewGuid().ToString("N");
             int imageIndex = 0;
@@ -42,6 +44,10 @@ namespace TxtAIEditor.Controls
                         if (!string.IsNullOrWhiteSpace(text))
                         {
                             builder.AppendLine(text);
+                            if (appendStructuredContent && MatchesStructuredContent(text, structuredContent))
+                            {
+                                appendStructuredContent = false;
+                            }
                         }
                     }
                     else if (type.Equals("image", StringComparison.OrdinalIgnoreCase))
@@ -92,13 +98,39 @@ namespace TxtAIEditor.Controls
                 }
             }
 
-            if (result.TryGetProperty("structuredContent", out var structuredContent))
+            if (appendStructuredContent)
             {
                 builder.AppendLine("[structuredContent]");
                 builder.AppendLine(structuredContent.GetRawText());
             }
 
             return builder.ToString().TrimEnd();
+        }
+
+        private static bool MatchesStructuredContent(string text, JsonElement structuredContent)
+        {
+            if (structuredContent.ValueKind == JsonValueKind.String &&
+                string.Equals(text, structuredContent.GetString(), StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            char firstCharacter = text.AsSpan().TrimStart()[0];
+            if ((structuredContent.ValueKind == JsonValueKind.Object && firstCharacter != '{') ||
+                (structuredContent.ValueKind == JsonValueKind.Array && firstCharacter != '['))
+            {
+                return false;
+            }
+
+            try
+            {
+                using JsonDocument textJson = JsonDocument.Parse(text);
+                return JsonElement.DeepEquals(textJson.RootElement, structuredContent);
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
         }
 
         private static async Task PopulateDimensionsAsync(LlmMessageAttachment attachment, byte[] bytes)

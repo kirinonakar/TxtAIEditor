@@ -154,7 +154,7 @@ namespace TxtAIEditor.Core.Services.LLM
                         while (true)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            string? line = await reader.ReadLineAsync(cancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
+                            string? line = await reader.ReadLineAsync(cancellationToken);
                             if (line == null) break;
                             
                             string trimmed = line.Trim();

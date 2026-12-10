@@ -337,7 +337,7 @@ namespace TxtAIEditor.Core.Services.LLM
 
             using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             // SIWC failures need their structured codes and request ID before they are translated.
-            using StreamReader reader = usesChatGptPlan ? new StreamReader(stream) : new LlmSseReader(stream);
+            using var reader = new LlmSseReader(stream, validateCompletion: !usesChatGptPlan);
             var toolAccumulator = new StreamToolCallAccumulator();
             bool hasToolCalls = false;
             var completedItems = new SortedDictionary<int, JsonElement>();
@@ -348,9 +348,7 @@ namespace TxtAIEditor.Core.Services.LLM
             while (!usesChatGptPlan || !receivedCompletion)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string? line = await reader.ReadLineAsync(cancellationToken).AsTask().WaitAsync(
-                    TimeSpan.FromSeconds(60),
-                    cancellationToken);
+                string? line = await reader.ReadLineAsync(cancellationToken);
                 if (line == null)
                 {
                     break;

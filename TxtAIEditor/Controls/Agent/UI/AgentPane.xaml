@@ -744,7 +744,7 @@
                                   IsItemClickEnabled="True"
                                   ItemClick="OnModifiedFilesListItemClick">
                             <ListView.ItemContainerStyle>
-                                <Style TargetType="ListViewItem">
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource ListViewItemWithoutSelectionIndicator}">
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                                     <Setter Property="MinHeight" Value="32"/>
                                     <Setter Property="Padding" Value="4,2,4,2"/>
