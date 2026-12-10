@@ -678,27 +678,34 @@ namespace TxtAIEditor.Core.Services.LLM
                 }
             }
 
-            if (completion.Reasoning is not { } reasoning) return SendAsync();
-
-            JsonElement[]? cachedInput = !useAppendOnlyInput && payload.ContainsKey("prompt_cache_options")
+            JsonElement[]? cachedInput = completion.Reasoning != null && !useAppendOnlyInput && payload.ContainsKey("prompt_cache_options")
                 ? JsonSerializer.SerializeToElement(payload["input"]).EnumerateArray().ToArray() : null;
-            // Keep workspace snapshots in their original messages and append a new one only when it changes.
-            return reasoning.SendAsync(completion with { UserContent = history }, requestUrl, LlmApiTypes.Responses,
-                useAppendOnlyInput ? BuildAppendOnlyHistory : (text, images) => cachedInput != null && text == completion.UserContent
-                    ? cachedInput : BuildInputArray(text, images ? completion.Attachments : null),
-                (exchange, include) =>
-                {
-                    payload["input"] = exchange.Input;
-                    if (include)
+            return options.RetryContextLengthWithSmallerOutput
+                ? LlmContextLengthRetry.SendAsync(payload, "max_output_tokens", SendPreparedAsync, completion.CancellationToken)
+                : SendPreparedAsync();
+
+            Task<HttpResponseMessage> SendPreparedAsync()
+            {
+                if (completion.Reasoning is not { } reasoning) return SendAsync();
+
+                // Keep workspace snapshots in their original messages and append a new one only when it changes.
+                return reasoning.SendAsync(completion with { UserContent = history }, requestUrl, LlmApiTypes.Responses,
+                    useAppendOnlyInput ? BuildAppendOnlyHistory : (text, images) => cachedInput != null && text == completion.UserContent
+                        ? cachedInput : BuildInputArray(text, images ? completion.Attachments : null),
+                    (exchange, include) =>
                     {
-                        payload["include"] = new[] { "reasoning.encrypted_content" };
-                    }
-                    else
-                    {
-                        payload.Remove("include");
-                    }
-                    return SendAsync();
-                }, requestEncryptedContent: true, separateTransientContext: useAppendOnlyInput);
+                        payload["input"] = exchange.Input;
+                        if (include)
+                        {
+                            payload["include"] = new[] { "reasoning.encrypted_content" };
+                        }
+                        else
+                        {
+                            payload.Remove("include");
+                        }
+                        return SendAsync();
+                    }, requestEncryptedContent: true, separateTransientContext: useAppendOnlyInput);
+            }
         }
 
         private static PromptCacheFeatures GetPromptCacheFallback(string errorBody, PromptCacheFeatures features)

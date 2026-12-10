@@ -16,6 +16,7 @@ namespace TxtAIEditor.Core.Services.LLM
         private readonly ILocalizationService _localizationService;
 
         private const string ClientUserAgent = "TxtAIEditor/1.0.0";
+        private const int GoOutputTokenCap = 32768;
         private readonly string _thinkingLevel;
         private readonly string _providerName;
         private readonly string _openCodeSessionId;
@@ -53,10 +54,15 @@ namespace TxtAIEditor.Core.Services.LLM
 
         private bool HasThinking => LlmThinkingLevelMapper.HasThinking(_thinkingLevel);
 
+        private bool IsOpenCodeGo => IsGoProvider(_providerName);
+
+        internal static bool IsGoProvider(string? providerName) =>
+            providerName?.Trim().ToLowerInvariant() is "opencode go" or "opencodego" or "go";
+
         private async Task<(int context, int output)> GetTokenLimitsAsync(string model, CancellationToken cancellationToken)
         {
             var (context, output) = await ModelsDevCatalog.GetLimitsAsync(_providerName, model, cancellationToken);
-            if (output > 0) return (context, output);
+            if (output > 0) return (context, IsOpenCodeGo ? Math.Min(output, GoOutputTokenCap) : output);
 
             int maxTokens = 8192;
             if (HasThinking)
@@ -121,7 +127,8 @@ namespace TxtAIEditor.Core.Services.LLM
         private GeminiProvider CreateGeminiProvider() => new(_localizationService, _verbose, _thinkingLevel, _providerName)
         {
             ConfigureRequest = ConfigureOpenCodeRequest,
-            UseBearerAuthentication = true
+            UseBearerAuthentication = true,
+            OutputTokenCap = IsOpenCodeGo ? GoOutputTokenCap : int.MaxValue
         };
 
         public override async Task<string> GenerateCompletionAsync(LlmCompletionRequest completion)
@@ -174,6 +181,7 @@ namespace TxtAIEditor.Core.Services.LLM
                         EmptyResponseMessage = _localizationService.GetString("LlmErrorEmptyResponse", "AI로부터 빈 응답을 수신했습니다."),
                         ConfigureRequest = request => ConfigureOpenCodeRequest(request),
                         UseAppendOnlyInput = IsGptModel(model),
+                        RetryContextLengthWithSmallerOutput = IsOpenCodeGo,
                     });
             }
 
@@ -245,78 +253,71 @@ namespace TxtAIEditor.Core.Services.LLM
                 };
             }
 
-            string jsonPayload = JsonSerializer.Serialize(payloadDict);
-            using (var request = new HttpRequestMessage(HttpMethod.Post, requestUrl))
+            using (var response = await SendChatCompletionAsync(
+                completion, requestUrl, payloadDict, HttpCompletionOption.ResponseContentRead))
             {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-                ConfigureOpenCodeRequest(request);
-                request.Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-
-                using (var response = await _httpClient.SendAsync(request, cancellationToken))
+                string responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (!response.IsSuccessStatusCode)
                 {
-                    string responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        throw new LlmHttpException(response, string.Format(_localizationService.GetString("GoErrorApiCallFailed", "OpenCode Go API 호출 실패 ({0}): {1}"), response.StatusCode, responseBody));
-                    }
+                    throw new LlmHttpException(response, string.Format(_localizationService.GetString("GoErrorApiCallFailed", "OpenCode Go API 호출 실패 ({0}): {1}"), response.StatusCode, responseBody));
+                }
 
-                    using (var doc = JsonDocument.Parse(responseBody))
+                using (var doc = JsonDocument.Parse(responseBody))
+                {
+                    var root = doc.RootElement;
+                    await LlmUsageReporter.TryReportUsageAsync(root, onUsage);
+                    if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
                     {
-                        var root = doc.RootElement;
-                        await LlmUsageReporter.TryReportUsageAsync(root, onUsage);
-                        if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
+                        var firstChoice = choices[0];
+                        if (firstChoice.TryGetProperty("message", out var message))
                         {
-                            var firstChoice = choices[0];
-                            if (firstChoice.TryGetProperty("message", out var message))
+                            string? contentText = null;
+                            if (message.TryGetProperty("content", out var content) &&
+                                content.ValueKind == JsonValueKind.String)
                             {
-                                string? contentText = null;
-                                if (message.TryGetProperty("content", out var content) &&
-                                    content.ValueKind == JsonValueKind.String)
-                                {
-                                    contentText = content.GetString();
-                                }
-
-                                if (message.TryGetProperty("tool_calls", out var toolCalls) && toolCalls.ValueKind == JsonValueKind.Array && toolCalls.GetArrayLength() > 0)
-                                {
-                                    var firstToolCall = toolCalls[0];
-                                    if (onNativeToolCall != null)
-                                    {
-                                        await onNativeToolCall();
-                                    }
-                                    return LlmToolCallTextFormatter.FormatAssistantResponseWithFunctionToolCall(contentText, firstToolCall);
-                                }
-
-                                if (contentText != null)
-                                {
-                                    if (!string.IsNullOrEmpty(contentText)) return contentText;
-                                }
-
-                                if (message.TryGetProperty("reasoning_content", out var reasoning) &&
-                                    reasoning.ValueKind == JsonValueKind.String)
-                                {
-                                    string? reasoningText = reasoning.GetString();
-                                    if (!string.IsNullOrEmpty(reasoningText)) return reasoningText;
-                                }
-
-                                if (message.TryGetProperty("reasoning", out var reasoningAlias) &&
-                                    reasoningAlias.ValueKind == JsonValueKind.String)
-                                {
-                                    string? reasoningText = reasoningAlias.GetString();
-                                    if (!string.IsNullOrEmpty(reasoningText)) return reasoningText;
-                                }
+                                contentText = content.GetString();
                             }
 
-                            if (firstChoice.TryGetProperty("finish_reason", out var fr) &&
-                                fr.ValueKind == JsonValueKind.String &&
-                                fr.GetString() == "length")
+                            if (message.TryGetProperty("tool_calls", out var toolCalls) && toolCalls.ValueKind == JsonValueKind.Array && toolCalls.GetArrayLength() > 0)
                             {
-                                throw new ResponseTruncatedException();
+                                var firstToolCall = toolCalls[0];
+                                if (onNativeToolCall != null)
+                                {
+                                    await onNativeToolCall();
+                                }
+                                return LlmToolCallTextFormatter.FormatAssistantResponseWithFunctionToolCall(contentText, firstToolCall);
+                            }
+
+                            if (contentText != null)
+                            {
+                                if (!string.IsNullOrEmpty(contentText)) return contentText;
+                            }
+
+                            if (message.TryGetProperty("reasoning_content", out var reasoning) &&
+                                reasoning.ValueKind == JsonValueKind.String)
+                            {
+                                string? reasoningText = reasoning.GetString();
+                                if (!string.IsNullOrEmpty(reasoningText)) return reasoningText;
+                            }
+
+                            if (message.TryGetProperty("reasoning", out var reasoningAlias) &&
+                                reasoningAlias.ValueKind == JsonValueKind.String)
+                            {
+                                string? reasoningText = reasoningAlias.GetString();
+                                if (!string.IsNullOrEmpty(reasoningText)) return reasoningText;
                             }
                         }
-                    }
 
-                    return _localizationService.GetString("LlmErrorEmptyResponse", "AI로부터 빈 응답을 수신했습니다.");
+                        if (firstChoice.TryGetProperty("finish_reason", out var fr) &&
+                            fr.ValueKind == JsonValueKind.String &&
+                            fr.GetString() == "length")
+                        {
+                            throw new ResponseTruncatedException();
+                        }
+                    }
                 }
+
+                return _localizationService.GetString("LlmErrorEmptyResponse", "AI로부터 빈 응답을 수신했습니다.");
             }
         }
 
@@ -373,6 +374,7 @@ namespace TxtAIEditor.Core.Services.LLM
                         ErrorMessageTemplate = _localizationService.GetString("GoErrorStreamCallFailed", "OpenCode Go API 스트리밍 호출 실패 ({0}): {1}"),
                         ConfigureRequest = request => ConfigureOpenCodeRequest(request),
                         UseAppendOnlyInput = IsGptModel(model),
+                        RetryContextLengthWithSmallerOutput = IsOpenCodeGo,
                     });
                 return;
             }
@@ -450,160 +452,170 @@ namespace TxtAIEditor.Core.Services.LLM
                 };
             }
 
-            string jsonPayload = JsonSerializer.Serialize(payloadDict);
-            using (var request = new HttpRequestMessage(HttpMethod.Post, requestUrl))
+            using (var response = await SendChatCompletionAsync(
+                completion, requestUrl, payloadDict, HttpCompletionOption.ResponseHeadersRead))
             {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-                ConfigureOpenCodeRequest(request);
-                request.Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-
-                using (var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+                if (!response.IsSuccessStatusCode)
                 {
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        string errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
-                        throw new LlmHttpException(response, string.Format(_localizationService.GetString("GoErrorStreamCallFailed", "OpenCode Go API 스트리밍 호출 실패 ({0}): {1}"), response.StatusCode, errorBody));
-                    }
+                    string errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+                    throw new LlmHttpException(response, string.Format(_localizationService.GetString("GoErrorStreamCallFailed", "OpenCode Go API 스트리밍 호출 실패 ({0}): {1}"), response.StatusCode, errorBody));
+                }
 
-                    var toolAccumulator = new StreamToolCallAccumulator();
-                    bool hasToolCalls = false;
+                var toolAccumulator = new StreamToolCallAccumulator();
+                bool hasToolCalls = false;
 
-                    using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken))
-                    using (var reader = new LlmSseReader(stream))
+                using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken))
+                using (var reader = new LlmSseReader(stream))
+                {
+                    bool truncated = false;
+                    while (true)
                     {
-                        bool truncated = false;
-                        while (true)
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string? line = await reader.ReadLineAsync(cancellationToken);
+                        if (line == null) break;
+                        if (string.IsNullOrEmpty(line)) continue;
+                        if (!line.StartsWith("data: ")) continue;
+
+                        string data = line.Substring(6);
+                        if (data == "[DONE]") break;
+
+                        try
                         {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            string? line = await reader.ReadLineAsync(cancellationToken);
-                            if (line == null) break;
-                            if (string.IsNullOrEmpty(line)) continue;
-                            if (!line.StartsWith("data: ")) continue;
-
-                            string data = line.Substring(6);
-                            if (data == "[DONE]") break;
-
-                            try
+                            using (var doc = JsonDocument.Parse(data))
                             {
-                                using (var doc = JsonDocument.Parse(data))
+                                var root = doc.RootElement;
+                                await LlmUsageReporter.TryReportUsageAsync(root, onUsage);
+                                if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
                                 {
-                                    var root = doc.RootElement;
-                                    await LlmUsageReporter.TryReportUsageAsync(root, onUsage);
-                                    if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0)
+                                    var firstChoice = choices[0];
+                                    if (firstChoice.TryGetProperty("delta", out var delta))
                                     {
-                                        var firstChoice = choices[0];
-                                        if (firstChoice.TryGetProperty("delta", out var delta))
+                                        if (delta.TryGetProperty("tool_calls", out var toolCalls) && toolCalls.ValueKind == JsonValueKind.Array && toolCalls.GetArrayLength() > 0)
                                         {
-                                            if (delta.TryGetProperty("tool_calls", out var toolCalls) && toolCalls.ValueKind == JsonValueKind.Array && toolCalls.GetArrayLength() > 0)
+                                            if (!hasToolCalls)
                                             {
-                                                if (!hasToolCalls)
+                                                hasToolCalls = true;
+                                                if (onNativeToolCall != null)
                                                 {
-                                                    hasToolCalls = true;
-                                                    if (onNativeToolCall != null)
-                                                    {
-                                                        await onNativeToolCall();
-                                                    }
+                                                    await onNativeToolCall();
                                                 }
-                                                var tc = toolCalls[0];
-                                                if (tc.TryGetProperty("function", out var func))
+                                            }
+                                            var tc = toolCalls[0];
+                                            if (tc.TryGetProperty("function", out var func))
+                                            {
+                                                if (func.TryGetProperty("name", out var nameProp))
                                                 {
-                                                    if (func.TryGetProperty("name", out var nameProp))
+                                                    string nameChunk = nameProp.GetString() ?? string.Empty;
+                                                    if (!string.IsNullOrEmpty(nameChunk))
                                                     {
-                                                        string nameChunk = nameProp.GetString() ?? string.Empty;
-                                                        if (!string.IsNullOrEmpty(nameChunk))
+                                                        toolAccumulator.Name += nameChunk;
+                                                        if (!toolAccumulator.SentStartTag)
                                                         {
-                                                            toolAccumulator.Name += nameChunk;
-                                                            if (!toolAccumulator.SentStartTag)
-                                                            {
-                                                                toolAccumulator.SentStartTag = true;
-                                                                await onChunk($"<tool_call>{{\"name\":\"{nameChunk}");
-                                                            }
-                                                            else
-                                                            {
-                                                                await onChunk(nameChunk);
-                                                            }
+                                                            toolAccumulator.SentStartTag = true;
+                                                            await onChunk($"<tool_call>{{\"name\":\"{nameChunk}");
                                                         }
-                                                    }
-                                                    if (func.TryGetProperty("arguments", out var argsProp))
-                                                    {
-                                                        string argsChunk = argsProp.GetString() ?? string.Empty;
-                                                        if (!string.IsNullOrEmpty(argsChunk))
+                                                        else
                                                         {
-                                                            toolAccumulator.Arguments.Append(argsChunk);
-                                                            if (!toolAccumulator.SentStartTag)
-                                                            {
-                                                                toolAccumulator.SentStartTag = true;
-                                                                await onChunk($"<tool_call>{{\"name\":\"\",\"arguments\":");
-                                                                toolAccumulator.SentArgumentsHeader = true;
-                                                            }
-                                                            else if (!toolAccumulator.SentArgumentsHeader)
-                                                            {
-                                                                toolAccumulator.SentArgumentsHeader = true;
-                                                                await onChunk($"\",\"arguments\":");
-                                                            }
-                                                            await onChunk(argsChunk);
+                                                            await onChunk(nameChunk);
                                                         }
                                                     }
                                                 }
-                                            }
-                                            else if (delta.TryGetProperty("content", out var content) &&
-                                                     content.ValueKind == JsonValueKind.String)
-                                            {
-                                                string? text = content.GetString();
-                                                if (!string.IsNullOrEmpty(text))
+                                                if (func.TryGetProperty("arguments", out var argsProp))
                                                 {
-                                                    cancellationToken.ThrowIfCancellationRequested();
-                                                    await onChunk(text);
-                                                }
-                                            }
-
-                                            if (onReasoning != null)
-                                            {
-                                                string? reasoningText = null;
-                                                if (delta.TryGetProperty("reasoning_content", out var rc) && rc.ValueKind == JsonValueKind.String)
-                                                    reasoningText = rc.GetString();
-                                                else if (delta.TryGetProperty("reasoning", out var r) && r.ValueKind == JsonValueKind.String)
-                                                    reasoningText = r.GetString();
-
-                                                if (!string.IsNullOrEmpty(reasoningText))
-                                                {
-                                                    cancellationToken.ThrowIfCancellationRequested();
-                                                    await onReasoning(reasoningText);
+                                                    string argsChunk = argsProp.GetString() ?? string.Empty;
+                                                    if (!string.IsNullOrEmpty(argsChunk))
+                                                    {
+                                                        toolAccumulator.Arguments.Append(argsChunk);
+                                                        if (!toolAccumulator.SentStartTag)
+                                                        {
+                                                            toolAccumulator.SentStartTag = true;
+                                                            await onChunk($"<tool_call>{{\"name\":\"\",\"arguments\":");
+                                                            toolAccumulator.SentArgumentsHeader = true;
+                                                        }
+                                                        else if (!toolAccumulator.SentArgumentsHeader)
+                                                        {
+                                                            toolAccumulator.SentArgumentsHeader = true;
+                                                            await onChunk($"\",\"arguments\":");
+                                                        }
+                                                        await onChunk(argsChunk);
+                                                    }
                                                 }
                                             }
                                         }
-
-                                        if (firstChoice.TryGetProperty("finish_reason", out var fr) &&
-                                            fr.ValueKind == JsonValueKind.String &&
-                                            fr.GetString() == "length")
+                                        else if (delta.TryGetProperty("content", out var content) &&
+                                                 content.ValueKind == JsonValueKind.String)
                                         {
-                                            truncated = true;
+                                            string? text = content.GetString();
+                                            if (!string.IsNullOrEmpty(text))
+                                            {
+                                                cancellationToken.ThrowIfCancellationRequested();
+                                                await onChunk(text);
+                                            }
                                         }
+
+                                        if (onReasoning != null)
+                                        {
+                                            string? reasoningText = null;
+                                            if (delta.TryGetProperty("reasoning_content", out var rc) && rc.ValueKind == JsonValueKind.String)
+                                                reasoningText = rc.GetString();
+                                            else if (delta.TryGetProperty("reasoning", out var r) && r.ValueKind == JsonValueKind.String)
+                                                reasoningText = r.GetString();
+
+                                            if (!string.IsNullOrEmpty(reasoningText))
+                                            {
+                                                cancellationToken.ThrowIfCancellationRequested();
+                                                await onReasoning(reasoningText);
+                                            }
+                                        }
+                                    }
+
+                                    if (firstChoice.TryGetProperty("finish_reason", out var fr) &&
+                                        fr.ValueKind == JsonValueKind.String &&
+                                        fr.GetString() == "length")
+                                    {
+                                        truncated = true;
                                     }
                                 }
                             }
-                            catch (JsonException)
-                            {
-                            }
                         }
-
-                        if (hasToolCalls)
+                        catch (JsonException)
                         {
-                            if (!toolAccumulator.SentStartTag)
-                            {
-                                await onChunk($"<tool_call>{{\"name\":\"\",\"arguments\":{{}}");
-                            }
-                            else if (!toolAccumulator.SentArgumentsHeader)
-                            {
-                                await onChunk($"\",\"arguments\":{{}}");
-                            }
-                            await onChunk("}</tool_call>");
                         }
-
-                        if (truncated) throw new ResponseTruncatedException();
                     }
+
+                    if (hasToolCalls)
+                    {
+                        if (!toolAccumulator.SentStartTag)
+                        {
+                            await onChunk($"<tool_call>{{\"name\":\"\",\"arguments\":{{}}");
+                        }
+                        else if (!toolAccumulator.SentArgumentsHeader)
+                        {
+                            await onChunk($"\",\"arguments\":{{}}");
+                        }
+                        await onChunk("}</tool_call>");
+                    }
+
+                    if (truncated) throw new ResponseTruncatedException();
                 }
             }
+        }
+
+        private Task<HttpResponseMessage> SendChatCompletionAsync(LlmCompletionRequest completion, string requestUrl,
+            Dictionary<string, object> payload, HttpCompletionOption completionOption)
+        {
+            async Task<HttpResponseMessage> SendAsync()
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, requestUrl);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", completion.ApiKey);
+                ConfigureOpenCodeRequest(request);
+                request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+                return await _httpClient.SendAsync(request, completionOption, completion.CancellationToken);
+            }
+
+            return IsOpenCodeGo
+                ? LlmContextLengthRetry.SendAsync(payload, "max_tokens", SendAsync, completion.CancellationToken)
+                : SendAsync();
         }
 
         private async Task<string> GenerateAnthropicCompletionAsync(LlmCompletionRequest completion)

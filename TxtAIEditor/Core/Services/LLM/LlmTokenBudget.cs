@@ -50,6 +50,11 @@ namespace TxtAIEditor.Core.Services.LLM
 
             int inputTokens = ApplyEstimationSafetyMargin(
                 EstimateRequestTokens(systemPrompt, userContent, attachments, tools));
+            return GetSafeMaxOutputTokensForInput(contextLimit, outputLimit, inputTokens);
+        }
+
+        internal static int GetSafeMaxOutputTokensForInput(int contextLimit, int outputLimit, int inputTokens)
+        {
             int reserveTokens = Math.Max(
                 MinimumSafetyReserveTokens,
                 (int)Math.Ceiling(contextLimit * SafetyReserveRatio));

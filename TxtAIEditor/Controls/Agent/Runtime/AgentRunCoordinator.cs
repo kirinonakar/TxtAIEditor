@@ -548,6 +548,7 @@ namespace TxtAIEditor.Controls
                     var queuedFollowUp = runContext.FollowUps.Take(out Task followUpRequested);
                     if (queuedFollowUp != null)
                     {
+                        retries.TakeTruncatedAnswer();
                         string queuedFollowUpPrompt = queuedFollowUp.Text;
                         string followUpTurn = isSubagent
                             ? $"[user]\n{AgentSessionLabels.OrchestratorPrompt}\n{queuedFollowUpPrompt}"

@@ -88,6 +88,7 @@ namespace TxtAIEditor.Core.Services.LLM
 
         internal Action<HttpRequestMessage>? ConfigureRequest { get; init; }
         internal bool UseBearerAuthentication { get; init; }
+        internal int OutputTokenCap { get; init; } = int.MaxValue;
 
         private Task<HttpResponseMessage> SendCompletionAsync(LlmCompletionRequest completion, string baseUrl,
             string requestUrl, Dictionary<string, object> payload)
@@ -355,7 +356,7 @@ namespace TxtAIEditor.Core.Services.LLM
             if (outputLimit <= 0) outputLimit = 65536;
             outputLimit = LlmTokenBudget.GetSafeMaxOutputTokens(
                 contextLimit,
-                outputLimit,
+                Math.Min(outputLimit, OutputTokenCap),
                 completion.SystemPrompt,
                 completion.UserContent,
                 completion.Attachments,

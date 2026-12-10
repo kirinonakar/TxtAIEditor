@@ -12,6 +12,7 @@ namespace TxtAIEditor.Core.Services.LLM
         public Action<HttpRequestMessage>? ConfigureRequest { get; init; }
         public bool AllowExplicitPromptCaching { get; init; } = true;
         public bool UseAppendOnlyInput { get; init; }
+        public bool RetryContextLengthWithSmallerOutput { get; init; }
         public bool UsesChatGptPlan { get; init; }
     }
 }

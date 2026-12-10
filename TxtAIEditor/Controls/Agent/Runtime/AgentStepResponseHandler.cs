@@ -55,7 +55,15 @@ namespace TxtAIEditor.Controls
             {
                 await runOutputController.StopRunThinkingActivityAsync(runContext);
 
-                if (retries.TryRetry(AgentRetryReason.Truncation))
+                bool continuedAnswer = GoProvider.IsGoProvider(runContext.LlmSettings.LlmProvider) &&
+                    !planningMode && !usedNativeFunctionToolCall && !AgentToolCallParser.ContainsToolCallSyntax(response) &&
+                    retries.TryContinueTruncatedAnswer(cleanResponse);
+                if (continuedAnswer && !deferAnswer && printedLength < cleanResponse.Length)
+                {
+                    await runOutputController.AppendRunOutputTextAsync(runContext, cleanResponse[printedLength..]);
+                }
+
+                if (continuedAnswer || retries.TryRetry(AgentRetryReason.Truncation))
                 {
                     string continuationNote =
                         "\n\n[Agent response truncated]\n" +
@@ -64,8 +72,13 @@ namespace TxtAIEditor.Controls
                         "If you were about to write a tool_call, write it now.";
                     string retryDetail = runTranscriptService.BuildRetryDetail(
                         "truncated_response",
-                        responseForTranscript,
+                        continuedAnswer ? string.Empty : responseForTranscript,
                         continuationNote);
+                    if (continuedAnswer)
+                    {
+                        retryDetail = Environment.NewLine + Environment.NewLine +
+                            "[assistant: response]" + Environment.NewLine + responseForTranscript + retryDetail;
+                    }
                     retryDetail = retainedThinkingTranscriptPart + retryDetail;
 
                     await uiDispatcher.RunAsync(() =>
@@ -290,13 +303,19 @@ namespace TxtAIEditor.Controls
                     return null;
                 }
 
+                string earlierAnswer = retries.TakeTruncatedAnswer();
+                if (deferAnswer && earlierAnswer.Length > 0)
+                {
+                    await runOutputController.AppendRunOutputTextAsync(runContext, earlierAnswer);
+                }
                 if (!visibleTextFlushed && !string.IsNullOrWhiteSpace(response))
                 {
                     await runOutputController.AppendRunOutputTextAsync(runContext, response);
                 }
 
                 retries.Reset(AgentRetryReason.ToolCallFormat);
-                runContext.LastAnswerText = AgentRunTextFormatter.BuildLastAnswerText(response, cleanResponse, runContext.LlmSettings.LlmAgentVerbose);
+                runContext.LastAnswerText = AgentRunTextFormatter.BuildLastAnswerText(
+                    earlierAnswer + response, earlierAnswer + cleanResponse, runContext.LlmSettings.LlmAgentVerbose);
                 await runOutputController.AppendRunActivityAsync(runContext, getString("AgentActivityFinalAnswer", "최종 응답 작성 완료"));
 
                 string finalAnswerLog = AgentThinkingTranscriptFormatter.BuildFinalAnswerLog(

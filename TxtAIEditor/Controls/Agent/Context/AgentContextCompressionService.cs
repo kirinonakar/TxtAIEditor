@@ -10,13 +10,11 @@ namespace TxtAIEditor.Controls
 {
     internal sealed class AgentContextCompressionService
     {
-        private const double CompressionThresholdRatio = 0.90;
+        private const double CompressionThresholdRatio = 0.75;
         private const double PrefixCompressionRatio = 0.50;
         private const double SummaryTargetRatio = 0.20;
         private const int MinimumSummaryTargetTokens = 128;
         private const int MaximumSummaryTargetTokens = 4096;
-        private const double DefaultOutputReserveRatio = 0.25;
-        private const int MaximumOutputReserveTokens = 65536;
 
         private readonly ILLMService _llmService;
         private readonly AgentModelContextLimitProvider _modelContextLimits;
@@ -49,8 +47,8 @@ namespace TxtAIEditor.Controls
                 return AgentContextCompressionResult.Unchanged(modelTranscript);
             }
 
-            int? inputBudget = GetInputBudget(settings);
-            if (inputBudget == null)
+            int contextLimit = _modelContextLimits.GetContextLimit(settings, () => { });
+            if (contextLimit <= 0)
             {
                 return AgentContextCompressionResult.Unchanged(modelTranscript);
             }
@@ -67,11 +65,10 @@ namespace TxtAIEditor.Controls
                 tools,
                 attachments);
 
-            // The provider counts the requested completion budget against the context
-            // window, and the character based estimate runs below the real tokenizer, so
-            // compare a padded estimate against the padded input budget.
-            int budgetedRequestTokens = BudgetRequestTokens(requestTokens, tokenCalibration);
-            if (budgetedRequestTokens <= Math.Floor(inputBudget.Value * CompressionThresholdRatio))
+            // Use the same estimate as the compression notice for the normal trigger.
+            // Check the model limit separately because tokenization can increase the actual input.
+            if (requestTokens < contextLimit * CompressionThresholdRatio &&
+                !ExceedsInputBudget(contextLimit, requestTokens, tokenCalibration))
             {
                 return AgentContextCompressionResult.Unchanged(modelTranscript);
             }
@@ -117,28 +114,18 @@ namespace TxtAIEditor.Controls
         }
 
         public bool ExceedsInputBudget(EditorSettings settings, int requestTokens, AgentRequestTokenCalibration tokenCalibration) =>
-            GetInputBudget(settings) is int budget && BudgetRequestTokens(requestTokens, tokenCalibration) > budget;
+            ExceedsInputBudget(_modelContextLimits.GetContextLimit(settings, () => { }), requestTokens, tokenCalibration);
 
-        private int? GetInputBudget(EditorSettings settings)
-        {
-            int contextLimit = _modelContextLimits.GetContextLimit(settings, () => { });
-            int configuredLimit = LlmRequestTuning.ParseMaxContextTokens(settings.LlmMaxContextLength);
-            if (configuredLimit > 0)
-            {
-                contextLimit = contextLimit > 0 ? Math.Min(contextLimit, configuredLimit) : configuredLimit;
-            }
-            return contextLimit > 0 ? contextLimit - ResolveOutputLimit(settings, contextLimit) : null;
-        }
-
-        private static int BudgetRequestTokens(int estimatedTokens, AgentRequestTokenCalibration? calibration) =>
-            LlmTokenBudget.ApplyEstimationSafetyMargin(calibration?.Estimate(estimatedTokens) ?? estimatedTokens);
+        private static bool ExceedsInputBudget(int contextLimit, int estimatedTokens, AgentRequestTokenCalibration? calibration) =>
+            contextLimit > 0 && Math.Max(
+                LlmTokenBudget.ApplyEstimationSafetyMargin(estimatedTokens),
+                calibration?.Estimate(estimatedTokens) ?? estimatedTokens) >= contextLimit;
 
         /// <summary>
         /// Estimates the tokens of the request that is actually sent to the model: the system
         /// prompt plus the user content built from the given transcript, workspace context,
-        /// selection, attachments, and native tool catalog. The AgentPanel token display uses
-        /// this raw measure; budget checks pad it with the estimation safety margin before
-        /// comparing it against hard limits.
+        /// selection, attachments, and native tool catalog. The compression notice uses
+        /// this raw estimate, and the agent panel can adjust it with provider-reported usage.
         /// </summary>
         public static int EstimateModelRequestTokens(
             EditorSettings settings,
@@ -174,27 +161,6 @@ namespace TxtAIEditor.Controls
                 userContent,
                 attachments,
                 AgentPromptContextService.SupportsNativeToolCatalog(settings) ? tools : null);
-        }
-
-        private static int ResolveOutputLimit(EditorSettings settings, int contextLimit)
-        {
-            int contextRatioLimit = (int)Math.Floor(contextLimit * DefaultOutputReserveRatio);
-            var limits = ModelsDevCatalog.GetBestCachedLimits(
-                settings.LlmProvider ?? string.Empty,
-                settings.LlmModel ?? string.Empty);
-
-            // The provider counts the requested completion budget (max_tokens) against the
-            // context window, so the input budget must reserve the output headroom that the
-            // request path can actually request. A fixed small reserve under-counts models
-            // whose output limit is large (for example 384000 on a 1M context model) and let
-            // input grow until the provider rejected the request with a context length error.
-            if (limits.output > 0 && limits.output < contextLimit)
-            {
-                return Math.Max(1, Math.Min(limits.output, contextRatioLimit));
-            }
-
-            // Output limit unknown: keep a modest reserve that also covers provider fallbacks.
-            return Math.Max(1, Math.Min(contextRatioLimit, MaximumOutputReserveTokens));
         }
 
         private static int FindPrefixLengthByTokenRatio(string text, double ratio)

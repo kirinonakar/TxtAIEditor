@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace TxtAIEditor.Controls
 {
@@ -10,6 +12,30 @@ namespace TxtAIEditor.Controls
     internal sealed class AgentStepRetryPolicy
     {
         private readonly Dictionary<AgentRetryReason, int> _counts = new();
+        private readonly StringBuilder _truncatedAnswer = new();
+        private string? _lastTruncatedPart;
+
+        internal bool TryContinueTruncatedAnswer(string part)
+        {
+            if (string.IsNullOrWhiteSpace(part) || string.Equals(part, _lastTruncatedPart, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            _truncatedAnswer.Append(part);
+            _lastTruncatedPart = part;
+            Reset(AgentRetryReason.Truncation);
+            return true;
+        }
+
+        internal string TakeTruncatedAnswer()
+        {
+            string answer = _truncatedAnswer.ToString();
+            _truncatedAnswer.Clear();
+            _lastTruncatedPart = null;
+            return answer;
+        }
+
         internal bool TryRetry(AgentRetryReason reason)
         {
             int limit = reason switch

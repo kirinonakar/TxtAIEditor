@@ -46,6 +46,18 @@ namespace TxtAIEditor.Controls
                 return 0;
             }
 
+            int detectedLimit = GetDetectedContextLimit(settings, onContextLimitChanged);
+            int configuredLimit = LlmRequestTuning.ParseMaxContextTokens(settings.LlmMaxContextLength);
+            if (configuredLimit > 0)
+            {
+                return detectedLimit > 0 ? Math.Min(detectedLimit, configuredLimit) : configuredLimit;
+            }
+
+            return detectedLimit;
+        }
+
+        private int GetDetectedContextLimit(EditorSettings settings, Action onContextLimitChanged)
+        {
             string model = (settings.LlmModel ?? string.Empty).ToLowerInvariant();
             string provider = (settings.LlmProvider ?? string.Empty).ToLowerInvariant();
 
