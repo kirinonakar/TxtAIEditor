@@ -3963,6 +3963,9 @@
   <data name="AgentVerboseToolFailedOnly" xml:space="preserve">
     <value>ツールの実行に失敗しました</value>
   </data>
+  <data name="AgentDocumentNoMatch" xml:space="preserve">
+    <value>一致する項目はありません（終了コード 1）。</value>
+  </data>
   <data name="AgentSelectedChipsScrollLeftTooltip" xml:space="preserve">
     <value>選択チップを左へスクロール</value>
   </data>

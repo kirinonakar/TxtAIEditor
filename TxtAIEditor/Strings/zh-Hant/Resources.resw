@@ -3963,6 +3963,9 @@
   <data name="AgentVerboseToolFailedOnly" xml:space="preserve">
     <value>工具執行失敗</value>
   </data>
+  <data name="AgentDocumentNoMatch" xml:space="preserve">
+    <value>找不到符合的項目（結束代碼 1）。</value>
+  </data>
   <data name="AgentSelectedChipsScrollLeftTooltip" xml:space="preserve">
     <value>向左滾動選定的籌碼</value>
   </data>

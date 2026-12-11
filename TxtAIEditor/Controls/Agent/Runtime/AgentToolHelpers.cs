@@ -342,6 +342,14 @@ namespace TxtAIEditor.Controls
                 StringComparison.OrdinalIgnoreCase);
         }
 
+        internal const string DocumentNoMatchMessage = "No matches found (exit code 1).";
+
+        internal static bool IsDocumentNoMatch(string toolName, string result) =>
+            toolName.Equals("search_document", StringComparison.OrdinalIgnoreCase) &&
+            (result.StartsWith(DocumentNoMatchMessage, StringComparison.Ordinal) ||
+             // Older transcripts only recorded the exit status for a silent search.
+             result.AsSpan().Trim().SequenceEqual("[exit_code] 1"));
+
         public static bool IsSuccessfulToolResult(string result)
         {
             if (string.IsNullOrWhiteSpace(result))

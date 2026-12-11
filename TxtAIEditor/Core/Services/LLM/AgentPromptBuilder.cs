@@ -45,7 +45,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 - Give run_rg explicit paths when searching outside the workspace. Such paths may require user approval before the search runs.
                 """);
             builder.AppendLine(RSeekLite.FindExecutable() != null
-                ? "- search_document(query, [path], [glob], [useRegex], [matchCase], [timeoutMs]) searches PDF, Office, HWP/HWPX, RTF, OpenDocument and text. Use a case-insensitive regex by default or set useRegex=false for literal text. Path defaults to the workspace. External files and directories require read approval."
+                ? "- search_document(query, [path], [glob], [useRegex], [matchCase], [timeoutMs]) searches PDF, Office, HWP/HWPX, RTF, OpenDocument and text. Use a case-insensitive regex by default or set useRegex=false for literal text. Path defaults to the workspace. External files and directories require read approval. [exit_code] 1 with no error output means the search succeeded with no matches. Treat [stderr] errors as failures."
                 : "- run_rga(arguments, [timeoutMs]) for specialized document search.");
             builder.AppendLine("""
                 - read_file(path, [startLine], [lineCount]) uses 1-based lines. Read targeted ranges in large files and continue if relevant lines remain.

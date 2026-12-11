@@ -324,18 +324,14 @@ namespace TxtAIEditor.Controls
                 agentRunHeaderWritten = true;
             }
 
-            bool IsPendingToolResultFailed()
-            {
-                // An empty body keeps the previous completed-line behavior.
-                return pendingToolResultBody.Length > 0 &&
-                    !AgentToolHelpers.IsSuccessfulToolResult(pendingToolResultBody.ToString());
-            }
-
-            void FlushPendingToolResult(bool failed)
+            void FlushPendingToolResult()
             {
                 string toolName = pendingToolResultToolName ?? string.Empty;
+                string body = pendingToolResultBody.ToString();
+                bool noMatch = AgentToolHelpers.IsDocumentNoMatch(toolName, body);
+                bool failed = body.Length > 0 && !noMatch && !AgentToolHelpers.IsSuccessfulToolResult(body);
                 string partialApplyPatchSummary = toolName.Equals("apply_patch", StringComparison.OrdinalIgnoreCase)
-                    ? AgentToolHelpers.ExtractPartialApplyPatchSummary(pendingToolResultBody.ToString())
+                    ? AgentToolHelpers.ExtractPartialApplyPatchSummary(body)
                     : string.Empty;
                 pendingToolResultToolName = null;
                 pendingToolResultBody.Clear();
@@ -348,6 +344,11 @@ namespace TxtAIEditor.Controls
                     ? getString?.Invoke("AgentHistoryToolFailedFormat", "[도구 실행 실패]: {0}") ?? "[도구 실행 실패]: {0}"
                     : getString?.Invoke("AgentHistoryToolCompletedFormat", "[도구 실행]: {0}") ?? "[도구 실행]: {0}";
                 result.AppendLine(string.Format(format, toolName));
+                if (noMatch)
+                {
+                    result.AppendLine(getString?.Invoke("AgentDocumentNoMatch", "검색 결과가 없습니다 (종료 코드 1).")
+                        ?? "검색 결과가 없습니다 (종료 코드 1).");
+                }
                 if (!string.IsNullOrWhiteSpace(partialApplyPatchSummary))
                 {
                     result.AppendLine(partialApplyPatchSummary);
@@ -399,7 +400,7 @@ namespace TxtAIEditor.Controls
                     // The tool result section ended here. Decide success from the full
                     // accumulated body so that ripgrep/rga "no matches" (exit code 1 with
                     // the [ripgrep_no_matches] marker) is not reported as a failure.
-                    FlushPendingToolResult(IsPendingToolResultFailed());
+                    FlushPendingToolResult();
                 }
 
                 if (inRetainedThinking)
@@ -703,7 +704,7 @@ namespace TxtAIEditor.Controls
 
             if (pendingToolResultToolName != null)
             {
-                FlushPendingToolResult(IsPendingToolResultFailed());
+                FlushPendingToolResult();
             }
 
             string output = NormalizeSubagentSpacing(result.ToString().TrimEnd(), getString, stripProgressMarkers: true);

@@ -305,6 +305,11 @@ namespace TxtAIEditor.Controls
                 return rateLimitNotice;
             }
 
+            if (!verbose && IsDocumentNoMatch(normalizedToolName, toolResult))
+            {
+                return _getString("AgentDocumentNoMatch", "검색 결과가 없습니다 (종료 코드 1).");
+            }
+
             if (!verbose && !successful)
             {
                 return _getString("AgentVerboseToolFailedOnly", "도구 실행에 실패했습니다");

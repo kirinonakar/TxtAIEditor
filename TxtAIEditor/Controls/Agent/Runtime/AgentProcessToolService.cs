@@ -124,7 +124,14 @@ namespace TxtAIEditor.Controls
             string result = await RunProcessAsync(executable, string.Empty, workspaceRoot,
                 timeoutMs <= 0 ? RSeekLite.DefaultTimeoutMs : timeoutMs, cancellationToken,
                 argumentList: arguments, searchPath: target);
-            return result == "\n[exit_code] 0" ? "No matches found." + result : result;
+            // Older rsl versions return 0 for no matches. Some also return 1 for
+            // errors, so only classify a completely silent exit as an empty search.
+            return result switch
+            {
+                "\n[exit_code] 0" => "No matches found." + result,
+                "\n[exit_code] 1" => AgentToolHelpers.DocumentNoMatchMessage + result + "\n[ripgrep_no_matches]",
+                _ => result
+            };
         }
 
         public async Task<string> RunRgaAsync(string arguments, int timeoutMs, CancellationToken cancellationToken = default,

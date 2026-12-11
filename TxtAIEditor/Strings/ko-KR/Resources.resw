@@ -4005,6 +4005,9 @@
   <data name="AgentVerboseToolFailedOnly" xml:space="preserve">
     <value>도구 실행에 실패했습니다</value>
   </data>
+  <data name="AgentDocumentNoMatch" xml:space="preserve">
+    <value>검색 결과가 없습니다 (종료 코드 1).</value>
+  </data>
   <data name="AgentSelectedChipsScrollLeftTooltip" xml:space="preserve">
     <value>선택 칩 왼쪽으로 스크롤</value>
   </data>
