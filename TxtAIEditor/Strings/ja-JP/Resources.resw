@@ -2740,6 +2740,30 @@
   <data name="AgentSendButton" xml:space="preserve">
     <value>送信</value>
   </data>
+  <data name="AgentChatVoiceStart" xml:space="preserve">
+    <value>音声入力を開始 (Gemini Transcribe Live 1)</value>
+  </data>
+  <data name="AgentChatVoiceStop" xml:space="preserve">
+    <value>音声入力を停止</value>
+  </data>
+  <data name="AgentChatVoiceConnecting" xml:space="preserve">
+    <value>Gemini に接続中…</value>
+  </data>
+  <data name="AgentChatVoiceListening" xml:space="preserve">
+    <value>聞き取り中です。もう一度マイクを押すと停止します。</value>
+  </data>
+  <data name="AgentChatVoiceFinishing" xml:space="preserve">
+    <value>音声入力を確定中…</value>
+  </data>
+  <data name="AgentChatVoiceMissingKey" xml:space="preserve">
+    <value>設定で Google プロバイダーの API キーを保存してください。</value>
+  </data>
+  <data name="AgentChatVoiceMicrophoneError" xml:space="preserve">
+    <value>既定のマイクと Windows のマイクへのアクセス許可を確認してください。</value>
+  </data>
+  <data name="AgentChatVoiceError" xml:space="preserve">
+    <value>音声認識に失敗しました。Google の API キーとネットワーク接続を確認してください。</value>
+  </data>
   <data name="AgentChatClearPrompt" xml:space="preserve">
     <value>入力をクリア</value>
   </data>

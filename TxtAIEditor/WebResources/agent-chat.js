@@ -18,6 +18,8 @@ const copyAllText = document.getElementById('copy-all-text');
 const copyAllIcon = document.getElementById('copy-all-icon');
 const composer = document.getElementById('composer');
 const promptBox = document.getElementById('prompt');
+const voiceButton = document.getElementById('voice');
+const voiceStatus = document.getElementById('voice-status');
 const sendButton = document.getElementById('send');
 const sendIcon = document.getElementById('send-icon');
 const clearButton = document.getElementById('clear-prompt');
@@ -205,6 +207,8 @@ let canSubmit = false;
 let sendLabel = '';
 let stopLabel = '';
 let composing = false;
+let voice = null;
+let voiceLabels = {};
 let promptFocusRevision = 0;
 let followOutput = true;
 let theme = '';
@@ -1058,6 +1062,7 @@ function toggleComposerMenu() {
 
 function insertSlashForPlugin() {
     if (composing || promptBox.disabled || composer.hidden) return;
+    cancelVoice();
     const value = promptBox.value;
     const caret = promptBox.selectionStart ?? value.length;
     const head = value.slice(0, caret);
@@ -1109,6 +1114,54 @@ window.addEventListener('resize', () => {
     if (!composerMenu.hidden) positionComposerMenu();
 });
 
+function showVoiceStatus(text = '', listening = false) {
+    voiceStatus.textContent = text;
+    voiceStatus.hidden = !text;
+    voiceStatus.dataset.listening = String(listening);
+}
+
+function cancelVoice() {
+    if (voice) host.postMessage({ action: 'voiceCancel', requestId: voice.requestId });
+    voice = null;
+    if (!voiceStatus.hidden) showVoiceStatus();
+}
+
+voiceButton.addEventListener('click', event => {
+    if (!event.isTrusted || voiceButton.disabled || composing) return;
+    if (voice) {
+        voice.finishing = true;
+        showVoiceStatus(voiceLabels.finishing);
+        host.postMessage({ action: 'voiceStop', requestId: voice.requestId });
+        promptBox.focus({ preventScroll: true });
+    } else {
+        closeSlashPalette();
+        voice = {
+            requestId: crypto.randomUUID(),
+            start: promptBox.selectionStart,
+            end: promptBox.selectionEnd,
+            finishing: false
+        };
+        showVoiceStatus(voiceLabels.connecting);
+        host.postMessage({ action: 'voiceStart', sessionId, requestId: voice.requestId });
+    }
+    syncComposer();
+});
+
+function applyVoiceText(data) {
+    if (composing || composerSessionId !== sessionId || !data.text) return;
+    // Partial hypotheses replace only the current utterance. Preserve text on either side.
+    const prefix = promptBox.value.slice(0, voice.start);
+    const text = data.text.replace(/\r\n?/g, '\n');
+    const space = /\S$/.test(prefix) && /^[\p{L}\p{N}]/u.test(text) &&
+        !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]$/u.test(prefix);
+    const insertion = (space ? ' ' : '') + text;
+    promptBox.setRangeText(insertion, voice.start, voice.end, 'end');
+    voice.end = voice.start + insertion.length;
+    if (data.final) voice.start = voice.end;
+    drafts.set(composerSessionId, promptBox.value);
+    syncComposer();
+}
+
 function syncComposer() {
     if (!composing) {
         if (composerSessionId !== sessionId) {
@@ -1134,6 +1187,14 @@ function syncComposer() {
         ? false
         : !canSubmit || composerSessionId !== sessionId ||
             pending.has(sessionId) || (!composing && !promptBox.value.trim());
+    voiceButton.disabled = composing || !canSubmit || composerSessionId !== sessionId ||
+        pending.has(sessionId) || !!voice?.finishing;
+    const voiceLabel = voice ? voiceLabels.stop : voiceLabels.start;
+    if (voiceLabel && voiceButton.getAttribute('aria-label') !== voiceLabel) {
+        voiceButton.setAttribute('aria-label', voiceLabel);
+        voiceButton.setAttribute('aria-pressed', String(!!voice));
+        setTooltip(voiceButton, voiceLabel);
+    }
     clearButton.hidden = promptBox.value.length === 0;
     addButton.disabled = !canSubmit || composerSessionId !== sessionId;
     if (addButton.disabled) {
@@ -1398,6 +1459,7 @@ try {
 
 function prefillComposer(text) {
     if (!text || composing) return;
+    cancelVoice();
     drafts.set(sessionId, text);
     composerSessionId = sessionId;
     promptBox.value = text;
@@ -1607,6 +1669,7 @@ function chooseSlashItem(index) {
 }
 
 function consumeSlashToken() {
+    cancelVoice();
     const value = promptBox.value;
     const start = slashState.start;
     const end = Math.min(slashState.end, value.length);
@@ -1703,6 +1766,7 @@ function applyAccent() {
 
 function update(message) {
     const switched = sessionId !== message.sessionId;
+    if (switched || !message.canSubmit) cancelVoice();
     const imageWorkspaceChanged = imageWorkspaceKey !== message.imageWorkspaceKey;
     if (imageWorkspaceChanged) {
         for (const load of imageLoads.values()) {
@@ -1788,6 +1852,7 @@ window.addEventListener('blur', () => { promptFocusRevision++; });
 
 clearButton.addEventListener('click', () => {
     if (composing) return;
+    cancelVoice();
     closeSlashPalette();
     promptBox.value = '';
     drafts.delete(composerSessionId);
@@ -1797,11 +1862,13 @@ clearButton.addEventListener('click', () => {
     }
 });
 promptBox.addEventListener('input', () => {
+    cancelVoice();
     drafts.set(composerSessionId, promptBox.value);
     syncComposer();
     syncSlashPalette();
 });
 promptBox.addEventListener('compositionstart', () => {
+    cancelVoice();
     promptFocusRevision++;
     composing = true;
     syncComposer();
@@ -1863,6 +1930,7 @@ composer.addEventListener('submit', event => {
     }
     if (sendButton.disabled || composing || !promptBox.value.trim()) return;
     const prompt = promptBox.value;
+    if (voice) cancelVoice();
     pending.set(sessionId, prompt);
     followOutput = true;
     host.postMessage({ action: 'submit', sessionId, prompt });
@@ -1904,6 +1972,22 @@ window.addEventListener('drop', event => {
 
 host.addEventListener('message', ({ data }) => {
     switch (data.action) {
+        case 'voiceListening':
+            if (voice && voice.requestId === data.requestId && !voice.finishing) showVoiceStatus(voiceLabels.listening, true);
+            break;
+        case 'voiceText':
+            if (voice && voice.requestId === data.requestId) applyVoiceText(data);
+            break;
+        case 'voiceEnd':
+            if (voice && voice.requestId === data.requestId) {
+                voice = null;
+                showVoiceStatus(data.error ?? '');
+                syncComposer();
+                if (!composing && !promptBox.disabled && document.activeElement === voiceButton && document.hasFocus()) {
+                    promptBox.focus({ preventScroll: true });
+                }
+            }
+            break;
         case 'handoffPromptImeFocus':
             handoffPromptImeFocus(data.requestId);
             break;
@@ -1923,6 +2007,10 @@ host.addEventListener('message', ({ data }) => {
             promptBox.placeholder = data.prompt;
             promptBox.setAttribute('aria-label', data.prompt);
             sendLabel = data.send;
+            voiceLabels = {
+                start: data.voiceStart, stop: data.voiceStop, connecting: data.voiceConnecting,
+                listening: data.voiceListening, finishing: data.voiceFinishing
+            };
             stopLabel = data.stop;
             sendButton.setAttribute('aria-label', data.send);
             syncComposer();

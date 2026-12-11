@@ -2740,6 +2740,30 @@
   <data name="AgentSendButton" xml:space="preserve">
     <value>傳送</value>
   </data>
+  <data name="AgentChatVoiceStart" xml:space="preserve">
+    <value>開始語音輸入 (Gemini Transcribe Live 1)</value>
+  </data>
+  <data name="AgentChatVoiceStop" xml:space="preserve">
+    <value>停止語音輸入</value>
+  </data>
+  <data name="AgentChatVoiceConnecting" xml:space="preserve">
+    <value>正在連線至 Gemini…</value>
+  </data>
+  <data name="AgentChatVoiceListening" xml:space="preserve">
+    <value>正在聆聽。再按一下麥克風即可停止。</value>
+  </data>
+  <data name="AgentChatVoiceFinishing" xml:space="preserve">
+    <value>正在完成語音轉錄…</value>
+  </data>
+  <data name="AgentChatVoiceMissingKey" xml:space="preserve">
+    <value>請在設定中儲存 Google 提供者的 API 金鑰。</value>
+  </data>
+  <data name="AgentChatVoiceMicrophoneError" xml:space="preserve">
+    <value>請檢查預設麥克風和 Windows 麥克風存取權限。</value>
+  </data>
+  <data name="AgentChatVoiceError" xml:space="preserve">
+    <value>語音辨識失敗。請檢查 Google API 金鑰和網路連線。</value>
+  </data>
   <data name="AgentChatClearPrompt" xml:space="preserve">
     <value>清除輸入</value>
   </data>

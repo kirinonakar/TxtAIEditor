@@ -48,6 +48,8 @@ namespace TxtAIEditor.Controls
         private OpenedTab? _tab;
         private TabViewItem? _item;
         private CoreWebView2? _readyWebView;
+        private GeminiLiveTranscription? _voice;
+        private string? _voiceRequestId;
         private Guid? _pendingPromptImeFocusEntry;
         private AgentChatSnapshot? _lastSnapshot;
         private IReadOnlyList<AgentOpenSessionItemViewModel>? _lastSessionItems;
@@ -167,6 +169,7 @@ namespace TxtAIEditor.Controls
         private void UpdateToggleState()
         {
             bool isActive = _tab != null && _navigation.GetActiveTab() == _tab;
+            if (!isActive) _voice?.Stop();
             bool showOutline = _tab != null && !isActive;
             _pane.UpdateChatTabToggle(isActive, showOutline);
             _statusBar.UpdateChatTabToggle(isActive, showOutline);
@@ -238,7 +241,24 @@ namespace TxtAIEditor.Controls
                 // Ctrl+wheel zoom is driven by the page and the status bar slider so the
                 // chat tab shares the per-tab document zoom level.
                 core.Settings.IsZoomControlEnabled = false;
-                core.NavigationStarting += (_, eventArgs) => eventArgs.Cancel = !IsChatPage(eventArgs.Uri);
+                core.NavigationStarting += (_, eventArgs) =>
+                {
+                    eventArgs.Cancel = !IsChatPage(eventArgs.Uri);
+                    if (!eventArgs.Cancel && _tab == tab) CancelVoice();
+                };
+                core.ProcessFailed += (_, eventArgs) =>
+                {
+                    if (_tab != tab) return;
+                    if (eventArgs.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited
+                        or CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                    {
+                        CancelVoice();
+                    }
+                    else if (eventArgs.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+                    {
+                        _voice?.Stop();
+                    }
+                };
                 core.NewWindowRequested += async (_, eventArgs) =>
                 {
                     eventArgs.Handled = true;
@@ -396,6 +416,11 @@ namespace TxtAIEditor.Controls
                             runningSession = _getString("AgentOpenSessionRunningSuffix", "실행 중"),
                             prompt = _getString("AgentPromptPlaceholder", "Agent에게 맡길 작업 입력..."),
                             send = _getString("AgentSendButton", "전송"),
+                            voiceStart = _getString("AgentChatVoiceStart", "음성 입력 시작 (Gemini Transcribe Live 1)"),
+                            voiceStop = _getString("AgentChatVoiceStop", "음성 입력 중지"),
+                            voiceConnecting = _getString("AgentChatVoiceConnecting", "Gemini에 연결 중…"),
+                            voiceListening = _getString("AgentChatVoiceListening", "듣고 있습니다. 마이크를 다시 누르면 종료됩니다."),
+                            voiceFinishing = _getString("AgentChatVoiceFinishing", "음성 입력 마무리 중…"),
                             stop = _getString("AgentStopButton", "중단"),
                             clear = _getString("AgentChatClearPrompt", "입력 지우기"),
                             llmProvider = _getString("AgentChatLlmProvider", "프로바이더"),
@@ -441,6 +466,24 @@ namespace TxtAIEditor.Controls
                         Refresh();
                         _refreshTimer.Start();
                         ApplyDocumentZoom(tab.Id, core);
+                        break;
+                    case "voiceStart":
+                        if (ReadString(message, "requestId") is { Length: > 0 } voiceId &&
+                            _readyWebView == core && _navigation.GetActiveTab() == tab &&
+                            _lastSnapshot is { CanSubmit: true } snapshot && snapshot.SessionId == ReadString(message, "sessionId"))
+                        {
+                            _ = StartVoiceAsync(voiceId);
+                        }
+                        else
+                        {
+                            Post(new { action = "voiceEnd", requestId = ReadString(message, "requestId") });
+                        }
+                        break;
+                    case "voiceStop":
+                        if (_voiceRequestId == ReadString(message, "requestId")) _voice?.Stop();
+                        break;
+                    case "voiceCancel":
+                        if (_voiceRequestId == ReadString(message, "requestId")) CancelVoice();
                         break;
                     case "shortcut":
                         if (ReadString(message, "name") is { } shortcut)
@@ -648,6 +691,59 @@ namespace TxtAIEditor.Controls
             }
         }
 
+        private async Task StartVoiceAsync(string requestId)
+        {
+            CancelVoice();
+            using var voice = new GeminiLiveTranscription();
+            _voice = voice;
+            _voiceRequestId = requestId;
+            var dispatcher = _pane.DispatcherQueue;
+            string? error = null;
+
+            void Report(string action, string? text = null, bool final = false) =>
+                dispatcher.TryEnqueue(() =>
+                {
+                    if (_voice == voice) Post(new { action, requestId, text, final });
+                });
+
+            try
+            {
+                string key = await _llmService.GetApiKeyAsync("Google");
+                if (_voice != voice) return;
+                if (string.IsNullOrWhiteSpace(key))
+                {
+                    error = _getString("AgentChatVoiceMissingKey", "설정에서 Google 제공업체의 API 키를 저장하세요.");
+                    return;
+                }
+
+                await Task.Run(() => voice.RunAsync(key.Trim(), () => Report("voiceListening"),
+                    (text, final) => Report("voiceText", text, final)));
+            }
+            catch (Exception ex)
+            {
+                // Keep credentials, service payloads and microphone data out of WebView messages and logs.
+                error = ex is NAudio.MmException or UnauthorizedAccessException
+                    ? _getString("AgentChatVoiceMicrophoneError", "기본 마이크와 Windows 마이크 접근 권한을 확인하세요.")
+                    : _getString("AgentChatVoiceError", "음성 인식에 실패했습니다. Google API 키와 네트워크 연결을 확인하세요.");
+            }
+            finally
+            {
+                if (_voice == voice)
+                {
+                    _voice = null;
+                    _voiceRequestId = null;
+                    Post(new { action = "voiceEnd", requestId, error });
+                }
+            }
+        }
+
+        private void CancelVoice()
+        {
+            _voice?.Cancel();
+            _voice = null;
+            _voiceRequestId = null;
+        }
+
         private void QueuePromptImeFocusHandoff(OpenedTab tab, CoreWebView2 core, int requestId)
         {
             if (_pendingPromptImeFocusEntry is not { } focusEntry || _item?.Content is not WebView2 webView)
@@ -825,6 +921,7 @@ namespace TxtAIEditor.Controls
             }
 
             bool sameSession = _lastSnapshot?.SessionId == snapshot.SessionId;
+            if (!sameSession || !snapshot.CanSubmit) CancelVoice();
             bool imageWorkspaceChanged = !sameSession || _lastSnapshot?.WorkspaceRoot != snapshot.WorkspaceRoot;
             bool shouldSendPrompts = !sameSession || !ReferenceEquals(_lastSnapshot?.Prompts, snapshot.Prompts) ||
                 _lastPromptCount != snapshot.Prompts.Count;
@@ -1243,6 +1340,7 @@ namespace TxtAIEditor.Controls
 
         private void Reset()
         {
+            CancelVoice();
             _refreshTimer.Stop();
             _workspace.AgentChatAttachmentDropHitTest = null;
             _tab = null;

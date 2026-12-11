@@ -2740,6 +2740,30 @@ Plan: {0}</value>
   <data name="AgentSendButton" xml:space="preserve">
     <value>Send</value>
   </data>
+  <data name="AgentChatVoiceStart" xml:space="preserve">
+    <value>Start voice input (Gemini Transcribe Live 1)</value>
+  </data>
+  <data name="AgentChatVoiceStop" xml:space="preserve">
+    <value>Stop voice input</value>
+  </data>
+  <data name="AgentChatVoiceConnecting" xml:space="preserve">
+    <value>Connecting to Gemini…</value>
+  </data>
+  <data name="AgentChatVoiceListening" xml:space="preserve">
+    <value>Listening. Press the microphone again to stop.</value>
+  </data>
+  <data name="AgentChatVoiceFinishing" xml:space="preserve">
+    <value>Finishing transcription…</value>
+  </data>
+  <data name="AgentChatVoiceMissingKey" xml:space="preserve">
+    <value>Save an API key for the Google provider in Settings.</value>
+  </data>
+  <data name="AgentChatVoiceMicrophoneError" xml:space="preserve">
+    <value>Check your default microphone and Windows microphone permissions.</value>
+  </data>
+  <data name="AgentChatVoiceError" xml:space="preserve">
+    <value>Transcription failed. Check your Google API key and network connection.</value>
+  </data>
   <data name="AgentChatClearPrompt" xml:space="preserve">
     <value>Clear input</value>
   </data>

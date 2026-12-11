@@ -442,6 +442,33 @@ body {
 
 .composer .composer-clear[hidden] { display: none; }
 
+.composer .composer-voice {
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: transparent;
+    color: var(--muted);
+}
+
+.composer .composer-voice:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--foreground) 12%, transparent);
+    color: var(--foreground);
+}
+
+.composer .composer-voice[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent);
+}
+
+.voice-status {
+    padding: 3px 7px 6px;
+    color: var(--muted);
+    font-size: .85em;
+    overflow-wrap: anywhere;
+}
+
+.voice-status[data-listening="true"] { color: var(--accent); }
+
 .composer .composer-add {
     flex: none;
     display: grid;
