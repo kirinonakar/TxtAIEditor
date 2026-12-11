@@ -330,9 +330,16 @@ function renderSvgFence(source) {
     return `<div><img src="${src}" alt="${escapeAttribute(title)}" decoding="async"></div>`;
 }
 
-// SVG fences are parsed as XML, which has no HTML named entities such as &nbsp;.
+// Generated SVG can contain bare ampersands (e.g. S&P) in labels and attributes.
+// Leave XML references and literal sections intact while escaping text for XML.
 function normalizeSvgEntities(source) {
-    return (source || '').replace(/&nbsp;/gi, '&#160;');
+    return (source || '').replace(
+        /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|&(?:#\d+|#x[\da-fA-F]+|[a-zA-Z_:][\w.:-]*);|&/g,
+        token => {
+            if (token === '&') return '&amp;';
+            if (/^&nbsp;$/i.test(token)) return '&#160;';
+            return token;
+        });
 }
 
 function sanitizeHtml(html, options = {}) {
