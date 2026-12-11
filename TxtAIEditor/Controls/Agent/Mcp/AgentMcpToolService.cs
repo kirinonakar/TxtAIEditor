@@ -88,7 +88,7 @@ namespace TxtAIEditor.Controls
                 }
                 if (_settingsService.CurrentSettings.BrowserUseComputerUseEnabled && _settingsService.CurrentSettings.BrowserUseAllowInteraction)
                 {
-                    builder.AppendLine("For drawing in Paint, select the application and activate it with focus_window, its exact windowId, and foreground=true. Inspect the canvas, choose the drawing tool and color, and pass points directly in screenshot coordinates. In one drag call, use strokes for separate lines and foreground=true with the same windowId. Use the returned image to verify the requested marks. If visual_change_along_path is not_detected, check the tool, color, and coordinates before retrying. Undo being enabled is not visual confirmation.");
+                    builder.AppendLine("For drawing in Paint, activate the selected application with focus_window, its exact windowId, and foreground=true. Inspect the canvas, drawing tool and color. Use drag with the same windowId and foreground=true. Put all lines, including a single line, in strokes as arrays of [x,y] screenshot points. Omit unused fields. Split drawings into calls of up to 8 strokes and 128 points each. Verify the marks in the returned image before reporting success. If visual_change_along_path is not_detected, check the tool, color, and coordinates before retrying.");
                 }
                 if (!_settingsService.CurrentSettings.BrowserUseCaptureEnabled)
                 {

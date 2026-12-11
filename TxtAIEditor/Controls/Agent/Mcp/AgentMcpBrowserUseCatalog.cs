@@ -42,8 +42,29 @@ namespace TxtAIEditor.Controls
                 CreateAlias("mcp_browser_use_click", "click", "Click a current ref or x/y. For a Paint canvas click that needs the real pointer, set foreground=true and pass the selected windowId. Verify screenshot clicks with capture_target.", """
                 {"type":"object","description":"Give ref, or x and y, for the target control.","properties":{"ref":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},"coordinateSpace":{"type":"string","enum":["screenshot","window"],"default":"screenshot","description":"Pixels from the latest capture or from the unscaled window's top left."},"button":{"type":"string","enum":["left","right","middle"],"default":"left"},"clickCount":{"type":"integer","minimum":1,"maximum":3,"default":1},"foreground":{"type":"boolean","default":false,"description":"Use the real pointer for this action only. Requires Computer Use and the selected windowId."},"windowId":{"type":"string","description":"Exact ID of the selected window, required when foreground=true."}}}
                 """),
-                CreateAlias("mcp_browser_use_drag", "drag", "Send one drag or several separate drawing strokes. Use strokes in one call for a drawing with multiple lines. With UIA background enabled, set foreground=true and pass the selected windowId.", """
-                {"type":"object","properties":{"startRef":{"type":"string"},"endRef":{"type":"string"},"startX":{"type":"integer"},"startY":{"type":"integer"},"endX":{"type":"integer"},"endY":{"type":"integer"},"path":{"type":"array","minItems":2,"maxItems":128,"description":"Ordered points for one continuous stroke, in place of the start/end fields.","items":{"type":"object","properties":{"x":{"type":"integer"},"y":{"type":"integer"}},"required":["x","y"]}},"strokes":{"type":"array","minItems":1,"maxItems":8,"description":"Separate strokes as arrays of [x,y] points, up to 128 points in total. The mouse button is released between strokes. Use in place of path or endpoints.","items":{"type":"array","minItems":2,"maxItems":128,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer"}}}},"verify":{"type":"boolean","description":"With image capture enabled, compare before and after pixels along the strokes and attach the result. Defaults to true for Paint and multiple strokes."},"coordinateSpace":{"type":"string","enum":["screenshot","window"],"default":"screenshot","description":"Pixels from the latest capture or from the unscaled window's top left."},"button":{"type":"string","enum":["left","right","middle"],"default":"left"},"foreground":{"type":"boolean","default":false,"description":"Use the real pointer for this action only. Requires Computer Use and the selected windowId."},"windowId":{"type":"string","description":"Exact ID of the selected window, required when foreground=true."}}}
+                CreateAlias("mcp_browser_use_drag", "drag", "Draw one or more lines with strokes, or drag between two endpoints with strokes=[]. With UIA background enabled, set foreground=true and pass the selected windowId.", """
+                {
+                  "type": "object",
+                  "properties": {
+                    "strokes": {
+                      "type": "array",
+                      "maxItems": 8,
+                      "description": "Use [[[x1,y1],[x2,y2]]] for one line. Each additional line is another array of points. Use at most 128 points total. Nonempty strokes take precedence over endpoints. For a drag using refs or endpoints, omit strokes or use [].",
+                      "items": {
+                        "type": "array", "minItems": 2, "maxItems": 128,
+                        "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer" } }
+                      }
+                    },
+                    "startRef": {"type":"string"}, "endRef": {"type":"string"},
+                    "startX": {"type":"integer"}, "startY": {"type":"integer"},
+                    "endX": {"type":"integer"}, "endY": {"type":"integer"},
+                    "verify": {"type":"boolean","description":"With image capture enabled, compare pixels along the strokes and attach the result. Defaults to true for Paint and multiple strokes."},
+                    "coordinateSpace": {"type":"string","enum":["screenshot","window"],"default":"screenshot","description":"Pixels from the latest capture or from the unscaled window's top left."},
+                    "button": {"type":"string","enum":["left","right","middle"],"default":"left"},
+                    "foreground": {"type":"boolean","default":false,"description":"Use the real pointer for this action only. Requires Computer Use and the selected windowId."},
+                    "windowId": {"type":"string","description":"Exact ID of the selected window, required when foreground=true."}
+                  }
+                }
                 """),
                 CreateAlias("mcp_browser_use_type_text", "type_text",
                     settings.BrowserUseUiaDirectExecution

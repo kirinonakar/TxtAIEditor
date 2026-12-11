@@ -490,6 +490,10 @@ namespace TxtAIEditor.Controls
             }
         }
 
+        private AgentBrowserCapture? CurrentCapture(IntPtr window) =>
+            _lastCapture != null && _lastCapture.Window == window &&
+            _lastCapture.Background == _settingsProvider().BrowserUseUiaDirectExecution ? _lastCapture : null;
+
         private async Task<string> CaptureTargetAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             if (!_settingsProvider().BrowserUseCaptureEnabled)
@@ -498,10 +502,7 @@ namespace TxtAIEditor.Controls
             }
 
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
-            AgentBrowserCapture? capture = _lastCapture != null && _lastCapture.Window == browserWindow &&
-                _lastCapture.Background == _settingsProvider().BrowserUseUiaDirectExecution
-                ? _lastCapture
-                : null;
+            AgentBrowserCapture? capture = CurrentCapture(browserWindow);
             if (capture == null)
             {
                 throw new InvalidOperationException(
@@ -692,7 +693,8 @@ namespace TxtAIEditor.Controls
                 EnsureForegroundMode("drag", "For canvas drawing, supply foreground=true and the selected application's windowId.");
             }
 
-            var strokes = ReadDragStrokes(arguments);
+            string coordinateSpace = ReadCoordinateSpace(arguments);
+            var strokes = ReadDragStrokes(arguments, coordinateSpace == "screenshot" ? CurrentCapture(_browserWindow) : null);
             string button = AgentToolHelpers.GetFirstStringArgument(arguments, "button").Trim().ToLowerInvariant();
             if (button.Length == 0)
             {
@@ -706,7 +708,6 @@ namespace TxtAIEditor.Controls
 
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
             Rect rect = ReadWindowBounds(browserWindow);
-            string coordinateSpace = ReadCoordinateSpace(arguments);
             var (paths, description) = ResolveDragPaths(arguments, strokes, browserWindow, rect, coordinateSpace, foreground);
             bool alreadyForeground = GetForegroundWindow() == browserWindow;
             cancellationToken.ThrowIfCancellationRequested();
@@ -773,47 +774,107 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private static (int X, int Y)[][]? ReadDragStrokes(JsonElement arguments)
+        private static (int X, int Y)[][]? ReadDragStrokes(JsonElement arguments, AgentBrowserCapture? capture)
         {
             if (arguments.ValueKind != JsonValueKind.Object)
             {
                 return null;
             }
 
-            bool hasPath = arguments.TryGetProperty("path", out JsonElement path);
-            if (!arguments.TryGetProperty("strokes", out JsonElement batch))
+            bool hasPath = HasDragArray(arguments, "path", out JsonElement path);
+            bool hasBatch = HasDragArray(arguments, "strokes", out JsonElement batch);
+            if (!hasBatch)
             {
-                return hasPath ? [ReadStrokePoints(path, compact: false)] : null;
+                return hasPath ? [ReadStrokePoints(path, "path")] : null;
             }
 
-            if (hasPath || batch.ValueKind != JsonValueKind.Array || batch.GetArrayLength() is < 1 or > MaxDragStrokes)
+            if (batch.GetArrayLength() > MaxDragStrokes)
             {
-                throw new InvalidOperationException($"Give either one drag path or 1 to {MaxDragStrokes} separate strokes.");
+                throw new InvalidOperationException($"Received {batch.GetArrayLength()} strokes. Split them into drag calls with at most {MaxDragStrokes} strokes each.");
             }
 
-            var strokes = new (int X, int Y)[batch.GetArrayLength()][];
-            int index = 0;
-            int pointCount = 0;
+            var strokes = new List<(int X, int Y)[]>(batch.GetArrayLength());
             foreach (JsonElement stroke in batch.EnumerateArray())
             {
-                var points = ReadStrokePoints(stroke, compact: true);
-                pointCount += points.Length;
-                if (pointCount > MaxDragPoints)
-                {
-                    throw new InvalidOperationException($"Use at most {MaxDragPoints} points across all strokes in one drag call.");
-                }
-
-                strokes[index++] = points;
+                strokes.Add(ReadStrokePoints(stroke, $"strokes[{strokes.Count}]"));
             }
 
-            return strokes;
+            // Old native schemas could require both fields. Preserve distinct lines,
+            // but avoid drawing a filler or the start of an existing stroke twice.
+            if (hasPath)
+            {
+                var legacy = ReadStrokePoints(path, "path");
+                if (strokes.Count == 1 && (IsUnusedDragAlternative(strokes[0], capture) ||
+                    legacy.AsSpan().StartsWith(strokes[0])))
+                {
+                    strokes.Clear();
+                }
+
+                if (!IsUnusedDragAlternative(legacy, capture) && !strokes.Any(stroke => stroke.AsSpan().StartsWith(legacy)))
+                {
+                    strokes.Insert(0, legacy);
+                }
+            }
+
+            if (strokes.Count == 0)
+            {
+                throw new InvalidOperationException("No drawable points were supplied. Send strokes with at least two points inside the target per stroke.");
+            }
+
+            int pointCount = strokes.Sum(stroke => stroke.Length);
+            if (strokes.Count > MaxDragStrokes || pointCount > MaxDragPoints)
+            {
+                throw new InvalidOperationException($"Received {strokes.Count} strokes and {pointCount} points. Split them into calls with at most {MaxDragStrokes} strokes and {MaxDragPoints} points total per call.");
+            }
+
+            return strokes.ToArray();
         }
 
-        private static (int X, int Y)[] ReadStrokePoints(JsonElement path, bool compact)
+        private static bool HasDragArray(JsonElement arguments, string name, out JsonElement value)
+        {
+            if (!arguments.TryGetProperty(name, out value) || value.ValueKind == JsonValueKind.Null)
+            {
+                return false;
+            }
+
+            if (value.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException($"{name} must be an array. Omit unused fields or pass [].");
+            }
+
+            return value.GetArrayLength() > 0;
+        }
+
+        private static bool IsUnusedDragAlternative((int X, int Y)[] points, AgentBrowserCapture? capture)
+        {
+            if (points.Length != 2)
+            {
+                return false;
+            }
+
+            if (points[0] == default && points[1] == default)
+            {
+                return true;
+            }
+
+            // Only ignore an extra pair entirely in one padding band. A partial
+            // out-of-bounds stroke must still fail before any pointer input.
+            if (capture == null || points.Any(p => p.X < 0 || p.X >= capture.ImageWidth || p.Y < 0 || p.Y >= capture.ImageHeight))
+            {
+                return false;
+            }
+
+            return points.All(p => p.X < capture.PaddingLeft) ||
+                points.All(p => p.X >= capture.PaddingLeft + capture.OriginalImageWidth) ||
+                points.All(p => p.Y < capture.PaddingTop) ||
+                points.All(p => p.Y >= capture.PaddingTop + capture.OriginalImageHeight);
+        }
+
+        private static (int X, int Y)[] ReadStrokePoints(JsonElement path, string field)
         {
             if (path.ValueKind != JsonValueKind.Array || path.GetArrayLength() is < 2 or > MaxDragPoints)
             {
-                throw new InvalidOperationException($"drag path must contain 2 to {MaxDragPoints} points.");
+                throw new InvalidOperationException($"{field} must contain 2 to {MaxDragPoints} points. Use strokes=[[[x1,y1],[x2,y2]]] for one line.");
             }
 
             var points = new (int X, int Y)[path.GetArrayLength()];
@@ -822,14 +883,13 @@ namespace TxtAIEditor.Controls
             {
                 int x = 0;
                 int y = 0;
-                bool valid = compact
-                    ? point.ValueKind == JsonValueKind.Array && point.GetArrayLength() == 2 &&
+                bool valid = point.ValueKind == JsonValueKind.Array
+                    ? point.GetArrayLength() == 2 &&
                         TryReadCoordinate(point[0], out x) && TryReadCoordinate(point[1], out y)
                     : TryGetInt(point, "x", out x) && TryGetInt(point, "y", out y);
                 if (!valid)
                 {
-                    throw new InvalidOperationException(compact ? "Every batched stroke point must be an integer [x, y] pair." :
-                        "Every drag path point requires integer x and y coordinates.");
+                    throw new InvalidOperationException($"{field}[{index}] must be an integer [x, y] pair or an object with integer x and y.");
                 }
 
                 points[index++] = (x, y);
@@ -880,6 +940,11 @@ namespace TxtAIEditor.Controls
                     hasStartX = TryGetFirstInt(arguments, out startX, "x");
                     hasStartY = TryGetFirstInt(arguments, out startY, "y");
                 }
+            }
+
+            if (startRef.Length == 0 && endRef.Length == 0 && startX == 0 && startY == 0 && endX == 0 && endY == 0)
+            {
+                throw new InvalidOperationException("Give a nonempty strokes array or actual drag endpoints. All-zero endpoint placeholders cannot draw a line.");
             }
 
             if (!TryResolvePoint(startRef, hasStartX, startX, hasStartY, startY, coordinateSpace, window, rect, width, height,
@@ -947,10 +1012,7 @@ namespace TxtAIEditor.Controls
 
             if (coordinateSpace == "screenshot")
             {
-                AgentBrowserCapture? capture = _lastCapture != null && _lastCapture.Window == browserWindow &&
-                    _lastCapture.Background == _settingsProvider().BrowserUseUiaDirectExecution
-                    ? _lastCapture
-                    : null;
+                AgentBrowserCapture? capture = CurrentCapture(browserWindow);
                 if (capture == null)
                 {
                     throw new InvalidOperationException("Screenshot coordinates require a prior explicit mcp_browser_use_capture result. Prefer a stable accessibility ref when available.");
