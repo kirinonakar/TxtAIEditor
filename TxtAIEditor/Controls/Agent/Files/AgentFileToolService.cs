@@ -238,6 +238,13 @@ namespace TxtAIEditor.Controls
             return RunInBackgroundAsync(() => _processes.RunRgAsync(arguments, timeoutMs, cancellationToken), cancellationToken);
         }
 
+        public Task<string> SearchDocumentAsync(string query, string path, string glob, bool useRegex,
+            bool matchCase, int timeoutMs, CancellationToken cancellationToken)
+        {
+            return RunInBackgroundAsync(() => _processes.SearchDocumentAsync(query, path, glob, useRegex,
+                matchCase, timeoutMs, cancellationToken), cancellationToken);
+        }
+
         public Task<string> RunRgaAsync(string arguments, int timeoutMs, CancellationToken cancellationToken = default,
             bool includeNotebooks = false, bool includeArchives = false)
         {

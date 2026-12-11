@@ -2534,6 +2534,9 @@
   <data name="AgentActivitySearchTextFormat" xml:space="preserve">
     <value>텍스트 검색 중: {0}</value>
   </data>
+  <data name="AgentActivitySearchDocumentFormat" xml:space="preserve">
+    <value>문서 검색 중: {0}</value>
+  </data>
   <data name="AgentActivityRunRgFormat" xml:space="preserve">
     <value>rg 실행 중: {0}</value>
   </data>

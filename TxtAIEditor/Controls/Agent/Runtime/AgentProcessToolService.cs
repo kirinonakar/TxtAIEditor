@@ -85,10 +85,55 @@ namespace TxtAIEditor.Controls
             return result;
         }
 
+        public async Task<string> SearchDocumentAsync(string query, string path, string glob, bool useRegex,
+            bool matchCase, int timeoutMs, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrEmpty(query))
+                return "search_document failed: query is empty.";
+
+            string? executable = RSeekLite.FindExecutable();
+            if (executable == null)
+                return "search_document failed: rsl.exe was not found on PATH.";
+
+            // RSeekLite consumes --data-dir anywhere in argv, even in a pattern or glob.
+            if (glob == "--data-dir")
+                return "search_document failed: --data-dir is reserved by RSeekLite.";
+            if (query == "--data-dir")
+            {
+                query = "(?:--data-dir)";
+                useRegex = true;
+            }
+
+            string workspaceRoot = _workspace.ResolveWorkspaceRoot();
+            string target = string.IsNullOrWhiteSpace(path) ? workspaceRoot
+                : await _workspace.ResolveSearchReadPathAsync(path, cancellationToken);
+
+            // Explicit form of 'rsl PATTERN PATH' also accepts patterns beginning with '-'.
+            var arguments = new List<string> { "--content", query, "--rg" };
+            if (!useRegex) arguments.Add("-F");
+            if (matchCase) arguments.Add("-s");
+            if (!string.IsNullOrWhiteSpace(glob))
+            {
+                arguments.Add("-g");
+                arguments.Add(glob);
+            }
+            arguments.Add("--");
+            arguments.Add(target);
+
+            string result = await RunProcessAsync(executable, string.Empty, workspaceRoot,
+                timeoutMs <= 0 ? RSeekLite.DefaultTimeoutMs : timeoutMs, cancellationToken,
+                argumentList: arguments, searchPath: target);
+            return result == "\n[exit_code] 0" ? "No matches found." + result : result;
+        }
+
         public async Task<string> RunRgaAsync(string arguments, int timeoutMs, CancellationToken cancellationToken = default,
             bool includeNotebooks = false, bool includeArchives = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (RSeekLite.FindExecutable() != null)
+                return "run_rga failed: use search_document with a query and optional path instead.";
+
             if (string.IsNullOrWhiteSpace(arguments))
             {
                 return "run_rga failed: arguments are empty.";
@@ -351,7 +396,8 @@ namespace TxtAIEditor.Controls
             Encoding? outputEncoding = null,
             IReadOnlyDictionary<string, string>? environmentVariables = null,
             IReadOnlyList<string>? argumentList = null,
-            RgCommandPlan? rgPlan = null)
+            RgCommandPlan? rgPlan = null,
+            string? searchPath = null)
         {
             using var process = new Process();
             using SafeFileHandle job = CreateJobObjectW(IntPtr.Zero, null);
@@ -388,6 +434,7 @@ namespace TxtAIEditor.Controls
             process.StartInfo = startInfo;
 
             AgentWorkspaceFileResolver.VerifyPinnedWorkspace(workingDirectory);
+            if (searchPath != null) AgentWorkspaceFileResolver.VerifyPhysicalPath(searchPath);
             rgPlan?.ValidateExplicitPaths(workingDirectory, path => _workspace.ResolveInsideWorkspace(path));
             try
             {

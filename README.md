@@ -108,6 +108,7 @@ Designed for developers, writers, and power users, TxtAIEditor provides a fluid,
 
 ### 🤖 AI Agent
 *   **Complex Workspace Tasks:** Executes multi-step workspace tasks using tools (file I/O, terminal execution, web search/fetch, and document text extraction).
+*   **Document Search:** With RSeekLite on `PATH`, the Agent can use `search_document` to find matching lines and PDF pages across a folder or in a single file.
 *   **Markdown Document Conversion:** When `rdocs2md.exe` is available on `PATH`, the `extract_document` tool uses it to convert PDF, DOCX, PPTX, XLSX, HWPX, HWP, EPUB, DOC, XLS, and PPT files to Markdown (`.md`).
 *   **Multisession Management:** Runs and manages parallel, fully isolated agent environments (workspace paths, settings, history, subagent, and background execution).
 *   **Agent Chat Tab:** Stream the live agent conversation into a dedicated editor tab with its own prompt composer, turn navigation, and inline Markdown, math, Mermaid and chart rendering.
@@ -116,7 +117,13 @@ Designed for developers, writers, and power users, TxtAIEditor provides a fluid,
     *   **ComfyUI Workflow Plugin:** Generate images directly from API JSON/parameters.
     *   **Plugin Manager:** Lists, searches, enables, or disables installed MCP servers, skills, and plugins by name. When you need something new, it can also install it by name or GitHub URL.
 *   **Custom Personas & Skills:** Supports custom personas/system instructions, and extensible local/custom skills (with auto-generation via `skill-creator`).
-*   **Recommended Extensions:** For full feature support, installing [PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-windows) (`pwsh`), [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`), [ripgrep-all](https://github.com/phiresky/ripgrep-all) (`rga`), and [rdocs2md](https://github.com/kirinonakar/rdocs2md) (`rdocs2md`) is recommended.
+*   **Recommended Extensions:** Install [PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-windows) (`pwsh`), [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`), [RSeekLite](https://github.com/kirinonakar/RSeekLite) (`rsl`), and [rdocs2md](https://github.com/kirinonakar/rdocs2md) (`rdocs2md`). If you don't use RSeekLite, install [ripgrep-all](https://github.com/phiresky/ripgrep-all) (`rga`) for document search.
+
+### 🔎 RSeekLite Integration
+*   **Automatic Tool Selection:** Add the folder containing [RSeekLite](https://github.com/kirinonakar/RSeekLite)'s `rsl.exe` to `PATH` and restart TxtAIEditor. The Agent then offers `search_document` in place of `run_rga`. If `rsl.exe` is missing, the Agent keeps `run_rga`. The `run_rg` tool remains available in both cases.
+*   **Search Behavior:** Like `rsl keyword` (`--rg` mode), `search_document` treats `query` as a case-insensitive regular expression and returns matching lines with their file paths. PDF matches show page numbers. Set `useRegex` to `false` for literal text or `matchCase` to `true` for case-sensitive matching.
+*   **Search Scope:** Omit `path` to search the workspace, or specify a relative or absolute file or folder path. External paths follow the same read approval settings as `run_rg`. Use `glob` to narrow the search. For example, `{"query":"Invoice [0-9]+","path":"Reports","glob":"*.pdf"}` searches PDFs under `Reports`.
+*   **Supported Formats:** PDFs with a text layer, Word, Excel, PowerPoint, HWP, HWPX, RTF, OpenDocument, plain text, and source files.
 
 ### 🔄 rdocs2md Integration
 *   **Optional External Converter:** When [`rdocs2md`](https://github.com/kirinonakar/rdocs2md) (`rdocs2md.exe`) is available on `PATH` (or beside the application in its `Tools` folder), TxtAIEditor uses it as a universal document converter. When it is missing, the built-in readers and the Office conversion path behave exactly as before — no configuration is required in either case.

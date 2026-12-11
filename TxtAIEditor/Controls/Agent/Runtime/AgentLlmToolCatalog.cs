@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using TxtAIEditor.Core.Services;
 using TxtAIEditor.Core.Services.LLM;
 
 namespace TxtAIEditor.Controls
@@ -65,7 +66,31 @@ namespace TxtAIEditor.Controls
                         required = new[] { "arguments" }
                     }
                 },
-                new LlmTool
+                RSeekLite.FindExecutable() != null ? new LlmTool
+                {
+                    Name = "search_document",
+                    Description = "Search file contents, including PDF, Office, HWP/HWPX, RTF, OpenDocument and text. Returns paths with matching lines or PDF pages.",
+                    Parameters = new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            query = new { type = "string", description = "Regular expression by default. Pass the pattern alone, without CLI options." },
+                            path = new { type = "string", description = "File or directory, workspace-relative or absolute. Defaults to the workspace. External paths require read approval." },
+                            glob = new { type = "string", description = "Optional file filter, e.g. *.pdf or *.{hwp,hwpx}." },
+                            useRegex = new { type = "boolean", @default = true, description = "Set false for a literal search." },
+                            matchCase = new { type = "boolean", @default = false },
+                            timeoutMs = new
+                            {
+                                type = "integer",
+                                minimum = AgentProcessToolService.MinimumProcessTimeoutMs,
+                                maximum = AgentProcessToolService.MaximumProcessTimeoutMs,
+                                @default = RSeekLite.DefaultTimeoutMs
+                            }
+                        },
+                        required = new[] { "query" }
+                    }
+                } : new LlmTool
                 {
                     Name = "run_rga",
                     Description = "Search documents, text, and source with ripgrep-all. Uses run_rg filters without a shell. Blocks --rga-* and executable options.",

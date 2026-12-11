@@ -2534,6 +2534,9 @@ Supports live preview, code &amp; formula templates, terminal interface, Git int
   <data name="AgentActivitySearchTextFormat" xml:space="preserve">
     <value>Searching text: {0}</value>
   </data>
+  <data name="AgentActivitySearchDocumentFormat" xml:space="preserve">
+    <value>Searching documents: {0}</value>
+  </data>
   <data name="AgentActivityRunRgFormat" xml:space="preserve">
     <value>Running rg: {0}</value>
   </data>

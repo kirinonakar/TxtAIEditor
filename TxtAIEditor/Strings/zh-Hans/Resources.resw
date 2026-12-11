@@ -2534,6 +2534,9 @@
   <data name="AgentActivitySearchTextFormat" xml:space="preserve">
     <value>搜索文字：{0}</value>
   </data>
+  <data name="AgentActivitySearchDocumentFormat" xml:space="preserve">
+    <value>搜索文档：{0}</value>
+  </data>
   <data name="AgentActivityRunRgFormat" xml:space="preserve">
     <value>运行 rg：{0}</value>
   </data>

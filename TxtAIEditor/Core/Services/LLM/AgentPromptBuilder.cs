@@ -41,8 +41,13 @@ namespace TxtAIEditor.Core.Services.LLM
 
                 Tools (brackets mark optional arguments)
                 - list_files([glob], [maxResults]) accepts workspace globs. Use /* for root entries and **/*.cs for recursive matches.
-                - search_text(query, [glob], [maxResults]) for simple search, run_rg(arguments, [timeoutMs]) for regex or large searches, run_rga(arguments, [timeoutMs]) for specialized document search.
+                - search_text(query, [glob], [maxResults]) for simple search, run_rg(arguments, [timeoutMs]) for regex or large searches.
                 - Give run_rg explicit paths when searching outside the workspace. Such paths may require user approval before the search runs.
+                """);
+            builder.AppendLine(RSeekLite.FindExecutable() != null
+                ? "- search_document(query, [path], [glob], [useRegex], [matchCase], [timeoutMs]) searches PDF, Office, HWP/HWPX, RTF, OpenDocument and text. Use a case-insensitive regex by default or set useRegex=false for literal text. Path defaults to the workspace. External files and directories require read approval."
+                : "- run_rga(arguments, [timeoutMs]) for specialized document search.");
+            builder.AppendLine("""
                 - read_file(path, [startLine], [lineCount]) uses 1-based lines. Read targeted ranges in large files and continue if relevant lines remain.
                 - read_image(path, [original]) accepts up to 25 MiB and proportionally scales down to a 2048 px longest side unless original is true. MCP image attachments retain original bytes and MIME type.
                 """);

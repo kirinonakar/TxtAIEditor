@@ -126,7 +126,7 @@ namespace TxtAIEditor.Controls
                 return false;
             }
 
-            return !isPlanResearch || toolName is "list_files" or "search_text" or "run_rg" or "run_rga"
+            return !isPlanResearch || toolName is "list_files" or "search_text" or "run_rg" or "run_rga" or "search_document"
                 or "read_file" or "read_image" or "web_search" or "web_fetch" or "web_fetch_exa" or "skill_use";
         }
 

@@ -53,7 +53,7 @@ namespace TxtAIEditor.Controls
 
         public bool IsFileRead(string name) =>
             !_mcpController.TryGetToolAlias(name, out _) &&
-            name is "list_files" or "search_text" or "run_rg" or "run_rga" or "read_file" or "read_image"
+            name is "list_files" or "search_text" or "run_rg" or "run_rga" or "search_document" or "read_file" or "read_image"
                 or "skill_use";
 
         public bool IsWebRead(string name) =>
@@ -172,6 +172,14 @@ namespace TxtAIEditor.Controls
                         "run_rg" => await _fileTools.RunRgAsync(
                             GetStringArgument(arguments, "arguments"),
                             GetIntArgument(arguments, "timeoutMs", 10000),
+                            cancellationToken),
+                        "search_document" => await _fileTools.SearchDocumentAsync(
+                            GetStringArgument(arguments, "query"),
+                            arguments.ValueKind == JsonValueKind.String ? string.Empty : GetStringArgument(arguments, "path"),
+                            GetStringArgument(arguments, "glob"),
+                            GetBoolArgument(arguments, "useRegex", true),
+                            GetBoolArgument(arguments, "matchCase", false),
+                            GetIntArgument(arguments, "timeoutMs", RSeekLite.DefaultTimeoutMs),
                             cancellationToken),
                         "run_rga" => await _fileTools.RunRgaAsync(
                             GetStringArgument(arguments, "arguments"),
@@ -430,6 +438,9 @@ namespace TxtAIEditor.Controls
                 "run_rg" => string.Format(
                     _getString("AgentActivityRunRgFormat", "rg 실행 중: {0}"),
                     TruncateForActivity(GetStringArgument(arguments, "arguments"))),
+                "search_document" => string.Format(
+                    _getString("AgentActivitySearchDocumentFormat", "문서 검색 중: {0}"),
+                    TruncateForActivity(GetStringArgument(arguments, "query"))),
                 "run_rga" => string.Format(
                     _getString("AgentActivityRunRgaFormat", "rga 실행 중: {0}"),
                     TruncateForActivity(GetStringArgument(arguments, "arguments"))),
