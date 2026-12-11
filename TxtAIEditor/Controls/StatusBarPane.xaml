@@ -283,11 +283,7 @@
             <ToggleButton x:Name="ChatTabToggle"
                           Grid.Column="4"
                           Style="{StaticResource StatusBarPanelButtonStyle}">
-                <FontIcon Glyph="&#xE8A7;" FontSize="11" RenderTransformOrigin="0.5,0.5">
-                    <FontIcon.RenderTransform>
-                        <ScaleTransform ScaleX="-1"/>
-                    </FontIcon.RenderTransform>
-                </FontIcon>
+                <FontIcon Glyph="&#xE15F;" FontSize="11"/>
             </ToggleButton>
             <Border x:Name="ChatTabOutline" Grid.Column="4"
                     Width="{Binding Width, ElementName=ChatTabToggle}"

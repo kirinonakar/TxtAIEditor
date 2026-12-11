@@ -367,11 +367,7 @@
                               Width="32"
                               Height="28"
                               Style="{StaticResource AgentToggleButtonStyle}">
-                    <FontIcon Glyph="&#xE8A7;" FontSize="12" RenderTransformOrigin="0.5,0.5">
-                        <FontIcon.RenderTransform>
-                            <ScaleTransform ScaleX="-1"/>
-                        </FontIcon.RenderTransform>
-                    </FontIcon>
+                    <FontIcon Glyph="&#xE15F;" FontSize="12"/>
                 </ToggleButton>
                 <Border x:Name="ChatTabOutline"
                         BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"

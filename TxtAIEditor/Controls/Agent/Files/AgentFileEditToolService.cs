@@ -17,6 +17,7 @@ namespace TxtAIEditor.Controls
         private const int SharingViolation = unchecked((int)0x80070020);
         private const int LockViolation = unchecked((int)0x80070021);
         private const int UnableToRemoveReplacedFile = unchecked((int)0x80070497);
+        private const int UnableToMoveReplacementWithBackup = unchecked((int)0x80070499);
         private static readonly int[] ReplaceRetryDelaysMs = [50, 150, 350];
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(
             encoderShouldEmitUTF8Identifier: false,
@@ -1567,6 +1568,7 @@ namespace TxtAIEditor.Controls
                 $"._{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
 
             bool staged = false;
+            string? backupPath = null;
             try
             {
                 verifyPath();
@@ -1578,7 +1580,10 @@ namespace TxtAIEditor.Controls
                 }
                 if (expectedHash != null)
                 {
-                    await ReplaceExistingFileAsync(fullPath, tempPath, expectedHash, verifyPath, token);
+                    // On Windows, replacing without a backup can fail with 1175 even with no other readers.
+                    // Keep the original under a unique sibling name until the new contents are verified.
+                    backupPath = Path.Combine(directory, $"._{Guid.NewGuid():N}.bak");
+                    await ReplaceExistingFileAsync(fullPath, tempPath, backupPath, expectedHash, verifyPath, token);
                 }
                 else
                 {
@@ -1611,25 +1616,41 @@ namespace TxtAIEditor.Controls
                 {
                     throw new IOException($"Text verification failed after writing '{fullPath}'.");
                 }
+                if (backupPath != null)
+                {
+                    TryDeleteTemporaryFile(backupPath);
+                }
+            }
+            catch (Exception ex) when (!staged && backupPath != null &&
+                ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+            {
+                throw new IOException($"Replaced '{fullPath}' but could not verify the saved content. " +
+                    $"The original was backed up to '{backupPath}'. {ex.Message}", ex);
             }
             finally
             {
                 if (staged)
                 {
-                    try
-                    {
-                        AgentWorkspaceFileResolver.VerifyPhysicalPath(tempPath);
-                        File.Delete(tempPath);
-                    }
-                    catch
-                    {
-                    }
+                    TryDeleteTemporaryFile(tempPath);
                 }
             }
         }
 
-        private static async Task ReplaceExistingFileAsync(string fullPath, string tempPath, byte[] expectedHash,
-            Action verifyPath, CancellationToken token)
+        private static void TryDeleteTemporaryFile(string path)
+        {
+            try
+            {
+                AgentWorkspaceFileResolver.VerifyPhysicalPath(path);
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Cleanup must not turn a committed edit into a retry or mask the original failure.
+            }
+        }
+
+        private static async Task ReplaceExistingFileAsync(string fullPath, string tempPath, string backupPath,
+            byte[] expectedHash, Action verifyPath, CancellationToken token)
         {
             for (int attempt = 0; ; attempt++)
             {
@@ -1640,19 +1661,28 @@ namespace TxtAIEditor.Controls
                     // Recheck the original after each delay. Another writer may have saved in the meantime.
                     using FileStream original = await OpenUnchangedFileAsync(fullPath, expectedHash, token);
                     AgentWorkspaceFileResolver.VerifyPhysicalPath(tempPath);
+                    AgentWorkspaceFileResolver.VerifyPhysicalPath(backupPath);
                     verifyPath();
                     using FileStream verifiedTarget = OpenSameFile(fullPath, original);
                     token.ThrowIfCancellationRequested();
-                    File.Replace(tempPath, fullPath, destinationBackupFileName: null);
+                    File.Replace(tempPath, fullPath, backupPath);
                     return;
+                }
+                catch (IOException ex) when (ex.HResult == UnableToMoveReplacementWithBackup)
+                {
+                    throw new IOException($"Could not install the replacement for '{fullPath}' (Windows error 1177). " +
+                        $"The original was moved to '{backupPath}'.", ex);
                 }
                 catch (IOException ex) when (ex.HResult is SharingViolation or LockViolation or UnableToRemoveReplacedFile)
                 {
                     // These errors leave the original and the staged replacement in place.
                     if (attempt == ReplaceRetryDelaysMs.Length)
                     {
+                        string reason = ex.HResult == UnableToRemoveReplacedFile
+                            ? "Windows could not remove the original file."
+                            : "Windows reported a sharing or lock violation.";
                         throw new IOException($"Could not replace '{fullPath}' after {attempt + 1} attempts (Windows error {ex.HResult & 0xffff}). " +
-                            "The original was kept. Check for a file lock or delete permission, then re-read the file before retrying.", ex);
+                            $"{reason} The original was kept. Re-read the file before retrying.", ex);
                     }
                 }
 
