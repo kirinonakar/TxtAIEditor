@@ -31,6 +31,7 @@ namespace TxtAIEditor.Core.Services
         public bool IsActive => ActiveConnection != null;
         public event EventHandler<string>? FileUploaded;
         public event EventHandler<string>? DirectoryOpened;
+        internal SshHostKeyStore HostKeys => _explorerService.HostKeys;
         public Func<Uri, CancellationToken, Task<bool>>? ConfirmWebDavCertificateAsync
         {
             get => _explorerService.ConfirmWebDavCertificateAsync;
@@ -276,6 +277,12 @@ namespace TxtAIEditor.Core.Services
             return localPath;
         }
 
+        internal async Task DownloadComparisonAsync(string virtualPath, string destination)
+        {
+            var (connection, path) = await ResolveConnectionAsync(virtualPath);
+            await _explorerService.DownloadFileToPathAsync(connection, path, destination, null, CancellationToken.None);
+        }
+
         public async Task DownloadRemoteItemToFolderAsync(
             string virtualPath,
             bool isDirectory,
@@ -365,14 +372,23 @@ namespace TxtAIEditor.Core.Services
                 cancellationToken);
         }
 
-        public async Task UploadLocalFileAsync(
+        internal Task SaveRemoteFileAsync(string localPath, string virtualPath) =>
+            UploadCoreAsync(localPath, virtualPath, null, default, requireRevision: true);
+
+        public Task UploadLocalFileAsync(
             string localPath,
             string virtualPath,
             Action<double>? progressCallback,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            UploadCoreAsync(localPath, virtualPath, progressCallback, cancellationToken, requireRevision: false);
+
+        private async Task UploadCoreAsync(string localPath, string virtualPath, Action<double>? progressCallback,
+            CancellationToken cancellationToken, bool requireRevision)
         {
             (RemoteConnectionSettings connection, string remotePath) =
                 await ResolveConnectionAsync(virtualPath);
+            if (requireRevision && !_explorerService.HasRevision(localPath, connection, remotePath))
+                throw new RemoteFileConflictException();
             DirectProgress<double>? progress = progressCallback == null
                 ? null
                 : new DirectProgress<double>(progressCallback);

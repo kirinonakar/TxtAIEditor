@@ -273,7 +273,7 @@ namespace TxtAIEditor.Controls
                     AgentWorkspaceFileResolver.VerifyPhysicalPath(dir);
                     var entries = new DirectoryInfo(dir).GetFileSystemInfos().Where(entry =>
                         (entry.Attributes & FileAttributes.ReparsePoint) == 0 ||
-                        AgentWindowsFileMetadata.IsCloudPlaceholder(entry.FullName)).ToArray();
+                        Core.Services.WindowsFileMetadata.IsCloudPlaceholder(entry.FullName)).ToArray();
                     files = entries.OfType<FileInfo>().Select(entry => entry.FullName);
                     subdirs = entries.OfType<DirectoryInfo>().Select(entry => entry.FullName);
                 }

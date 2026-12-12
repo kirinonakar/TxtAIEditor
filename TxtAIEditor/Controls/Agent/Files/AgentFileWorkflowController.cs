@@ -80,9 +80,16 @@ namespace TxtAIEditor.Controls
                     filePath,
                     out string remotePath))
             {
-                await _remoteWorkspaceService.UploadLocalFileAsync(
-                    filePath,
-                    remotePath);
+                try
+                {
+                    await _remoteWorkspaceService.SaveRemoteFileAsync(filePath, remotePath);
+                }
+                catch (RemoteFileConflictException)
+                {
+                    await RunOnUiAsync(() => _compareTabController.ShowRemoteConflictAsync(
+                        _remoteWorkspaceService, remotePath, filePath));
+                    throw;
+                }
             }
 
             await RunOnUiAsync(async () =>

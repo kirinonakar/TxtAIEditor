@@ -75,13 +75,35 @@ namespace TxtAIEditor.Controls
 
         public void TrackSuccessfulFileToolPath(string normalizedToolName, JsonElement arguments, string result)
         {
+            if (normalizedToolName == "extract_document")
+            {
+                if (!result.StartsWith('{')) return;
+                try
+                {
+                    using var document = JsonDocument.Parse(result);
+                    if (!document.RootElement.TryGetProperty("outputs", out var outputs) ||
+                        outputs.ValueKind != JsonValueKind.Array) return;
+                    RunFileToolState state = _currentRunState.Value ??= new RunFileToolState();
+                    foreach (var item in outputs.EnumerateArray())
+                    {
+                        if (!item.TryGetProperty("output", out var value) || value.GetString() is not { Length: > 0 } output)
+                            continue;
+                        state.LastFilePath = output;
+                        if (item.TryGetProperty("status", out var status) && status.ValueEquals("success"))
+                            state.WrittenFiles.Add(GetCanonicalPath(output));
+                    }
+                }
+                catch (JsonException) { }
+                return;
+            }
+
             if (result.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
                 result.Contains("cancelled", StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
 
-            if (normalizedToolName is not ("read_file" or "read_image" or "extract_document" or "search_replace" or "replace_range" or "apply_patch" or "overwrite_file" or "append_to_file" or "merge_files" or "split_file" or "insert_to_file"))
+            if (normalizedToolName is not ("read_file" or "read_image" or "search_replace" or "replace_range" or "apply_patch" or "overwrite_file" or "append_to_file" or "merge_files" or "split_file" or "insert_to_file"))
             {
                 return;
             }
@@ -90,10 +112,6 @@ namespace TxtAIEditor.Controls
             if (normalizedToolName == "merge_files")
             {
                 path = GetFirstStringArgument(arguments, "targetPath", "target_path", "path", "target");
-            }
-            else if (normalizedToolName == "extract_document")
-            {
-                path = GetExtractDocumentOutputPath(arguments, result);
             }
             else
             {
@@ -117,41 +135,6 @@ namespace TxtAIEditor.Controls
                     state.WrittenFiles.Add(canonicalPath);
                 }
             }
-        }
-
-        private string GetExtractDocumentOutputPath(JsonElement arguments, string result)
-        {
-            string explicitOutput = GetFirstStringArgument(arguments, "outputPath", "output_path", "targetPath", "target_path", "target", "output");
-            if (!string.IsNullOrWhiteSpace(explicitOutput))
-            {
-                string explicitExtension = Path.GetExtension(explicitOutput);
-                return explicitExtension.Equals(".txt", StringComparison.OrdinalIgnoreCase) ||
-                       explicitExtension.Equals(".csv", StringComparison.OrdinalIgnoreCase) ||
-                       explicitExtension.Equals(".md", StringComparison.OrdinalIgnoreCase)
-                    ? explicitOutput
-                    : explicitOutput + ".txt";
-            }
-
-            string savedPrefix = _getString("AgentExtractDocumentSavedPrefix", "extract_document saved:");
-            string unchangedPrefix = _getString("AgentExtractDocumentUnchangedPrefix", "extract_document unchanged:");
-            using var reader = new StringReader(result ?? string.Empty);
-            string? line;
-            while ((line = reader.ReadLine()) != null)
-            {
-                if (line.StartsWith(savedPrefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    return line.Substring(savedPrefix.Length).Trim();
-                }
-
-                if (line.StartsWith(unchangedPrefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    string remainder = line.Substring(unchangedPrefix.Length).Trim();
-                    int spaceIndex = remainder.IndexOf(' ');
-                    return spaceIndex > 0 ? remainder.Substring(0, spaceIndex) : remainder;
-                }
-            }
-
-            return GetPathArgument(arguments);
         }
 
         public string GetPathArgument(JsonElement arguments)

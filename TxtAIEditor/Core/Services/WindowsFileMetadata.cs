@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using Microsoft.Win32.SafeHandles;
 
-namespace TxtAIEditor.Controls
+namespace TxtAIEditor.Core.Services
 {
-    internal static class AgentWindowsFileMetadata
+    internal static class WindowsFileMetadata
     {
         private const uint OpenExisting = 3;
         private const uint BackupSemantics = 0x02000000;

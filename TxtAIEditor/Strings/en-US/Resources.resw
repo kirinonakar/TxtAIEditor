@@ -4741,4 +4741,13 @@ Approximately {0} hours until the next reset.</value></data>
   <data name="AgentScheduleStorageError" xml:space="preserve"><value>Unable to access the schedule store. {0}</value></data>
   <data name="AgentScheduleMissingWorkspace" xml:space="preserve"><value>The scheduled workspace is unavailable. {0}</value></data>
   <data name="AgentScheduleMissingItem" xml:space="preserve"><value>An item selected for this schedule is unavailable. {0}</value></data>
+  <data name="RemoteSshKeyTitle" xml:space="preserve"><value>Verify SSH host key</value></data>
+  <data name="RemoteSshFirstKey" xml:space="preserve"><value>First connection to {0} ({1}). Verify this fingerprint with the server administrator before trusting it.&#10;&#10;{2}</value></data>
+  <data name="RemoteSshChangedKey" xml:space="preserve"><value>The host key for {0} has changed. Someone may be impersonating the server. Replace the saved key only after verifying it with the administrator.&#10;&#10;Saved&#10;{3}&#10;&#10;New ({1})&#10;{2}</value></data>
+  <data name="RemoteSshTrust" xml:space="preserve"><value>Trust and save key</value></data>
+  <data name="RemoteSaveConflict" xml:space="preserve"><value>The remote file changed or was deleted. Your edits were not uploaded. Save a copy before reopening the file.</value></data>
+  <data name="RemoteCompareTitle" xml:space="preserve"><value>Save conflict · {0}</value></data>
+  <data name="RemoteCompareServer" xml:space="preserve"><value>Server version</value></data>
+  <data name="RemoteCompareLocal" xml:space="preserve"><value>Your edits</value></data>
+  <data name="FileSaveChanged" xml:space="preserve"><value>The file changed or is being written by another program. Check the file before saving again.</value></data>
 </root>

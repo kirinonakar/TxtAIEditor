@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,16 +22,20 @@ namespace TxtAIEditor.Core.Services
             Task.Run(async () =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string? directory = Path.GetDirectoryName(filePath);
-                if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
-                string temp = Path.Combine(directory ?? Path.GetTempPath(), $"._{Path.GetFileName(filePath)}.tmp");
-                string backup = filePath + ".bak";
                 try
                 {
-                    await using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write,
-                        FileShare.None, 128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
-                    await using (var writer = new StreamWriter(stream, encoding, 128 * 1024, false))
+                    string path = Path.GetFullPath(filePath);
+                    byte[]? expectedHash = null;
+                    if (File.Exists(path))
                     {
+                        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                            128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                        expectedHash = await SHA256.HashDataAsync(input, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    await AtomicFileWriter.WriteAsync(path, expectedHash, async stream =>
+                    {
+                        await using var writer = new StreamWriter(stream, encoding, 128 * 1024, leaveOpen: true);
                         for (int i = 0; i < lines.Count; i++)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
@@ -38,32 +43,13 @@ namespace TxtAIEditor.Core.Services
                             if (i > 0) await writer.WriteAsync(lineEnding.AsMemory(), cancellationToken).ConfigureAwait(false);
                             await writer.WriteAsync(lines[i].AsMemory(), cancellationToken).ConfigureAwait(false);
                         }
-                    }
-
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (File.Exists(filePath))
-                    {
-                        File.Replace(temp, filePath, backup);
-                        if (File.Exists(backup)) File.Delete(backup);
-                    }
-                    else File.Move(temp, filePath);
+                    }, cancellationToken).ConfigureAwait(false);
                     reportProgress?.Invoke(lines.Count, lines.Count);
                 }
-                catch (OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    TryDelete(temp);
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    TryDelete(temp);
                     throw new IOException(string.Format(LocalizedServiceMessages.Get("FileSaveErrorFormat", "Failed to save the file: {0}"), ex.Message), ex);
                 }
             }, cancellationToken);
-
-        private static void TryDelete(string filePath)
-        {
-            try { File.Delete(filePath); } catch { }
-        }
     }
 }

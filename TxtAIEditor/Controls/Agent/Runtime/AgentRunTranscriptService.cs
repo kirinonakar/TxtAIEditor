@@ -281,7 +281,10 @@ namespace TxtAIEditor.Controls
 
         public string BuildToolResult(string normalizedToolName, string toolResult, int invocationCount)
         {
-            if (IsUnchangedFileEditResult(normalizedToolName, toolResult) || !IsSuccessfulToolResult(toolResult))
+            // Extraction reports completion and changes per output. A generic success
+            // or edit note would misrepresent truncated and unchanged documents.
+            if (normalizedToolName == "extract_document" ||
+                IsUnchangedFileEditResult(normalizedToolName, toolResult) || !IsSuccessfulToolResult(toolResult))
             {
                 return toolResult;
             }
@@ -297,13 +300,7 @@ namespace TxtAIEditor.Controls
                 return toolResultForTranscript;
             }
 
-            bool unchangedDocumentOutput = normalizedToolName == "extract_document" &&
-                toolResult.Contains(" unchanged:", StringComparison.OrdinalIgnoreCase) &&
-                !toolResult.Contains("failed", StringComparison.OrdinalIgnoreCase) &&
-                !toolResult.Contains("cancelled", StringComparison.OrdinalIgnoreCase);
-            string timingNote = unchangedDocumentOutput
-                ? "[Edit timing: this tool call did not write a file because the target already matched before this tool call.]"
-                : "[Edit timing: this tool call changed state for the current user task. In the final answer, describe it as a change made in this run, not as something that was already done before the request.]";
+            const string timingNote = "[Edit timing: this tool call changed state for the current user task. In the final answer, describe it as a change made in this run, not as something that was already done before the request.]";
 
             return AppendToolStatusMessage(toolResultForTranscript, timingNote);
         }

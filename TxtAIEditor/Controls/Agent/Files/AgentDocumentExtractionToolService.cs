@@ -4,10 +4,10 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using TxtAIEditor.Core.Services;
-using static TxtAIEditor.Controls.AgentTextContentUtilities;
 
 namespace TxtAIEditor.Controls
 {
@@ -34,7 +34,7 @@ namespace TxtAIEditor.Controls
             _cancellationToken = cancellationToken;
         }
 
-        public async Task<string> ExtractDocumentAsync(string path, string outputPath, int maxChars, string sheet)
+        public async Task<string> ExtractDocumentAsync(string path, string outputPath, string sheet)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
@@ -67,7 +67,6 @@ namespace TxtAIEditor.Controls
                     Path.GetExtension(fullPath));
             }
 
-            int limit = Math.Clamp(maxChars <= 0 ? 5000000 : maxChars, 1, 50000000);
             int lastProgress = -5;
             var progress = new Progress<int>(percent =>
             {
@@ -90,268 +89,208 @@ namespace TxtAIEditor.Controls
                 Rdocs2mdConverter.IsAvailable &&
                 Rdocs2mdConverter.IsSpreadsheetExtension(fullPath);
             bool useMarkdown = !useRdocs2mdSheets && Rdocs2mdConverter.SupportsExtension(fullPath);
-            if (useRdocs2mdSheets)
-            {
-                return await ExtractSheetsAsCsvAsync(fullPath, relativePath, outputPath, limit, requestedSheets, path).ConfigureAwait(false);
-            }
-
-            if (requestedSheets.Count > 0 &&
-                !extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) &&
-                !extension.Equals(".xls", StringComparison.OrdinalIgnoreCase))
+            if (requestedSheets.Count > 0 && !useRdocs2mdSheets && extension is not (".xlsx" or ".xls"))
             {
                 return string.Format(
                     _getString("AgentExtractDocumentSheetUnsupportedFormat", "extract_document failed: sheet selection is supported only for Excel workbooks (.xlsx, .xls), not '{0}'."),
                     extension);
             }
 
-            if (!useMarkdown && (extension is ".xls" or ".xlsx"))
-            {
-                return await ExtractSpreadsheetAsync(fullPath, relativePath, outputPath, limit, progress, requestedSheets, path).ConfigureAwait(false);
-            }
-
-            string text;
             try
             {
                 _workspace.VerifyResolvedPath(fullPath);
-                text = useMarkdown
-                    ? Truncate(await Rdocs2mdConverter.ConvertToMarkdownAsync(fullPath, _cancellationToken()).ConfigureAwait(false), limit)
-                    : await _documentTextExtractionService.ExtractTextAsync(fullPath, limit, progress, cancellationToken: _cancellationToken()).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                return string.Format(
-                    _getString("AgentExtractDocumentReadFailedFormat", "extract_document failed: could not extract text from {0}: {1}"),
-                    path,
-                    ex.Message);
-            }
-
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return string.Format(
-                    _getString("AgentExtractDocumentNoTextFormat", "extract_document: no text extracted from {0}. If this is a scanned PDF or image-only document, OCR may be required."),
-                    relativePath);
-            }
-
-            string targetFullPath;
-            try
-            {
-                targetFullPath = string.IsNullOrWhiteSpace(outputPath)
-                    ? GetDefaultExtractedTextPath(fullPath, useMarkdown)
+                string target = string.IsNullOrWhiteSpace(outputPath)
+                    ? GetDefaultExtractedTextPath(fullPath, useMarkdown, useRdocs2mdSheets)
                     : _workspace.ResolveInsideWorkspace(outputPath);
-            }
-            catch (Exception ex)
-            {
-                return string.Format(_getString("AgentExtractDocumentFailedFormat", "extract_document failed: {0}"), ex.Message);
-            }
+                if (string.IsNullOrWhiteSpace(Path.GetExtension(target)))
+                    target += GetDefaultExtractedTextExtension(fullPath, useMarkdown, useRdocs2mdSheets);
 
-            string defaultOutputExtension = GetDefaultExtractedTextExtension(fullPath, useMarkdown);
-            if (string.IsNullOrWhiteSpace(Path.GetExtension(targetFullPath)))
-            {
-                targetFullPath += defaultOutputExtension;
-            }
-            _workspace.VerifyWritablePath(targetFullPath);
-
-            string newContent = NormalizeNewlines(text);
-            bool targetAlreadyExists = File.Exists(targetFullPath);
-            if (targetAlreadyExists)
-            {
-                string oldContent = NormalizeNewlines(await File.ReadAllTextAsync(targetFullPath));
-                if (string.Equals(newContent, oldContent, StringComparison.Ordinal))
+                CancellationToken token = _cancellationToken();
+                var results = new List<ExtractionResult>();
+                // Only file metadata goes back to the agent. Always persist the entire conversion.
+                if (useRdocs2mdSheets)
                 {
-                    var unchangedBuilder = new StringBuilder();
-                    unchangedBuilder.AppendLine($"{_getString("AgentExtractDocumentUnchangedPrefix", "extract_document unchanged:")} {_workspace.RelativePath(targetFullPath)}");
-                    unchangedBuilder.AppendLine(_getString("AgentExtractDocumentUnchangedDetail", "The output file already contains the extracted text."));
-                    return unchangedBuilder.ToString();
+                    for (int index = 0; index < requestedSheets.Count; index++)
+                    {
+                        string selection = requestedSheets[index];
+                        bool numeric = TryParseSheetNumber(selection, out int number);
+                        string destination = requestedSheets.Count == 1 ? target :
+                            AddSheetSuffix(target, numeric ? number : index + 1);
+                        results.Add(await SaveCliExtractionAsync(fullPath, destination, selection, token));
+                    }
+                }
+                else if (useMarkdown)
+                {
+                    results.Add(await SaveCliExtractionAsync(fullPath, target, null, token));
+                }
+                else if (extension is ".xls" or ".xlsx")
+                {
+                    var sheets = await DocumentTextExtractionService.ExtractXlsxSheetsAsync(fullPath, int.MaxValue, progress, token);
+                    if (requestedSheets.Count > 0)
+                    {
+                        var selected = SelectSheets(sheets, requestedSheets);
+                        if (selected.Count == 0)
+                        {
+                            return string.Format(
+                                _getString("AgentExtractDocumentSheetNotFoundFormat", "extract_document failed: sheet '{0}' was not found in {1}. Available sheets: {2}."),
+                                string.Join(", ", requestedSheets), relativePath,
+                                string.Join(", ", sheets.Select(candidate => $"{candidate.Index}: {candidate.Name}")));
+                        }
+                        sheets = selected;
+                    }
+                    foreach (var item in sheets)
+                    {
+                        if (string.IsNullOrWhiteSpace(item.CsvContent)) continue;
+                        results.Add(await SaveBuiltInTextAsync(sheets.Count == 1 ? target : AddSheetSuffix(target, item.Index),
+                            item.CsvContent, token));
+                    }
+                }
+                else
+                {
+                    string text = await _documentTextExtractionService.ExtractTextAsync(
+                        fullPath, int.MaxValue, progress, cancellationToken: token);
+                    results.Add(await SaveBuiltInTextAsync(target, text, token));
                 }
 
-                targetFullPath = _workspace.GetAvailableSiblingPath(targetFullPath);
-            }
-
-            await AgentFileEditToolService.WriteNewWorkspaceFileAsync(_workspace, targetFullPath, newContent, Encoding.UTF8, _cancellationToken());
-            await _notifyFileModifiedAsync(targetFullPath);
-
-            string targetRelativePath = _workspace.RelativePath(targetFullPath);
-            var builder = new StringBuilder();
-            builder.AppendLine($"{_getString("AgentExtractDocumentSavedPrefix", "extract_document saved:")} {targetRelativePath}");
-            builder.AppendLine($"{_getString("AgentExtractDocumentSourcePrefix", "source:")} {relativePath}");
-            if (targetAlreadyExists)
-            {
-                builder.AppendLine(string.Format(
-                    _getString("AgentExtractDocumentOutputExistsNoteFormat", "note: requested output existed, so the converted text was saved to a new file instead of overwriting: {0}"),
-                    targetRelativePath));
-            }
-            return builder.ToString();
-        }
-
-        private async Task<string> ExtractSpreadsheetAsync(
-            string fullPath,
-            string relativePath,
-            string outputPath,
-            int maxChars,
-            IProgress<int> progress,
-            IReadOnlyList<string> sheetNames,
-            string originalPath)
-        {
-            IReadOnlyList<ExtractedSpreadsheetSheet> sheets;
-            try
-            {
-                _workspace.VerifyResolvedPath(fullPath);
-                sheets = await DocumentTextExtractionService.ExtractXlsxSheetsAsync(fullPath, maxChars, progress, _cancellationToken());
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                return string.Format(
-                    _getString("AgentExtractDocumentReadFailedFormat", "extract_document failed: could not extract text from {0}: {1}"),
-                    originalPath,
-                    ex.Message);
-            }
-
-            if (sheets.Count == 0 || sheets.All(sheet => string.IsNullOrWhiteSpace(sheet.CsvContent)))
-            {
-                return string.Format(
-                    _getString("AgentExtractDocumentNoTextFormat", "extract_document: no text extracted from {0}. If this is a scanned PDF or image-only document, OCR may be required."),
-                    relativePath);
-            }
-
-            if (sheetNames.Count > 0)
-            {
-                IReadOnlyList<ExtractedSpreadsheetSheet> matchedSheets = SelectSheets(sheets, sheetNames);
-                if (matchedSheets.Count == 0)
-                {
-                    return string.Format(
-                        _getString("AgentExtractDocumentSheetNotFoundFormat", "extract_document failed: sheet '{0}' was not found in {1}. Available sheets: {2}."),
-                        string.Join(", ", sheetNames),
-                        relativePath,
-                        string.Join(", ", sheets.Select(candidate => $"{candidate.Index}: {candidate.Name}")));
-                }
-
-                sheets = matchedSheets;
-            }
-
-            string baseTargetFullPath;
-            try
-            {
-                baseTargetFullPath = string.IsNullOrWhiteSpace(outputPath)
-                    ? GetDefaultExtractedTextPath(fullPath, useMarkdown: false)
-                    : _workspace.ResolveInsideWorkspace(outputPath);
-            }
-            catch (Exception ex)
-            {
-                return string.Format(_getString("AgentExtractDocumentFailedFormat", "extract_document failed: {0}"), ex.Message);
-            }
-
-            if (string.IsNullOrWhiteSpace(Path.GetExtension(baseTargetFullPath)))
-            {
-                baseTargetFullPath += ".csv";
-            }
-
-            var builder = new StringBuilder();
-            builder.AppendLine($"{_getString("AgentExtractDocumentSourcePrefix", "source:")} {relativePath}");
-
-            bool splitSheets = sheets.Count > 1;
-            foreach (ExtractedSpreadsheetSheet sheet in sheets)
-            {
-                string targetFullPath = splitSheets
-                    ? AddSheetSuffix(baseTargetFullPath, sheet.Index)
-                    : baseTargetFullPath;
-                await WriteExtractedContentAsync(builder, targetFullPath, sheet.CsvContent).ConfigureAwait(false);
-            }
-
-            return builder.ToString();
-        }
-
-        private async Task<string> ExtractSheetsAsCsvAsync(
-            string fullPath,
-            string relativePath,
-            string outputPath,
-            int maxChars,
-            IReadOnlyList<string> sheetNames,
-            string originalPath)
-        {
-            string baseTargetFullPath;
-            try
-            {
-                _workspace.VerifyResolvedPath(fullPath);
-                baseTargetFullPath = string.IsNullOrWhiteSpace(outputPath)
-                    ? GetDefaultExtractedTextPath(fullPath, useMarkdown: false, useCsv: true)
-                    : _workspace.ResolveInsideWorkspace(outputPath);
-            }
-            catch (Exception ex)
-            {
-                return string.Format(_getString("AgentExtractDocumentFailedFormat", "extract_document failed: {0}"), ex.Message);
-            }
-
-            if (string.IsNullOrWhiteSpace(Path.GetExtension(baseTargetFullPath)))
-            {
-                baseTargetFullPath += ".csv";
-            }
-
-            var builder = new StringBuilder();
-            builder.AppendLine($"{_getString("AgentExtractDocumentSourcePrefix", "source:")} {relativePath}");
-
-            bool splitSheets = sheetNames.Count > 1;
-            for (int index = 0; index < sheetNames.Count; index++)
-            {
-                string selection = sheetNames[index];
-                int suffixNumber = TryParseSheetNumber(selection, out int selectedNumber) ? selectedNumber : index + 1;
-
-                string csvContent;
-                try
-                {
-                    csvContent = await ConvertSheetCsvAsync(fullPath, selection, maxChars).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    return string.Format(
-                        _getString("AgentExtractDocumentReadFailedFormat", "extract_document failed: could not extract text from {0}: {1}"),
-                        originalPath,
-                        ex.Message);
-                }
-
-                if (string.IsNullOrWhiteSpace(csvContent))
+                if (results.Count == 0 || results.Any(item => item.status == "empty"))
                 {
                     return string.Format(
                         _getString("AgentExtractDocumentNoTextFormat", "extract_document: no text extracted from {0}. If this is a scanned PDF or image-only document, OCR may be required."),
                         relativePath);
                 }
-
-                string targetFullPath = splitSheets
-                    ? AddSheetSuffix(baseTargetFullPath, suffixNumber)
-                    : baseTargetFullPath;
-                await WriteExtractedContentAsync(builder, targetFullPath, csvContent).ConfigureAwait(false);
+                return JsonSerializer.Serialize(new
+                {
+                    status = results.All(item => item.status == "unchanged") ? "unchanged" : "success",
+                    source = relativePath,
+                    output = results[0].output,
+                    truncated = false,
+                    written_chars = results.Sum(item => item.written_chars),
+                    complete = true,
+                    outputs = results
+                });
             }
-
-            return builder.ToString();
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return string.Format(
+                    _getString("AgentExtractDocumentReadFailedFormat", "extract_document failed: could not extract text from {0}: {1}"),
+                    path, ex.Message);
+            }
         }
 
-        private async Task WriteExtractedContentAsync(StringBuilder builder, string targetFullPath, string content)
+        private sealed record ExtractionResult(string status, string output, long written_chars)
         {
-            _workspace.VerifyWritablePath(targetFullPath);
-            string newContent = NormalizeNewlines(content);
-            bool targetAlreadyExists = File.Exists(targetFullPath);
-            if (targetAlreadyExists)
+            public bool truncated => false;
+            public bool complete => status != "empty";
+        }
+
+        private async Task<ExtractionResult> SaveCliExtractionAsync(string source, string target,
+            string? sheet, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            _workspace.VerifyWritablePath(target);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            // rdocs2md publishes its output itself. Give it the final, unused path.
+            string output = _workspace.GetAvailableSiblingPath(target);
+            using var reservation = AtomicFileWriter.ReserveCommit(output);
+            _workspace.VerifyWritablePath(output);
+            if (File.Exists(output)) throw new IOException($"Output file already exists: {output}");
+            try
             {
-                string oldContent = NormalizeNewlines(await File.ReadAllTextAsync(targetFullPath));
-                if (string.Equals(newContent, oldContent, StringComparison.Ordinal))
+                await Rdocs2mdConverter.SaveToFileAsync(source, output, sheet, null, token);
+            }
+            catch (InvalidOperationException) when (sheet != null && TryParseSheetNumber(sheet, out int number))
+            {
+                // Older converters may only accept numeric indexes through --pages.
+                _workspace.VerifyWritablePath(output);
+                if (File.Exists(output)) throw;
+                await Rdocs2mdConverter.SaveToFileAsync(source, output, null, number.ToString(CultureInfo.InvariantCulture), token);
+            }
+
+            _workspace.VerifyWritablePath(output);
+            long written = 0;
+            bool hasText = false;
+            await using (var file = new FileStream(output, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                // Inspect the completed file for metadata without rewriting the CLI's bytes.
+                using var reader = new StreamReader(file, Encoding.UTF8, leaveOpen: true);
+                char[] buffer = new char[32768];
+                int count;
+                while ((count = await reader.ReadAsync(buffer.AsMemory(), token)) != 0)
                 {
-                    builder.AppendLine($"{_getString("AgentExtractDocumentUnchangedPrefix", "extract_document unchanged:")} {_workspace.RelativePath(targetFullPath)}");
-                    return;
+                    written += count;
+                    hasText |= !buffer.AsSpan(0, count).Trim().IsEmpty;
                 }
 
-                targetFullPath = _workspace.GetAvailableSiblingPath(targetFullPath);
+                bool unchanged = false;
+                if (hasText && output != target && File.Exists(target))
+                {
+                    _workspace.VerifyWritablePath(target);
+                    unchanged = await ExtractionTextWriter.MatchesAsync(target, file, token);
+                }
+                if (!hasText || unchanged)
+                {
+                    _workspace.VerifyWritablePath(output);
+                    using var verified = AtomicFileWriter.OpenSameFile(output, file);
+                    File.Delete(output);
+                    return unchanged
+                        ? new("unchanged", _workspace.RelativePath(target), 0)
+                        : new("empty", string.Empty, 0);
+                }
             }
+            await _notifyFileModifiedAsync(output);
+            return new("success", _workspace.RelativePath(output), written);
+        }
 
-            await AgentFileEditToolService.WriteNewWorkspaceFileAsync(_workspace, targetFullPath, newContent, Encoding.UTF8, _cancellationToken());
-            await _notifyFileModifiedAsync(targetFullPath);
-
-            string targetRelativePath = _workspace.RelativePath(targetFullPath);
-            builder.AppendLine($"{_getString("AgentExtractDocumentSavedPrefix", "extract_document saved:")} {targetRelativePath}");
-            if (targetAlreadyExists)
+        private async Task<ExtractionResult> SaveBuiltInTextAsync(string target, string text, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            _workspace.VerifyWritablePath(target);
+            string directory = Path.GetDirectoryName(target)!;
+            Directory.CreateDirectory(directory);
+            string temp = Path.Combine(directory, $"._{Guid.NewGuid():N}.tmp");
+            bool staged = false;
+            ExtractionTextWriter output;
+            try
             {
-                builder.AppendLine(string.Format(
-                    _getString("AgentExtractDocumentOutputExistsNoteFormat", "note: requested output existed, so the converted text was saved to a new file instead of overwriting: {0}"),
-                    targetRelativePath));
+                _workspace.VerifyWritablePath(temp);
+                await using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite,
+                    FileShare.Read | FileShare.Delete, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    staged = true;
+                    await using (var writer = new StreamWriter(stream, new UTF8Encoding(true, true), 65536, leaveOpen: true))
+                    {
+                        output = new ExtractionTextWriter(writer);
+                        await output.WriteAsync(text.AsMemory(), token);
+                    }
+                    token.ThrowIfCancellationRequested();
+                    if (!output.HasText)
+                        return new("empty", string.Empty, 0);
+
+                    _workspace.VerifyWritablePath(target);
+                    if (File.Exists(target))
+                    {
+                        if (await ExtractionTextWriter.MatchesAsync(target, stream, token))
+                            return new("unchanged", _workspace.RelativePath(target), 0);
+                        target = _workspace.GetAvailableSiblingPath(target);
+                    }
+
+                    _workspace.VerifyWritablePath(temp);
+                    _workspace.VerifyWritablePath(target);
+                    token.ThrowIfCancellationRequested();
+                    using var stagedFile = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (!WindowsFileMetadata.AreSameFile(stagedFile.SafeFileHandle, stream.SafeFileHandle))
+                        throw new IOException("The staged extraction file changed during conversion.");
+                    File.Move(temp, target);
+                    staged = false;
+                }
             }
+            finally
+            {
+                if (staged) AtomicFileWriter.TryDeleteTemporaryFile(temp, AgentWorkspaceFileResolver.VerifyPhysicalPath);
+            }
+            await _notifyFileModifiedAsync(target);
+            return new("success", _workspace.RelativePath(target), output.Written);
         }
 
         private const int MaxExpandedSheetSelections = 500;
@@ -459,32 +398,6 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        // Sheet names win over numbers: try the value as a sheet name, then fall back to a 1-based sheet number.
-        private async Task<string> ConvertSheetCsvAsync(string fullPath, string selection, int maxChars)
-        {
-            if (!TryParseSheetNumber(selection, out int sheetNumber))
-            {
-                return Truncate(
-                    await Rdocs2mdConverter.ConvertToCsvAsync(fullPath, selection, sectionRange: null, _cancellationToken()).ConfigureAwait(false),
-                    maxChars);
-            }
-
-            try
-            {
-                return Truncate(
-                    await Rdocs2mdConverter.ConvertToCsvAsync(fullPath, selection, sectionRange: null, _cancellationToken()).ConfigureAwait(false),
-                    maxChars);
-            }
-            catch (InvalidOperationException)
-            {
-                // No sheet uses this numeric name, so treat the value as a 1-based sheet number instead.
-            }
-
-            return Truncate(
-                await Rdocs2mdConverter.ConvertToCsvAsync(fullPath, sheetName: null, sectionRange: sheetNumber.ToString(CultureInfo.InvariantCulture), _cancellationToken()).ConfigureAwait(false),
-                maxChars);
-        }
-
         private static string AddSheetSuffix(string fullPath, int sheetIndex)
         {
             string directory = Path.GetDirectoryName(fullPath) ?? string.Empty;
@@ -523,11 +436,6 @@ namespace TxtAIEditor.Controls
                    extension.Equals(".xls", StringComparison.OrdinalIgnoreCase)
                 ? ".csv"
                 : ".txt";
-        }
-
-        private static string Truncate(string text, int maxChars)
-        {
-            return text.Length > maxChars ? text.Substring(0, maxChars) : text;
         }
     }
 }

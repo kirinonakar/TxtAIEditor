@@ -214,7 +214,7 @@ namespace TxtAIEditor.Controls
                 {
                     continue;
                 }
-                if ((attributes & FileAttributes.ReparsePoint) != 0 && !AgentWindowsFileMetadata.IsCloudPlaceholder(current))
+                if ((attributes & FileAttributes.ReparsePoint) != 0 && !Core.Services.WindowsFileMetadata.IsCloudPlaceholder(current))
                 {
                     if (!followLinks)
                     {
@@ -236,7 +236,7 @@ namespace TxtAIEditor.Controls
 
         internal static bool SamePhysicalPath(string first, string second) =>
             first.Equals(second, StringComparison.Ordinal) ||
-            (first.Equals(second, StringComparison.OrdinalIgnoreCase) && AgentWindowsFileMetadata.AreSameDirectory(first, second));
+            (first.Equals(second, StringComparison.OrdinalIgnoreCase) && Core.Services.WindowsFileMetadata.AreSameDirectory(first, second));
 
         internal static bool IsInsidePhysicalRoot(string root, string path)
         {
@@ -297,7 +297,7 @@ namespace TxtAIEditor.Controls
                 foreach (FileSystemInfo entry in entries)
                 {
                     // Recursive scans do not follow links, including junctions and cycles.
-                    if ((entry.Attributes & FileAttributes.ReparsePoint) != 0 && !AgentWindowsFileMetadata.IsCloudPlaceholder(entry.FullName))
+                    if ((entry.Attributes & FileAttributes.ReparsePoint) != 0 && !Core.Services.WindowsFileMetadata.IsCloudPlaceholder(entry.FullName))
                     {
                         continue;
                     }

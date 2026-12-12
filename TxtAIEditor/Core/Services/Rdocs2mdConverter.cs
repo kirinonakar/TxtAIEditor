@@ -89,6 +89,16 @@ namespace TxtAIEditor.Core.Services
         internal static Task<bool> WriteMarkdownAsync(string filePath, TextWriter output, int maxChars, CancellationToken cancellationToken) =>
             RunConversionAsync(filePath, "md", sheetName: null, sectionRange: null, output, maxChars, cancellationToken);
 
+        internal static async Task SaveToFileAsync(string filePath, string destination, string? sheetName,
+            string? sectionRange, CancellationToken cancellationToken)
+        {
+            string format = sheetName == null && sectionRange == null ? "md" : "csv";
+            bool saved = await RunConversionAsync(filePath, format, sheetName, sectionRange,
+                output: null, maxChars: 0, cancellationToken, outputPath: destination).ConfigureAwait(false);
+            if (!saved || !File.Exists(destination))
+                throw new IOException($"rdocs2md did not create the requested {format} file.");
+        }
+
         /// <summary>
         /// Converts a document to a self-contained HTML document. The editor shows the
         /// result through its HTML live preview mode, so embedded pictures are inlined as
@@ -137,7 +147,8 @@ namespace TxtAIEditor.Core.Services
         }
 
         private static async Task<bool> RunConversionAsync(string filePath, string format, string? sheetName, string? sectionRange,
-            TextWriter output, int maxChars, CancellationToken cancellationToken, bool includeImages = false, bool documentLayout = false)
+            TextWriter? output, int maxChars, CancellationToken cancellationToken, bool includeImages = false,
+            bool documentLayout = false, string? outputPath = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string? executablePath = ExecutablePath;
@@ -150,13 +161,21 @@ namespace TxtAIEditor.Core.Services
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
-                RedirectStandardOutput = true,
+                RedirectStandardOutput = outputPath == null,
                 RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
+                StandardOutputEncoding = outputPath == null ? Encoding.UTF8 : null,
                 StandardErrorEncoding = Encoding.UTF8
             };
             startInfo.ArgumentList.Add(filePath);
-            startInfo.ArgumentList.Add("--stdout");
+            if (outputPath != null)
+            {
+                startInfo.ArgumentList.Add("-o");
+                startInfo.ArgumentList.Add(outputPath);
+            }
+            else
+            {
+                startInfo.ArgumentList.Add("--stdout");
+            }
             startInfo.ArgumentList.Add("--format");
             startInfo.ArgumentList.Add(format);
             if (documentLayout)
@@ -201,7 +220,9 @@ namespace TxtAIEditor.Core.Services
             using var timeoutSource = new CancellationTokenSource(ConversionTimeout);
             using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
             using var diagnostic = new StringWriter();
-            Task<bool> outputTask = DocumentTextExtractionService.CopyTextPrefixAsync(process.StandardOutput, output, maxChars, linkedSource.Token);
+            Task<bool> outputTask = outputPath == null
+                ? DocumentTextExtractionService.CopyTextPrefixAsync(process.StandardOutput, output!, maxChars, linkedSource.Token)
+                : Task.FromResult(true);
             Task<bool> errorTask = DocumentTextExtractionService.CopyTextPrefixAsync(process.StandardError, diagnostic, 4096, linkedSource.Token);
             Task waitTask = process.WaitForExitAsync(linkedSource.Token);
             try
@@ -230,6 +251,9 @@ namespace TxtAIEditor.Core.Services
             catch (Exception ex)
             {
                 TryKill(process);
+                // Keep the destination reserved until the cancelled CLI has exited.
+                if (outputPath != null)
+                    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 linkedSource.Cancel();
                 await Task.WhenAll(outputTask, errorTask, waitTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 if (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested && timeoutSource.IsCancellationRequested)

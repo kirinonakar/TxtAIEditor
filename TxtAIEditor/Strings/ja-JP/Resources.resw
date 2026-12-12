@@ -4699,4 +4699,13 @@ Exa の無料 MCP 上限に達しました。
   <data name="AgentScheduleStorageError" xml:space="preserve"><value>予約の保存先にアクセスできません。{0}</value></data>
   <data name="AgentScheduleMissingWorkspace" xml:space="preserve"><value>予約のワークスペースを開けません。{0}</value></data>
   <data name="AgentScheduleMissingItem" xml:space="preserve"><value>予約で選択した項目を利用できません。{0}</value></data>
+  <data name="RemoteSshKeyTitle" xml:space="preserve"><value>SSH ホストキーの確認</value></data>
+  <data name="RemoteSshFirstKey" xml:space="preserve"><value>{0} に初めて接続します。次のフィンガープリント（{1}）をサーバー管理者に確認してから承認してください。&#10;&#10;{2}</value></data>
+  <data name="RemoteSshChangedKey" xml:space="preserve"><value>{0} のホストキーが変更されました。サーバーのなりすましの可能性があります。管理者に確認した場合のみ保存済みのキーを置き換えてください。&#10;&#10;保存済み&#10;{3}&#10;&#10;新しいキー（{1}）&#10;{2}</value></data>
+  <data name="RemoteSshTrust" xml:space="preserve"><value>キーを信頼して保存</value></data>
+  <data name="RemoteSaveConflict" xml:space="preserve"><value>リモートファイルが変更または削除されたためアップロードしませんでした。開き直す前に編集内容を別名で保存してください。</value></data>
+  <data name="RemoteCompareTitle" xml:space="preserve"><value>保存の競合 · {0}</value></data>
+  <data name="RemoteCompareServer" xml:space="preserve"><value>サーバー上のファイル</value></data>
+  <data name="RemoteCompareLocal" xml:space="preserve"><value>自分の編集内容</value></data>
+  <data name="FileSaveChanged" xml:space="preserve"><value>ファイルが変更されたか、別のプログラムが書き込み中です。確認してから再度保存してください。</value></data>
 </root>

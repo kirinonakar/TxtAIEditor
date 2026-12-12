@@ -168,7 +168,7 @@ namespace TxtAIEditor.Controls
                 new LlmTool
                 {
                     Name = "extract_document",
-                    Description = "Extract PDF, Word, PowerPoint, Excel, HWPX, or RTF content to TXT or CSV. Set sheet to convert spreadsheet sheets to CSV.",
+                    Description = "Save the full document conversion to Markdown, TXT or CSV. Set sheet to export selected worksheets as CSV. Returns file metadata only. Use read_file on the returned paths to read ranges.",
                     Parameters = new
                     {
                         type = "object",
@@ -176,7 +176,6 @@ namespace TxtAIEditor.Controls
                         {
                             path = new { type = "string", description = "Document path. Reads outside the workspace require approval unless the document is attached." },
                             outputPath = new { type = "string", description = "Workspace destination. Omit for automatic naming." },
-                            maxChars = new { type = "integer", description = "Default 5000000." },
                             sheet = new { type = "string", description = "Spreadsheet only (.xlsx, .xls). Sheet names or 1-based sheet numbers (3 = third sheet) to convert to CSV; separate multiple values with commas; ranges like 2-4 are accepted. A sheet name match wins over the sheet number." }
                         },
                         required = new[] { "path" }

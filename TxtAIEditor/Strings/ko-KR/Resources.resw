@@ -4741,4 +4741,13 @@ Exa 무료 MCP 요청 한도에 도달했습니다.
   <data name="AgentScheduleStorageError" xml:space="preserve"><value>예약 저장소에 접근할 수 없습니다. {0}</value></data>
   <data name="AgentScheduleMissingWorkspace" xml:space="preserve"><value>예약 워크스페이스를 열 수 없습니다. {0}</value></data>
   <data name="AgentScheduleMissingItem" xml:space="preserve"><value>예약에 선택된 항목을 사용할 수 없습니다. {0}</value></data>
+  <data name="RemoteSshKeyTitle" xml:space="preserve"><value>SSH 호스트 키 확인</value></data>
+  <data name="RemoteSshFirstKey" xml:space="preserve"><value>{0}에 처음 연결합니다. 서버 관리자에게 다음 지문({1})이 맞는지 확인한 후 승인하세요.&#10;&#10;{2}</value></data>
+  <data name="RemoteSshChangedKey" xml:space="preserve"><value>{0}의 호스트 키가 변경되었습니다. 누군가 서버를 사칭하고 있을 수 있습니다. 서버 관리자에게 확인한 경우에만 저장된 키를 교체하세요.&#10;&#10;저장된 지문&#10;{3}&#10;&#10;새 지문({1})&#10;{2}</value></data>
+  <data name="RemoteSshTrust" xml:space="preserve"><value>키 신뢰 및 저장</value></data>
+  <data name="RemoteSaveConflict" xml:space="preserve"><value>원격 파일이 변경되었거나 삭제되어 업로드하지 않았습니다. 파일을 다시 열기 전에 편집본을 다른 이름으로 저장하세요.</value></data>
+  <data name="RemoteCompareTitle" xml:space="preserve"><value>저장 충돌 · {0}</value></data>
+  <data name="RemoteCompareServer" xml:space="preserve"><value>서버 파일</value></data>
+  <data name="RemoteCompareLocal" xml:space="preserve"><value>내 편집본</value></data>
+  <data name="FileSaveChanged" xml:space="preserve"><value>파일이 변경되었거나 다른 프로그램이 쓰고 있습니다. 파일을 확인한 후 다시 저장하세요.</value></data>
 </root>

@@ -375,7 +375,7 @@ namespace TxtAIEditor.Controls
                     await _refreshRemoteExplorerAsync();
                     string localPath = await _remoteWorkspaceService.DownloadVirtualFileAsync(virtualPath);
                     await File.WriteAllTextAsync(localPath, initialContent, Utf8NoBom);
-                    await _remoteWorkspaceService.UploadLocalFileAsync(localPath, virtualPath);
+                    await _remoteWorkspaceService.SaveRemoteFileAsync(localPath, virtualPath);
                     await _loadFileIntoTabAsync(localPath);
                 }
                 catch (Exception ex)

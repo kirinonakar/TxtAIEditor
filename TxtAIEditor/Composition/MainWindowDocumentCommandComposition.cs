@@ -50,6 +50,7 @@ namespace TxtAIEditor.Composition
             FavoritesRecentController favoritesRecent,
             WindowDialogController dialog,
             JupyterNotebookViewerController notebookViewer,
+            CompareTabController compareTab,
             MainWindowDocumentCommandCallbacks callbacks)
         {
             var tabSave = new TabSaveController(
@@ -58,6 +59,7 @@ namespace TxtAIEditor.Composition
                 documentServices.FileSaveDialogService,
                 documentServices.SecureNoteEncryptionService,
                 workspaceServices.RemoteWorkspaceService,
+                compareTab,
                 commonServices.LanguageDetectionService,
                 statusBar,
                 tabNavigation.IsOpen,

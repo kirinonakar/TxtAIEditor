@@ -228,9 +228,9 @@ namespace TxtAIEditor.Controls
             return RunInBackgroundAsync(() => _images.ReadImageAsync(path, original, token), token);
         }
 
-        public Task<string> ExtractDocumentAsync(string path, string outputPath, int maxChars, string sheet)
+        public Task<string> ExtractDocumentAsync(string path, string outputPath, string sheet)
         {
-            return RunInBackgroundAsync(() => _documents.ExtractDocumentAsync(path, outputPath, maxChars, sheet));
+            return RunInBackgroundAsync(() => _documents.ExtractDocumentAsync(path, outputPath, sheet));
         }
 
         public Task<string> RunRgAsync(string arguments, int timeoutMs, CancellationToken cancellationToken = default)

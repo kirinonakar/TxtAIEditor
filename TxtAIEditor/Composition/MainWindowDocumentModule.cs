@@ -73,6 +73,7 @@ namespace TxtAIEditor.Composition
                 workspace.Composition.FavoritesRecent,
                 shell.Dialog,
                 preview.NotebookViewer,
+                preview.CompareTab,
                 callbacks);
 
             return new MainWindowDocumentModule(controllers);

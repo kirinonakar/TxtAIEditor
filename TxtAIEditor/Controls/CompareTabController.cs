@@ -68,6 +68,29 @@ namespace TxtAIEditor.Controls
             _getEditorSession = getEditorSession;
         }
 
+        internal async Task ShowRemoteConflictAsync(RemoteWorkspaceService workspace, string remotePath, string localPath)
+        {
+            string temp = Path.Combine(Path.GetTempPath(), $"TxtAIEditor-{Guid.NewGuid():N}.tmp");
+            try
+            {
+                await workspace.DownloadComparisonAsync(remotePath, temp);
+                await OpenCompareTabAsync(temp, localPath,
+                    customTitle: string.Format(_getString("RemoteCompareTitle", string.Empty), workspace.GetDisplayPath(remotePath)),
+                    labelA: _getString("RemoteCompareServer", string.Empty),
+                    labelB: _getString("RemoteCompareLocal", string.Empty),
+                    allowRevert: false);
+            }
+            catch (Exception ex)
+            {
+                // The server may have deleted the file. Preserve the original conflict error.
+                System.Diagnostics.Debug.WriteLine(ex.Message);
+            }
+            finally
+            {
+                AtomicFileWriter.TryDeleteTemporaryFile(temp);
+            }
+        }
+
         public async Task OpenCompareTabAsync(
             string pathA,
             string pathB,
@@ -97,7 +120,7 @@ namespace TxtAIEditor.Controls
                 }
 
                 if (string.Equals(t.Title, title, StringComparison.Ordinal) ||
-                    (!string.IsNullOrEmpty(customTitle) && 
+                    (customTitle?.StartsWith(diffTitlePrefix, StringComparison.Ordinal) == true &&
                      t.Title.StartsWith(diffTitlePrefix, StringComparison.Ordinal) && 
                      t.Title.Contains(fileName)))
                 {

@@ -18,6 +18,7 @@ namespace TxtAIEditor.Controls
         private readonly IFileSaveDialogService _fileSaveDialogService;
         private readonly SecureNoteEncryptionService _secureNoteEncryptionService;
         private readonly RemoteWorkspaceService _remoteWorkspaceService;
+        private readonly CompareTabController _compareTab;
         private readonly ILanguageDetectionService _languageDetectionService;
         private readonly StatusBarController _statusBarController;
         private readonly Func<OpenedTab, bool> _isTabOpen;
@@ -41,6 +42,7 @@ namespace TxtAIEditor.Controls
             IFileSaveDialogService fileSaveDialogService,
             SecureNoteEncryptionService secureNoteEncryptionService,
             RemoteWorkspaceService remoteWorkspaceService,
+            CompareTabController compareTab,
             ILanguageDetectionService languageDetectionService,
             StatusBarController statusBarController,
             Func<OpenedTab, bool> isTabOpen,
@@ -62,6 +64,7 @@ namespace TxtAIEditor.Controls
             _fileSaveDialogService = fileSaveDialogService;
             _secureNoteEncryptionService = secureNoteEncryptionService;
             _remoteWorkspaceService = remoteWorkspaceService;
+            _compareTab = compareTab;
             _languageDetectionService = languageDetectionService;
             _statusBarController = statusBarController;
             _isTabOpen = isTabOpen;
@@ -384,7 +387,16 @@ return tab.FilePath != null
             EditorSaveCheckpoint? checkpoint = await SaveTabContentAsync(tab);
             if (!string.IsNullOrWhiteSpace(tab.RemotePath))
             {
-                await _remoteWorkspaceService.UploadLocalFileAsync(tab.FilePath!, tab.RemotePath);
+                string remotePath = tab.RemotePath;
+                try
+                {
+                    await _remoteWorkspaceService.SaveRemoteFileAsync(filePath!, remotePath);
+                }
+                catch (RemoteFileConflictException) when (!tab.IsEncrypted && !tab.IsHexViewer)
+                {
+                    await _compareTab.ShowRemoteConflictAsync(_remoteWorkspaceService, remotePath, filePath!);
+                    throw;
+                }
             }
             if (session != null && checkpoint != null && ReferenceEquals(session, _sessionProvider(tab.Id)) &&
                 tab.FilePath == filePath)

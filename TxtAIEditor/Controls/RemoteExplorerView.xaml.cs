@@ -31,6 +31,8 @@ namespace TxtAIEditor.Controls
         public RemoteExplorerView()
         {
             InitializeComponent();
+            _explorerService.HostKeys.ConfirmAsync = (challenge, token) =>
+                RemoteTrustDialog.ConfirmSshAsync(this, _getString, challenge, token);
             ServerList.ItemsSource = _profiles;
             RemoteEntryList.ItemsSource = _entries;
             Loaded += OnLoaded;

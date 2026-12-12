@@ -19,7 +19,7 @@ using TxtAIEditor.Core.Models;
 
 namespace TxtAIEditor.Core.Services
 {
-    public sealed class RemoteExplorerService
+    public sealed partial class RemoteExplorerService
     {
         private const int MaxConcurrentFileTransfers = 3;
         private readonly SemaphoreSlim _fileTransferSemaphore = new(
@@ -31,6 +31,8 @@ namespace TxtAIEditor.Core.Services
             new("TxtAIEditor.WebDavCertificateChallenge");
 
         public Func<Uri, CancellationToken, Task<bool>>? ConfirmWebDavCertificateAsync { get; set; }
+        internal SshHostKeyStore HostKeys { get; } = new(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".TxtAIEditor", "ssh-host-keys"));
 
         public async Task<IReadOnlyList<RemoteDirectoryEntry>> ListDirectoryAsync(
             RemoteConnectionSettings connection,
@@ -59,6 +61,7 @@ namespace TxtAIEditor.Core.Services
             CancellationToken cancellationToken)
         {
             string localPath = CreateCachePath(connection.Profile.Id, entry);
+            string? etag = null;
             Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
 
             await _fileTransferSemaphore.WaitAsync(cancellationToken);
@@ -76,7 +79,7 @@ namespace TxtAIEditor.Core.Services
                         await DownloadFtpsAsync(connection, entry.FullPath, localPath, cancellationToken);
                         break;
                     case RemoteServerType.WebDav:
-                        await DownloadWebDavAsync(connection, entry.FullPath, localPath, cancellationToken);
+                        etag = await DownloadWebDavAsync(connection, entry.FullPath, localPath, cancellationToken);
                         break;
                     case RemoteServerType.Wsl:
                         await CopyWslFileAsync(
@@ -86,6 +89,17 @@ namespace TxtAIEditor.Core.Services
                             cancellationToken);
                         break;
                 }
+                if (connection.Profile.ServerType != RemoteServerType.Wsl)
+                {
+                    await using FileStream file = File.OpenRead(localPath);
+                    _revisions[RevisionKey(localPath, connection, entry.FullPath)] = new(
+                        await SHA256.HashDataAsync(file, cancellationToken), etag);
+                }
+            }
+            catch
+            {
+                AtomicFileWriter.TryDeleteTemporaryFile(localPath);
+                throw;
             }
             finally
             {
@@ -260,66 +274,14 @@ namespace TxtAIEditor.Core.Services
             try
             {
                 progress?.Report(0.0);
-                switch (connection.Profile.ServerType)
+                if (connection.Profile.ServerType == RemoteServerType.Wsl)
                 {
-                    case RemoteServerType.Ssh:
-                        await UploadScpWithProgressAsync(
-                            connection,
-                            localPath,
-                            remotePath,
-                            progress,
-                            cancellationToken);
-                        break;
-                    case RemoteServerType.Sftp:
-                        await RunSftpAsync(connection, client =>
-                        {
-                            using FileStream input = new(localPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                            ulong totalSize = (ulong)Math.Max(1, input.Length);
-                            client.UploadFile(
-                                input,
-                                remotePath,
-                                canOverride: true,
-                                uploaded => progress?.Report((double)uploaded * 100.0 / totalSize));
-                        }, cancellationToken);
-                        break;
-                    case RemoteServerType.Ftps:
-                        await RunFtpsAsync(connection, client =>
-                        {
-                            Action<FtpProgress>? ftpProgress = progress != null
-                                ? value => progress.Report(value.Progress)
-                                : null;
-                            FtpStatus status = client.UploadFile(
-                                localPath,
-                                remotePath,
-                                FtpRemoteExists.Overwrite,
-                                createRemoteDir: false,
-                                FtpVerify.None,
-                                ftpProgress);
-                            if (status != FtpStatus.Success)
-                            {
-                                throw new IOException($"FTPS upload failed: {status}");
-                            }
-                        }, cancellationToken);
-                        break;
-                    case RemoteServerType.WebDav:
-                        using (HttpClient client = CreateWebDavClient(connection))
-                        await using (FileStream input = new(localPath, FileMode.Open, FileAccess.Read, FileShare.Read))
-                        using (ProgressHttpContent content = new(input, progress))
-                        using (HttpResponseMessage response = await client.PutAsync(
-                            BuildWebDavUri(connection, remotePath),
-                            content,
-                            cancellationToken))
-                        {
-                            response.EnsureSuccessStatusCode();
-                        }
-                        break;
-                    case RemoteServerType.Wsl:
-                        await CopyWslFileWithProgressAsync(
-                            localPath,
-                            GetWslFileSystemPath(connection, remotePath),
-                            progress,
-                            cancellationToken);
-                        break;
+                    await CopyWslFileWithProgressAsync(localPath, GetWslFileSystemPath(connection, remotePath),
+                        progress, cancellationToken);
+                }
+                else
+                {
+                    await UploadStagedAsync(connection, localPath, remotePath, progress, cancellationToken);
                 }
                 progress?.Report(100.0);
             }
@@ -681,7 +643,7 @@ namespace TxtAIEditor.Core.Services
             return NormalizeRemotePath($"{NormalizeRemotePath(parent).TrimEnd('/')}/{name}");
         }
 
-        private static async Task<IReadOnlyList<RemoteDirectoryEntry>> ListSshAsync(
+        private async Task<IReadOnlyList<RemoteDirectoryEntry>> ListSshAsync(
             RemoteConnectionSettings connection,
             string path,
             CancellationToken cancellationToken)
@@ -755,7 +717,7 @@ namespace TxtAIEditor.Core.Services
                 .ToList();
         }
 
-        private static async Task DownloadScpAsync(
+        private async Task DownloadScpAsync(
             RemoteConnectionSettings connection,
             string remotePath,
             string localPath,
@@ -764,37 +726,10 @@ namespace TxtAIEditor.Core.Services
             await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using ScpClient client = CreateScpClient(connection);
-                client.Connect();
+                using ScpClient client = HostKeys.Connect(() => CreateScpClient(connection), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 using FileStream output = new(localPath, FileMode.Create, FileAccess.Write, FileShare.None);
                 client.Download(NormalizeRemotePath(remotePath), output);
-            }, cancellationToken);
-        }
-
-        private static async Task UploadScpWithProgressAsync(
-            RemoteConnectionSettings connection,
-            string localPath,
-            string remotePath,
-            IProgress<double>? progress,
-            CancellationToken cancellationToken)
-        {
-            await Task.Run(() =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                using ScpClient client = CreateScpClient(connection);
-                client.Connect();
-                cancellationToken.ThrowIfCancellationRequested();
-                client.Uploading += (_, e) =>
-                {
-                    if (e.Size > 0)
-                    {
-                        progress?.Report((double)e.Uploaded * 100.0 / e.Size);
-                    }
-                };
-                using FileStream input = new(localPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                client.Upload(input, NormalizeRemotePath(remotePath));
-                progress?.Report(100.0);
             }, cancellationToken);
         }
 
@@ -817,7 +752,7 @@ namespace TxtAIEditor.Core.Services
                 connection.Password);
         }
 
-        private static async Task<string> RunSshCommandAsync(
+        private async Task<string> RunSshCommandAsync(
             RemoteConnectionSettings connection,
             string commandText,
             CancellationToken cancellationToken)
@@ -825,8 +760,7 @@ namespace TxtAIEditor.Core.Services
             return await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using SshClient client = CreateSshClient(connection);
-                client.Connect();
+                using SshClient client = HostKeys.Connect(() => CreateSshClient(connection), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 using SshCommand command = client.RunCommand(commandText);
                 if (command.ExitStatus != 0)
@@ -846,7 +780,7 @@ namespace TxtAIEditor.Core.Services
             return "'" + value.Replace("'", "'\"'\"'", StringComparison.Ordinal) + "'";
         }
 
-        private static async Task<IReadOnlyList<RemoteDirectoryEntry>> ListSftpAsync(
+        private async Task<IReadOnlyList<RemoteDirectoryEntry>> ListSftpAsync(
             RemoteConnectionSettings connection,
             string path,
             CancellationToken cancellationToken)
@@ -854,8 +788,7 @@ namespace TxtAIEditor.Core.Services
             return await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using SftpClient client = CreateSftpClient(connection);
-                client.Connect();
+                using SftpClient client = HostKeys.Connect(() => CreateSftpClient(connection), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
 
                 return (IReadOnlyList<RemoteDirectoryEntry>)client.ListDirectory(NormalizeRemotePath(path))
@@ -874,7 +807,7 @@ namespace TxtAIEditor.Core.Services
             }, cancellationToken);
         }
 
-        private static async Task DownloadSftpAsync(
+        private async Task DownloadSftpAsync(
             RemoteConnectionSettings connection,
             string remotePath,
             string localPath,
@@ -883,8 +816,7 @@ namespace TxtAIEditor.Core.Services
             await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using SftpClient client = CreateSftpClient(connection);
-                client.Connect();
+                using SftpClient client = HostKeys.Connect(() => CreateSftpClient(connection), cancellationToken);
                 using FileStream output = new(localPath, FileMode.Create, FileAccess.Write, FileShare.None);
                 client.DownloadFile(remotePath, output);
             }, cancellationToken);
@@ -900,7 +832,7 @@ namespace TxtAIEditor.Core.Services
                 connection.Password);
         }
 
-        private static async Task RunSftpAsync(
+        private async Task RunSftpAsync(
             RemoteConnectionSettings connection,
             Action<SftpClient> operation,
             CancellationToken cancellationToken)
@@ -908,8 +840,7 @@ namespace TxtAIEditor.Core.Services
             await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using SftpClient client = CreateSftpClient(connection);
-                client.Connect();
+                using SftpClient client = HostKeys.Connect(() => CreateSftpClient(connection), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 operation(client);
             }, cancellationToken);
@@ -1082,7 +1013,7 @@ namespace TxtAIEditor.Core.Services
             };
         }
 
-        private async Task DownloadWebDavAsync(
+        private async Task<string?> DownloadWebDavAsync(
             RemoteConnectionSettings connection,
             string remotePath,
             string localPath,
@@ -1096,9 +1027,10 @@ namespace TxtAIEditor.Core.Services
             response.EnsureSuccessStatusCode();
             await using FileStream output = new(localPath, FileMode.Create, FileAccess.Write, FileShare.None);
             await response.Content.CopyToAsync(output, cancellationToken);
+            return StrongETag(response);
         }
 
-        private static async Task DownloadScpWithProgressAsync(
+        private async Task DownloadScpWithProgressAsync(
             RemoteConnectionSettings connection,
             string remotePath,
             string localPath,
@@ -1108,8 +1040,7 @@ namespace TxtAIEditor.Core.Services
             await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using ScpClient client = CreateScpClient(connection);
-                client.Connect();
+                using ScpClient client = HostKeys.Connect(() => CreateScpClient(connection), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 using FileStream output = new(localPath, FileMode.Create, FileAccess.Write, FileShare.None);
                 client.Downloading += (sender, e) =>
@@ -1124,7 +1055,7 @@ namespace TxtAIEditor.Core.Services
             }, cancellationToken);
         }
 
-        private static async Task DownloadSftpWithProgressAsync(
+        private async Task DownloadSftpWithProgressAsync(
             RemoteConnectionSettings connection,
             string remotePath,
             string localPath,
@@ -1134,8 +1065,7 @@ namespace TxtAIEditor.Core.Services
             await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using SftpClient client = CreateSftpClient(connection);
-                client.Connect();
+                using SftpClient client = HostKeys.Connect(() => CreateSftpClient(connection), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 var stat = client.Get(NormalizeRemotePath(remotePath));
                 ulong totalSize = (ulong)Math.Max(1, stat.Length);
@@ -1412,8 +1342,6 @@ namespace TxtAIEditor.Core.Services
 
         private static string CreateCachePath(Guid serverId, RemoteDirectoryEntry entry)
         {
-            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(entry.FullPath));
-            string hashPrefix = Convert.ToHexString(hash.AsSpan(0, 8));
             string safeName = string.Concat(entry.Name.Select(character =>
                 Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
             if (string.IsNullOrWhiteSpace(safeName))
@@ -1426,7 +1354,8 @@ namespace TxtAIEditor.Core.Services
                 "TxtAIEditor",
                 "Remote",
                 serverId.ToString("N"),
-                hashPrefix,
+                // Each edit session needs its own bytes and revision, including across processes.
+                Guid.NewGuid().ToString("N"),
                 safeName);
         }
 
