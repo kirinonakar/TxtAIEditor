@@ -764,7 +764,8 @@ namespace TxtAIEditor.Controls
         private void ChangeOutputViewToEnd()
         {
             if (_aligningTail || _userScrolledUp || IsOutputSelectionInteractionActive() ||
-                _outputPages.XamlRoot == null || _outputScrollViewer.ViewportHeight <= 0 || _pageItems.Count == 0)
+                !_outputPages.IsLoaded || _outputPages.XamlRoot == null ||
+                _outputScrollViewer.ViewportHeight <= 0 || _pageItems.Count == 0)
             {
                 return;
             }
@@ -772,24 +773,13 @@ namespace TxtAIEditor.Controls
             _aligningTail = true;
             try
             {
-                if (_tailNeedsAnchor || _outputPages.TryGetElement(_pages.LastPage) == null)
+                // Let ItemsRepeater realize and recycle pages during layout. Forcing
+                // realization here can reattach a child that still has a parent.
+                // ScrollableHeight changes will queue another pass as estimates settle.
+                double bottom = _outputScrollViewer.ScrollableHeight;
+                if (_outputScrollViewer.VerticalOffset < bottom - 0.5)
                 {
-                    var last = (RichTextBlock)_outputPages.GetOrCreateElement(_pages.LastPage);
-                    last.UpdateLayout();
-                    last.StartBringIntoView(new BringIntoViewOptions
-                    {
-                        AnimationDesired = false,
-                        VerticalAlignmentRatio = 1,
-                        TargetRect = new Windows.Foundation.Rect(0, Math.Max(0, last.ActualHeight - 1), 1, 1)
-                    });
-                }
-                else
-                {
-                    double bottom = _outputScrollViewer.ScrollableHeight;
-                    if (_outputScrollViewer.VerticalOffset < bottom - 0.5)
-                    {
-                        _outputScrollViewer.ChangeView(null, bottom, null, true);
-                    }
+                    _outputScrollViewer.ChangeView(null, bottom, null, true);
                 }
             }
             finally
