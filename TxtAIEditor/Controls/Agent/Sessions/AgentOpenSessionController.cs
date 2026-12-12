@@ -248,7 +248,9 @@ namespace TxtAIEditor.Controls
             // by the existing session lifecycle operations instead.
         }
 
-        public void SaveActiveFromUI()
+        public void SaveActiveFromUI() => SaveActiveFromUI(updateWorkspace: true);
+
+        private void SaveActiveFromUI(bool updateWorkspace)
         {
             if (_restoringOpenSession)
             {
@@ -260,7 +262,10 @@ namespace TxtAIEditor.Controls
             session.OutputText = _agentPane.GetRawOutputText();
             session.UseSubagents = _agentPane.UseSubagents;
             session.ActivityText = _agentPane.Activity.Text ?? string.Empty;
-            session.WorkspaceRoot = CaptureCurrentWorkspaceRoot();
+            if (updateWorkspace && !session.IsRunning && !session.IsRewinding)
+            {
+                session.WorkspaceRoot = CaptureCurrentWorkspaceRoot();
+            }
             SyncVisibleThinkingStateToSession(session);
             if (_runningSessions.TryGetValue(session.Id, out AgentRunContext? runContext))
             {
@@ -441,7 +446,10 @@ namespace TxtAIEditor.Controls
                     _sessionEditController.Replace(session.SessionEdits, session.Id);
                 }
                 _historyController.UpdateUI(_currentSessionIdProvider());
-                RestoreWorkspaceRoot(session);
+                if (!session.IsRewinding)
+                {
+                    _ = RestoreWorkspaceRootAsync(session);
+                }
                 UpdateUI();
                 UpdateActiveSessionBusyState();
                 _updateContextStatsImmediate();
@@ -683,7 +691,9 @@ namespace TxtAIEditor.Controls
                 .Where(range => range.Start < branchOffset)
                 .Select(range => range.End > branchOffset ? range with { End = branchOffset } : range)
                 .ToList();
-            branch.SessionHistoryText = TruncateHistoryForBranch(source.SessionHistoryText, source.ChatPrompts, prompts.Count);
+            branch.SessionHistoryText = TruncateHistoryForBranch(source.SessionHistoryText,
+                source.ChatPrompts.Where(prompt => !prompt.IsWorkspaceChange).ToList(),
+                prompts.Count(prompt => !prompt.IsWorkspaceChange));
             // Historical sessions have no rewind snapshots; rebuild the model history from the truncated transcript.
             branch.ModelSessionHistoryText = string.Empty;
             branch.ReasoningTurns = [];
@@ -777,6 +787,22 @@ namespace TxtAIEditor.Controls
         }
 
         public void CloseAllSessions() => CloseSessions(_openSessions.ToArray(), closeAll: true);
+
+        public async Task FinishSessionRewindAsync(AgentOpenSessionState session)
+        {
+            try
+            {
+                // A rewind can cross several roots. Navigate only to the final one.
+                if (IsSessionVisible(session.Id))
+                {
+                    await RestoreWorkspaceRootAsync(session);
+                }
+            }
+            finally
+            {
+                FinishRewinding(session);
+            }
+        }
 
         public void FinishRewinding(AgentOpenSessionState session)
         {
@@ -939,16 +965,37 @@ namespace TxtAIEditor.Controls
 
         public void NotifyWorkspaceChanged()
         {
-            // 폴더가 바뀌면 현재 세션의 워크스페이스도 새 폴더를 따라가야 한다.
-            // 실행 중인 세션은 런 시작 시 고정된 루트를 유지한다.
             var session = EnsureSession(_currentSessionIdProvider());
-            if (!session.IsRunning && !_runningSessions.ContainsKey(session.Id))
+            if (_restoringOpenSession || session.IsRewinding)
             {
-                string workspaceRoot = CaptureCurrentWorkspaceRoot();
-                if (!string.IsNullOrWhiteSpace(workspaceRoot))
+                return;
+            }
+            if (session.IsRunning || _runningSessions.ContainsKey(session.Id))
+            {
+                session.WorkspaceChangePending = true;
+                return;
+            }
+
+            string workspaceRoot = CaptureCurrentWorkspaceRoot();
+            if (!string.IsNullOrWhiteSpace(workspaceRoot) && !AreSameWorkspace(session.WorkspaceRoot, workspaceRoot))
+            {
+                if (!string.IsNullOrWhiteSpace(session.WorkspaceRoot) &&
+                    session.ChatPrompts.Any(prompt => !prompt.IsWorkspaceChange))
                 {
-                    session.WorkspaceRoot = workspaceRoot;
+                    SaveActiveFromUI(updateWorkspace: false);
+                    var snapshot = AgentSessionRewindSnapshot.Capture(session);
+                    snapshot.OutputText = NormalizePlaceholderOutput(snapshot.OutputText);
+                    session.RewindSnapshots.Add(snapshot);
+                    _ = session.RewindSnapshots.ArchiveAsync(snapshot);
+
+                    string message = string.Format(_getString("AgentChatWorkspaceChangedFormat",
+                        "워크스페이스 변경  {0} → {1}"), session.WorkspaceRoot, workspaceRoot);
+                    int start = _agentPane.BeginOutputBlock(message);
+                    session.OutputText = _agentPane.GetRawOutputText();
+                    session.ChatPrompts.Add(new AgentChatPrompt(start, session.OutputText.Length, message, IsWorkspaceChange: true));
                 }
+                session.WorkspaceRoot = workspaceRoot;
+                UpdateActiveSessionBusyState();
             }
 
             UpdateUI();
@@ -957,10 +1004,10 @@ namespace TxtAIEditor.Controls
 
         private string BuildSessionDisplayTitle(AgentOpenSessionState session)
         {
-            string wRoot = CaptureCurrentWorkspaceRoot();
+            string wRoot = session.WorkspaceRoot;
             if (string.IsNullOrWhiteSpace(wRoot))
             {
-                wRoot = session.WorkspaceRoot;
+                wRoot = CaptureCurrentWorkspaceRoot();
             }
 
             return BuildDisplayTitle(BuildWorkspacePrefix(wRoot), session);
@@ -1565,16 +1612,17 @@ namespace TxtAIEditor.Controls
             return _fileTools.WorkspaceRoot;
         }
 
-        private void RestoreWorkspaceRoot(AgentOpenSessionState session)
+        private async Task RestoreWorkspaceRootAsync(AgentOpenSessionState session)
         {
             if (_navigateToFolderAsync == null ||
                 string.IsNullOrWhiteSpace(session.WorkspaceRoot) ||
-                !Directory.Exists(session.WorkspaceRoot))
+                !Directory.Exists(session.WorkspaceRoot) ||
+                AreSameWorkspace(session.WorkspaceRoot, CaptureCurrentWorkspaceRoot()))
             {
                 return;
             }
 
-            _ = _navigateToFolderAsync(session.WorkspaceRoot);
+            await _navigateToFolderAsync(session.WorkspaceRoot);
         }
 
         private void CaptureThinkingStateFromOutput(AgentOpenSessionState session)

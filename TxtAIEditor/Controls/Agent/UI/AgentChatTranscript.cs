@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace TxtAIEditor.Controls
 {
-    internal sealed record AgentChatPrompt(int Start, int End, string Text);
+    internal sealed record AgentChatPrompt(int Start, int End, string Text, bool IsWorkspaceChange = false);
     internal sealed record AgentChatOutputRange(int Start, int End);
 
     internal sealed record AgentChatSnapshot(

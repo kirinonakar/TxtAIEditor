@@ -3521,6 +3521,12 @@
   <data name="AgentChatEditSend" xml:space="preserve">
     <value>보내기</value>
   </data>
+  <data name="AgentRewindWorkspaceUnavailableFormat" xml:space="preserve">
+    <value>이전 워크스페이스를 열 수 없습니다: {0}</value>
+  </data>
+  <data name="AgentChatWorkspaceChangedFormat" xml:space="preserve">
+    <value>워크스페이스 변경  {0} → {1}</value>
+  </data>
   <data name="AgentChatRewindToHere" xml:space="preserve">
     <value>되감기</value>
   </data>

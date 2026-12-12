@@ -89,6 +89,14 @@ body {
 
 .message[hidden], .message-copy[hidden] { display: none; }
 
+.workspace {
+    padding-block: .65rem;
+    border-block: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .9em;
+    white-space: pre-wrap;
+}
+
 .user {
     align-self: flex-end;
     display: flex;

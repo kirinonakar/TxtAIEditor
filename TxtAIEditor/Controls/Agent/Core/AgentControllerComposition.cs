@@ -228,7 +228,7 @@ namespace TxtAIEditor.Controls
                 openSessionController.EnsureSession,
                 openSessionController.RestoreSession,
                 openSessionController.ClearThinkingState,
-                openSessionController.FinishRewinding,
+                openSessionController.FinishSessionRewindAsync,
                 sessionEditController,
                 historyController,
                 displayText,

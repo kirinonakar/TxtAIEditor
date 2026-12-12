@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading.Tasks;
 
 namespace TxtAIEditor.Controls
@@ -11,7 +12,7 @@ namespace TxtAIEditor.Controls
         private readonly Func<string, AgentOpenSessionState> _ensureOpenSession;
         private readonly Action<AgentOpenSessionState> _restoreOpenSession;
         private readonly Action<AgentOpenSessionState> _clearThinkingState;
-        private readonly Action<AgentOpenSessionState> _finishRewinding;
+        private readonly Func<AgentOpenSessionState, Task> _finishRewinding;
         private readonly AgentSessionEditController _sessionEditController;
         private readonly AgentHistoryController _historyController;
         private readonly AgentDisplayLocalizer _displayText;
@@ -25,7 +26,7 @@ namespace TxtAIEditor.Controls
             Func<string, AgentOpenSessionState> ensureOpenSession,
             Action<AgentOpenSessionState> restoreOpenSession,
             Action<AgentOpenSessionState> clearThinkingState,
-            Action<AgentOpenSessionState> finishRewinding,
+            Func<AgentOpenSessionState, Task> finishRewinding,
             AgentSessionEditController sessionEditController,
             AgentHistoryController historyController,
             AgentDisplayLocalizer displayText,
@@ -73,7 +74,7 @@ namespace TxtAIEditor.Controls
                 session.IsRewinding = true;
                 try
                 {
-                    AgentSessionRewindSnapshot snapshot = session.RewindSnapshots.ReadLatest();
+                    AgentSessionRewindSnapshot snapshot = ReadRewindPoint(session);
                     await _sessionEditController.RevertRunAsync(sessionId, snapshot);
                     session.RewindSnapshots.RemoveLatest(snapshot);
                     RestoreOpenSessionFromSnapshot(session, snapshot);
@@ -81,7 +82,7 @@ namespace TxtAIEditor.Controls
                 }
                 finally
                 {
-                    _finishRewinding(session);
+                    await _finishRewinding(session);
                 }
             }
             catch (Exception ex)
@@ -125,7 +126,7 @@ namespace TxtAIEditor.Controls
                 {
                     while (session.RewindSnapshots.Count > 0)
                     {
-                        AgentSessionRewindSnapshot snapshot = session.RewindSnapshots.ReadLatest();
+                        AgentSessionRewindSnapshot snapshot = ReadRewindPoint(session);
                         // Snapshots hold the state from before their run, so the run that owns the
                         // requested point ends at or before the offset. Restore that boundary
                         // snapshot too, otherwise only the first prompt is rewindable.
@@ -147,7 +148,7 @@ namespace TxtAIEditor.Controls
                 }
                 finally
                 {
-                    _finishRewinding(session);
+                    await _finishRewinding(session);
                 }
 
                 return rewound;
@@ -159,6 +160,19 @@ namespace TxtAIEditor.Controls
                     string.Format(_getString("AgentSessionRewindErrorFormat", "세션을 되감는 중 오류가 발생했습니다: {0}"), ex.Message));
                 return false;
             }
+        }
+
+        private AgentSessionRewindSnapshot ReadRewindPoint(AgentOpenSessionState session)
+        {
+            var snapshot = session.RewindSnapshots.ReadLatest();
+            if (!string.IsNullOrWhiteSpace(snapshot.WorkspaceRoot) &&
+                !string.Equals(session.WorkspaceRoot, snapshot.WorkspaceRoot, StringComparison.OrdinalIgnoreCase) &&
+                !Directory.Exists(snapshot.WorkspaceRoot))
+            {
+                throw new DirectoryNotFoundException(string.Format(_getString("AgentRewindWorkspaceUnavailableFormat",
+                    "이전 워크스페이스를 열 수 없습니다: {0}"), snapshot.WorkspaceRoot));
+            }
+            return snapshot;
         }
 
         private void RestoreOpenSessionFromSnapshot(

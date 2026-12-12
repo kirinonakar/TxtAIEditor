@@ -3521,6 +3521,12 @@
   <data name="AgentChatEditSend" xml:space="preserve">
     <value>送信</value>
   </data>
+  <data name="AgentRewindWorkspaceUnavailableFormat" xml:space="preserve">
+    <value>以前のワークスペースを開けません: {0}</value>
+  </data>
+  <data name="AgentChatWorkspaceChangedFormat" xml:space="preserve">
+    <value>ワークスペースを変更しました  {0} → {1}</value>
+  </data>
   <data name="AgentChatRewindToHere" xml:space="preserve">
     <value>巻き戻し</value>
   </data>

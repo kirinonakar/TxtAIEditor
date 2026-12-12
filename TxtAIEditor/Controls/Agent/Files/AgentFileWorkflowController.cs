@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
+using TxtAIEditor.Core.Interfaces;
 using TxtAIEditor.Core.Models;
 using TxtAIEditor.Core.Services;
 using TxtAIEditor.Editor;
@@ -22,6 +23,7 @@ namespace TxtAIEditor.Controls
         private readonly SearchReplaceTabSyncController _tabSyncController;
         private readonly CompareTabController _compareTabController;
         private readonly RemoteWorkspaceService _remoteWorkspaceService;
+        private readonly IGitService _gitService;
         private readonly IAgentFileWorkflowHost _host;
 
         public AgentFileWorkflowController(
@@ -34,6 +36,7 @@ namespace TxtAIEditor.Controls
             SearchReplaceTabSyncController tabSyncController,
             CompareTabController compareTabController,
             RemoteWorkspaceService remoteWorkspaceService,
+            IGitService gitService,
             IAgentFileWorkflowHost host)
         {
             _viewModel = viewModel;
@@ -45,6 +48,7 @@ namespace TxtAIEditor.Controls
             _tabSyncController = tabSyncController;
             _compareTabController = compareTabController;
             _remoteWorkspaceService = remoteWorkspaceService;
+            _gitService = gitService;
             _host = host;
         }
 
@@ -197,12 +201,15 @@ namespace TxtAIEditor.Controls
             });
         }
 
+        private string ResolveAgentFolder(string folder) =>
+            _gitService.FindRepositoryRoot(folder) ?? folder;
+
         public string GetWorkspaceRoot()
         {
             string currentFolder = _host.GetCurrentFolderPath();
             if (!string.IsNullOrWhiteSpace(currentFolder) && Directory.Exists(currentFolder))
             {
-                return currentFolder;
+                return ResolveAgentFolder(currentFolder);
             }
 
             string currentRepo = _host.GetCurrentRepoPath();
@@ -215,13 +222,13 @@ namespace TxtAIEditor.Controls
             {
                 if (selectedItem.IsFolder && Directory.Exists(selectedItem.Path))
                 {
-                    return selectedItem.Path;
+                    return ResolveAgentFolder(selectedItem.Path);
                 }
 
                 string? selectedFileDirectory = Path.GetDirectoryName(selectedItem.Path);
                 if (!string.IsNullOrWhiteSpace(selectedFileDirectory) && Directory.Exists(selectedFileDirectory))
                 {
-                    return selectedFileDirectory;
+                    return ResolveAgentFolder(selectedFileDirectory);
                 }
             }
 

@@ -161,6 +161,7 @@ namespace TxtAIEditor.Composition
                 editor.SearchReplaceTabSync,
                 preview.CompareTab,
                 workspaceServices.RemoteWorkspaceService,
+                workspaceServices.GitService,
                 callbacks);
 
             var agentFileTools = new AgentFileToolService(

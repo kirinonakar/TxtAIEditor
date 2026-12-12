@@ -863,7 +863,12 @@ namespace TxtAIEditor.Controls
                         activeOpenSession.SessionHistoryText,
                         activeOpenSession.SessionHistoryTokenCount,
                         activeOpenSession.CurrentRunTranscriptTokens);
+                    if (activeOpenSession.WorkspaceChangePending)
+                    {
+                        _openSessionController.NotifyWorkspaceChanged();
+                    }
                 }
+                activeOpenSession.WorkspaceChangePending = false;
                 _openSessionController.UpdateActiveSessionBusyState();
 
                 if (_openSessionController.ConsumePendingClose(runContext.SessionId))

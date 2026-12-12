@@ -585,14 +585,16 @@ function setMessageButton(button, label, visible) {
 function syncEditButtons(view) {
     const running = isCurrentSessionRunning();
     const editable = view.role === 'user' && view.start != null && !!view.copyText && canSubmit && !running && !view.editing;
-    const rewindable = view.role === 'user' && view.start != null && canRewind && !running && !view.editing;
+    const rewindable = (view.role === 'user' || view.role === 'workspace') &&
+        view.start != null && canRewind && !running && !view.editing;
     setMessageButton(view.editButton, editLabel, editable);
     setMessageButton(view.rewindButton, rewindLabel, rewindable);
 }
 
 function rewindTo(view) {
-    if (view.role !== 'user' || view.start == null || !sessionId) return;
-    host.postMessage({ action: 'rewindPrompt', sessionId, offset: view.start, prompt: view.copyText ?? '' });
+    if (view.start == null || !sessionId || view.rewindButton.hidden) return;
+    host.postMessage({ action: 'rewindPrompt', sessionId, offset: view.start,
+        prompt: view.role === 'workspace' ? '' : view.copyText ?? '' });
 }
 
 function beginEdit(view) {
@@ -733,10 +735,10 @@ function renderConversation(offset, renderAll) {
             if (previous) previous.node.replaceWith(view.node);
             else messages.append(view.node);
         }
-        if (role === 'user') {
+        if (role === 'user' || role === 'workspace') {
             if (!view.editing && view.copyText !== userText) view.content.textContent = userText;
             view.copyText = userText;
-            view.copyButton.hidden = !userText;
+            view.copyButton.hidden = role === 'workspace' || !userText;
             view.node.hidden = !userText;
             syncEditButtons(view);
         } else if (!reusable || renderAll || view.end !== end || offset < end) {
@@ -750,9 +752,14 @@ function renderConversation(offset, renderAll) {
 
     const targets = [];
     for (const [turn, range] of promptRanges.entries()) {
-        targets.push(show('user', range.start, range.end, range.text));
+        if (range.isWorkspaceChange) {
+            if (turn === 0 && range.start > 0) show('assistant', 0, range.start);
+            show('workspace', range.start, range.end, range.text);
+        } else {
+            targets.push(show('user', range.start, range.end, range.text));
+        }
         const end = promptRanges[turn + 1]?.start ?? output.length;
-        show('assistant', range.end, end, '', turn === 0 ? visibleOutput(0, range.start) : '');
+        show('assistant', range.end, end, '', turn === 0 && !range.isWorkspaceChange ? visibleOutput(0, range.start) : '');
     }
     if (!promptRanges.length) show('assistant', 0, output.length);
     for (const text of pendingPrompts) targets.push(show('user', null, null, text));
@@ -906,7 +913,7 @@ function setCopyAllLabel(label, icon = '⧉') {
 }
 
 copyAllButton.addEventListener('click', () => {
-    const entries = messageViews.filter(view => view.copyText);
+    const entries = messageViews.filter(view => view.role !== 'workspace' && view.copyText);
     if (!entries.length) return;
     const text = entries.map(view => {
         const role = view.role === 'user' ? userRoleLabel : assistantRoleLabel;

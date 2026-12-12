@@ -3521,6 +3521,12 @@
   <data name="AgentChatEditSend" xml:space="preserve">
     <value>发送</value>
   </data>
+  <data name="AgentRewindWorkspaceUnavailableFormat" xml:space="preserve">
+    <value>无法打开之前的工作区：{0}</value>
+  </data>
+  <data name="AgentChatWorkspaceChangedFormat" xml:space="preserve">
+    <value>工作区已更改  {0} → {1}</value>
+  </data>
   <data name="AgentChatRewindToHere" xml:space="preserve">
     <value>回退</value>
   </data>

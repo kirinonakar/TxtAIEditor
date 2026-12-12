@@ -62,6 +62,7 @@ namespace TxtAIEditor.Controls
         public AgentSessionRewindStack RewindSnapshots { get; } = new();
         public bool IsRunning { get; set; }
         public bool IsRewinding { get; set; }
+        public bool WorkspaceChangePending { get; set; }
         public int CompletedNotificationCount { get; set; }
         public bool ThinkingLineActive { get; set; }
         public int ThinkingLineStart { get; set; }

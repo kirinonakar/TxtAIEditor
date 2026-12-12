@@ -34,7 +34,13 @@ namespace TxtAIEditor.Controls
             var entry = _entries[^1];
             try
             {
-                entry.Disk = await Task.Run(() => AgentSessionSpill<AgentSessionRewindSnapshot>.Write(snapshot));
+                var disk = await Task.Run(() => AgentSessionSpill<AgentSessionRewindSnapshot>.Write(snapshot));
+                if (!_entries.Contains(entry))
+                {
+                    disk.Dispose();
+                    return;
+                }
+                entry.Disk = disk;
                 entry.RecentSubagentIds = snapshot.SubagentSessionIds;
                 entry.Live = null;
             }

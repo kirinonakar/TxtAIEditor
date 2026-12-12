@@ -3521,6 +3521,12 @@ Plan: {0}</value>
   <data name="AgentChatEditSend" xml:space="preserve">
     <value>Send</value>
   </data>
+  <data name="AgentRewindWorkspaceUnavailableFormat" xml:space="preserve">
+    <value>Cannot open the previous workspace: {0}</value>
+  </data>
+  <data name="AgentChatWorkspaceChangedFormat" xml:space="preserve">
+    <value>Workspace changed  {0} → {1}</value>
+  </data>
   <data name="AgentChatRewindToHere" xml:space="preserve">
     <value>Rewind</value>
   </data>
