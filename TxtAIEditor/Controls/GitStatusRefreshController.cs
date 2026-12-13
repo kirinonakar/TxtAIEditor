@@ -17,6 +17,8 @@ namespace TxtAIEditor.Controls
         private Task? _activeRefreshTask;
         private (string FolderPath, string? ActiveFilePath) _activeLocation;
         private int _refreshVersion;
+        private bool _windowActive = true;
+        private bool _refreshDeferred;
 
         public GitStatusRefreshController(
             DispatcherQueue dispatcherQueue,
@@ -33,6 +35,17 @@ namespace TxtAIEditor.Controls
         }
 
         public bool IsStopped { get; private set; }
+
+        internal void SetWindowActive(bool active)
+        {
+            _windowActive = active;
+            if (active && _refreshDeferred && !IsStopped)
+            {
+                _refreshDeferred = false;
+                // Let activation and input finish before catching up on missed ticks.
+                _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = RefreshAutomaticallyAsync());
+            }
+        }
 
         public void Stop()
         {
@@ -119,8 +132,16 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private async void OnAutoRefreshTimerTick(object? sender, object e)
+        private void OnAutoRefreshTimerTick(object? sender, object e) => _ = RefreshAutomaticallyAsync();
+
+        private async Task RefreshAutomaticallyAsync()
         {
+            if (!_windowActive)
+            {
+                _refreshDeferred = true;
+                return;
+            }
+
             try
             {
                 await RequestRefreshAsync(automatic: true);

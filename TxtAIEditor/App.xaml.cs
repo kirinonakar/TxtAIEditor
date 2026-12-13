@@ -161,6 +161,8 @@ namespace TxtAIEditor
             });
             UpdateTrayIconVisibility();
             _shellActivationService = new ShellActivationService(IpcDir, HandleShellActivationAsync);
+            _ = AppErrorHandler.RunAsync(static () => UiHangMonitor.WatchAsync(
+                Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()));
 
             _ = Task.Run(FileAssociationService.RegisterUnpackagedFileAssociations);
         }

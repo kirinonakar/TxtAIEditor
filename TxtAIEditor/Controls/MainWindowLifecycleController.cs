@@ -55,6 +55,7 @@ namespace TxtAIEditor.Controls
 
         public void HandleActivationChanged(object sender, WindowActivatedEventArgs e)
         {
+            _gitStatusRefresh.SetWindowActive(e.WindowActivationState != WindowActivationState.Deactivated);
             if (e.WindowActivationState == WindowActivationState.Deactivated)
             {
                 StopShortcuts();
