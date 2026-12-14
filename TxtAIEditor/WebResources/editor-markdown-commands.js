@@ -1,3 +1,5 @@
+import { parseMarkdownTableRow, readMarkdownTable } from './editor-markdown-table-model.js';
+
 export function createMarkdownCommandHandlers(deps) {
     const {
         activeEditableElement,
@@ -670,8 +672,46 @@ function parseCsvLine(line) {
     return cells;
 }
 
+function escapeCsvField(text) {
+    const value = String(text ?? '').replace(/\\\|/g, '|').trim();
+    return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+function markdownTableToCsvText(table) {
+    return table.rows.map(row => {
+        const cells = row.cells.map(cell => escapeCsvField(cell.text));
+        while (cells.length < table.columns) cells.push('');
+        return cells.join(',');
+    }).join('\n');
+}
+
+// Convert the markdown table around the caret/selection to CSV. Returns false
+// when the position is not inside a table so the CSV -> table path can run.
+function convertMarkdownTableToCsv(range) {
+    const getLine = line => state.cache.get(line) ?? '';
+    const isRowLine = line => line >= 1 && line <= state.lineCount && !!parseMarkdownTableRow(getLine(line));
+    if (!isRowLine(range.start.line)) return false;
+
+    let startLine = range.start.line;
+    while (startLine > 1 && isRowLine(startLine - 1)) startLine--;
+    let endLine = Math.max(range.end.line, range.start.line);
+    while (endLine < state.lineCount && isRowLine(endLine + 1)) endLine++;
+    const table = readMarkdownTable(startLine, endLine, getLine);
+    if (!table || range.end.line > table.endLine) return false;
+
+    const csvText = markdownTableToCsvText(table);
+    replaceMarkdownRange({
+        start: { line: table.startLine, column: 0 },
+        end: { line: table.endLine, column: getLine(table.endLine).length }
+    }, csvText, 0, csvText.length);
+    return true;
+}
+
 function convertSelectionToMarkdownTable() {
     const range = activeMarkdownRange();
+    if (convertMarkdownTableToCsv(range)) {
+        return;
+    }
     if (rangeIsCollapsed(range)) {
         return;
     }
