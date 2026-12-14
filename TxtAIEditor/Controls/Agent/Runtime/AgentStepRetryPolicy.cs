@@ -14,6 +14,7 @@ namespace TxtAIEditor.Controls
         private readonly Dictionary<AgentRetryReason, int> _counts = new();
         private readonly StringBuilder _truncatedAnswer = new();
         private string? _lastTruncatedPart;
+        private string? _lastTruncatedReasoning;
 
         internal bool TryContinueTruncatedAnswer(string part)
         {
@@ -28,11 +29,24 @@ namespace TxtAIEditor.Controls
             return true;
         }
 
+        internal bool TryContinueTruncatedReasoning(string reasoning)
+        {
+            if (string.IsNullOrWhiteSpace(reasoning) || string.Equals(reasoning, _lastTruncatedReasoning, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            _lastTruncatedReasoning = reasoning;
+            Reset(AgentRetryReason.Truncation);
+            return true;
+        }
+
         internal string TakeTruncatedAnswer()
         {
             string answer = _truncatedAnswer.ToString();
             _truncatedAnswer.Clear();
             _lastTruncatedPart = null;
+            _lastTruncatedReasoning = null;
             return answer;
         }
 

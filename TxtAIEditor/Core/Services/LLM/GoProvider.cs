@@ -16,7 +16,7 @@ namespace TxtAIEditor.Core.Services.LLM
         private readonly ILocalizationService _localizationService;
 
         private const string ClientUserAgent = "TxtAIEditor/1.0.0";
-        private const int GoOutputTokenCap = 32768;
+        private const int GoOutputTokenCap = 50000;
         private readonly string _thinkingLevel;
         private readonly string _providerName;
         private readonly string _openCodeSessionId;
@@ -68,7 +68,7 @@ namespace TxtAIEditor.Core.Services.LLM
             if (HasThinking)
             {
                 int budget = GetThinkingBudget(_thinkingLevel);
-                maxTokens = Math.Max(8192, Math.Min(budget + 8192, 32768));
+                maxTokens = Math.Max(8192, Math.Min(budget + 8192, GoOutputTokenCap));
             }
             return (context, maxTokens);
         }

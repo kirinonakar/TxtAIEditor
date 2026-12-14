@@ -55,7 +55,13 @@ namespace TxtAIEditor.Controls
             {
                 await runOutputController.StopRunThinkingActivityAsync(runContext);
 
-                bool continuedAnswer = GoProvider.IsGoProvider(runContext.LlmSettings.LlmProvider) &&
+                bool isGoProvider = GoProvider.IsGoProvider(runContext.LlmSettings.LlmProvider);
+                bool truncatedDuringReasoning = isGoProvider && !planningMode && !usedNativeFunctionToolCall &&
+                    string.IsNullOrWhiteSpace(responseForTranscript) &&
+                    !string.IsNullOrWhiteSpace(streamResult.ThinkingText);
+                bool continuedReasoning = truncatedDuringReasoning &&
+                    retries.TryContinueTruncatedReasoning(streamResult.ThinkingText);
+                bool continuedAnswer = !continuedReasoning && isGoProvider &&
                     !planningMode && !usedNativeFunctionToolCall && !AgentToolCallParser.ContainsToolCallSyntax(response) &&
                     retries.TryContinueTruncatedAnswer(cleanResponse);
                 if (continuedAnswer && !deferAnswer && printedLength < cleanResponse.Length)
@@ -63,13 +69,17 @@ namespace TxtAIEditor.Controls
                     await runOutputController.AppendRunOutputTextAsync(runContext, cleanResponse[printedLength..]);
                 }
 
-                if (continuedAnswer || retries.TryRetry(AgentRetryReason.Truncation))
+                if (continuedAnswer || continuedReasoning || retries.TryRetry(AgentRetryReason.Truncation))
                 {
-                    string continuationNote =
-                        "\n\n[Agent response truncated]\n" +
-                        "Your previous response was cut off due to the output token limit. " +
-                        "Continue exactly from where you stopped. Do not repeat what you already wrote. " +
-                        "If you were about to write a tool_call, write it now.";
+                    string continuationNote = continuedReasoning
+                        ? "\n\n[Agent response truncated]\n" +
+                          "Your previous reasoning was cut off due to the output token limit. " +
+                          "Continue your reasoning exactly from where you stopped. Do not repeat what you already thought. " +
+                          "After finishing the reasoning, write the tool_call or final answer."
+                        : "\n\n[Agent response truncated]\n" +
+                          "Your previous response was cut off due to the output token limit. " +
+                          "Continue exactly from where you stopped. Do not repeat what you already wrote. " +
+                          "If you were about to write a tool_call, write it now.";
                     string retryDetail = runTranscriptService.BuildRetryDetail(
                         "truncated_response",
                         continuedAnswer ? string.Empty : responseForTranscript,
@@ -79,7 +89,13 @@ namespace TxtAIEditor.Controls
                         retryDetail = Environment.NewLine + Environment.NewLine +
                             "[assistant: response]" + Environment.NewLine + responseForTranscript + retryDetail;
                     }
-                    retryDetail = retainedThinkingTranscriptPart + retryDetail;
+                    string thinkingTranscriptPart = retainedThinkingTranscriptPart;
+                    if (string.IsNullOrEmpty(thinkingTranscriptPart) && continuedReasoning)
+                    {
+                        thinkingTranscriptPart = Environment.NewLine + Environment.NewLine +
+                            AgentThinkingTranscriptFormatter.BuildThinkingSection(streamResult.ThinkingText);
+                    }
+                    retryDetail = thinkingTranscriptPart + retryDetail;
 
                     await uiDispatcher.RunAsync(() =>
                     {
