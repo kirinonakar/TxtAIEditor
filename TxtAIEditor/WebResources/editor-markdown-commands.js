@@ -713,8 +713,69 @@ function escapeMarkdownTableCell(text) {
     return text.replace(/\|/g, '\\|');
 }
 
-// Convert the selected CSV text to a markdown table. The first record becomes
-// the header row, and a selection without any delimiter is left untouched.
+// Split a whitespace separated line into cells. A double quoted value keeps
+// its spaces, so a cell such as "New Tab" stays in one column.
+function splitWhitespaceCells(line) {
+    const text = String(line ?? '');
+    const cells = [];
+    let cell = '';
+    let inQuotes = false;
+    let hasCell = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQuotes) {
+            if (ch === '"') {
+                if (text[i + 1] === '"') {
+                    cell += '"';
+                    i++;
+                } else {
+                    inQuotes = false;
+                }
+            } else {
+                cell += ch;
+            }
+        } else if (ch === '"') {
+            inQuotes = true;
+            hasCell = true;
+        } else if (/\s/.test(ch)) {
+            if (hasCell) {
+                cells.push(cell);
+                cell = '';
+                hasCell = false;
+            }
+        } else {
+            cell += ch;
+            hasCell = true;
+        }
+    }
+    if (hasCell) {
+        cells.push(cell);
+    }
+    return cells;
+}
+
+function hasCsvDelimiter(line) {
+    const text = String(line ?? '');
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '"') {
+            inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+            // Ignore a thousands separator such as 185,529.
+            const previous = text[i - 1] ?? '';
+            const next = text[i + 1] ?? '';
+            if (!(/[0-9]/.test(previous) && /[0-9]/.test(next))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Convert the selected CSV or whitespace separated text to a markdown table.
+// The first record becomes the header row, and a selection without any
+// delimiter is left untouched.
 function convertSelectionToMarkdownTable() {
     const range = activeMarkdownRange();
     if (convertMarkdownTableToCsv(range)) {
@@ -724,10 +785,15 @@ function convertSelectionToMarkdownTable() {
         return;
     }
 
-    const rows = textInRange(range)
+    const selectedLines = textInRange(range)
         .split(/\r?\n/)
-        .filter(line => line.trim().length > 0)
-        .map(parseCsvLine);
+        .filter(line => line.trim().length > 0);
+    // A thousands separator such as 185,529 is not a CSV delimiter, so a
+    // selection with whitespace columns keeps the whitespace split.
+    const usesCsv = selectedLines.some(hasCsvDelimiter);
+    const hasWhitespaceColumns = selectedLines.some(line => splitWhitespaceCells(line).length > 1);
+    const splitLine = !usesCsv && hasWhitespaceColumns ? splitWhitespaceCells : parseCsvLine;
+    const rows = selectedLines.map(line => splitLine(line));
     if (!rows.some(cells => cells.length > 1)) {
         return;
     }
