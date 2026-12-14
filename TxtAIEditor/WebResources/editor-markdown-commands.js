@@ -641,35 +641,36 @@ function cycleMarkdownTable() {
 }
 
 function parseCsvLine(line) {
+    const text = String(line ?? '');
     const cells = [];
-    let currentCell = "";
+    let cell = '';
     let inQuotes = false;
-    
-    for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        
-        if (char === '"') {
-            inQuotes = !inQuotes;
-            currentCell += char;
-        } else if (inQuotes) {
-            currentCell += char;
-        } else {
-            if (char === ' ' || char === ',' || char === '-' || char === ':') {
-                if (currentCell.length > 0) {
-                    cells.push(currentCell);
-                    currentCell = "";
+
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQuotes) {
+            if (ch === '"') {
+                if (text[i + 1] === '"') {
+                    cell += '"';
+                    i++;
+                } else {
+                    inQuotes = false;
                 }
             } else {
-                currentCell += char;
+                cell += ch;
             }
+        } else if (ch === '"') {
+            inQuotes = true;
+        } else if (ch === ',') {
+            cells.push(cell);
+            cell = '';
+        } else {
+            cell += ch;
         }
     }
-    
-    if (currentCell.length > 0) {
-        cells.push(currentCell);
-    }
-    
-    return cells;
+
+    cells.push(cell);
+    return cells.map(value => value.trim());
 }
 
 function escapeCsvField(text) {
@@ -707,6 +708,13 @@ function convertMarkdownTableToCsv(range) {
     return true;
 }
 
+function escapeMarkdownTableCell(text) {
+    // Keep the cell in its column and the row on a single source line.
+    return text.replace(/\|/g, '\\|');
+}
+
+// Convert the selected CSV text to a markdown table. The first record becomes
+// the header row, and a selection without any delimiter is left untouched.
 function convertSelectionToMarkdownTable() {
     const range = activeMarkdownRange();
     if (convertMarkdownTableToCsv(range)) {
@@ -715,51 +723,21 @@ function convertSelectionToMarkdownTable() {
     if (rangeIsCollapsed(range)) {
         return;
     }
-    const selectedText = textInRange(range);
-    const lines = selectedText.split(/\r?\n/);
-    
-    const rows = [];
-    let maxColumns = 0;
-    
-    for (const line of lines) {
-        const protectedLine = line.replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/g, m => m.replace(/-/g, '\uE000'));
-        const cleaned = protectedLine.replace(/^[,:\- ]+|[,:\- ]+$/g, '');
-        if (!cleaned) {
-            continue;
-        }
-        const cells = parseCsvLine(cleaned);
-        rows.push(cells);
-        if (cells.length > maxColumns) {
-            maxColumns = cells.length;
-        }
-    }
-    
-    if (maxColumns === 0) {
+
+    const rows = textInRange(range)
+        .split(/\r?\n/)
+        .filter(line => line.trim().length > 0)
+        .map(parseCsvLine);
+    if (!rows.some(cells => cells.length > 1)) {
         return;
     }
-    
-    const headerCells = Array.from({ length: maxColumns }, () => '');
-    const headerRow = '| ' + headerCells.join(' | ') + ' |';
-    
-    const separatorCells = Array.from({ length: maxColumns }, () => '---');
-    const separatorRow = '| ' + separatorCells.join(' | ') + ' |';
-    
-    const dataRows = rows.map(cells => {
-        const paddedCells = Array.from({ length: maxColumns }, (_, i) => {
-            if (i < cells.length) {
-                let cellText = cells[i].trim();
-                if (cellText.startsWith('"') && cellText.endsWith('"')) {
-                    cellText = cellText.slice(1, -1);
-                }
-                return cellText.replace(/\uE000/g, '-');
-            }
-            return '';
-        });
-        return '| ' + paddedCells.join(' | ') + ' |';
-    });
-    
-    const tableText = [headerRow, separatorRow, ...dataRows].join('\n');
-    
+
+    const columns = Math.max(...rows.map(cells => cells.length));
+    const buildRow = cells => '| ' + Array.from({ length: columns },
+        (_, index) => escapeMarkdownTableCell(cells[index] ?? '')).join(' | ') + ' |';
+    const separatorRow = '| ' + Array.from({ length: columns }, () => '---').join(' | ') + ' |';
+    const tableText = [buildRow(rows[0]), separatorRow, ...rows.slice(1).map(buildRow)].join('\n');
+
     replaceMarkdownRange(range, tableText, 0, tableText.length);
 }
 
