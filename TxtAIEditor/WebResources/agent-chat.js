@@ -1134,7 +1134,7 @@ function cancelVoice() {
 }
 
 voiceButton.addEventListener('click', event => {
-    if (!event.isTrusted || voiceButton.disabled || composing) return;
+    if (!event.isTrusted || voiceButton.disabled) return;
     if (voice) {
         voice.finishing = true;
         showVoiceStatus(voiceLabels.finishing);
@@ -1194,7 +1194,7 @@ function syncComposer() {
         ? false
         : !canSubmit || composerSessionId !== sessionId ||
             pending.has(sessionId) || (!composing && !promptBox.value.trim());
-    voiceButton.disabled = composing || !canSubmit || composerSessionId !== sessionId ||
+    voiceButton.disabled = !canSubmit || composerSessionId !== sessionId ||
         pending.has(sessionId) || !!voice?.finishing;
     const voiceLabel = voice ? voiceLabels.stop : voiceLabels.start;
     if (voiceLabel && voiceButton.getAttribute('aria-label') !== voiceLabel) {
