@@ -22,6 +22,11 @@ namespace TxtAIEditor.Controls
         internal const int MaxDragPoints = 128;
         private const int MaxDragStrokes = 8;
 
+        private static readonly HashSet<string> AutoCaptureToolNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "open_url", "click", "drag", "type_text", "key", "scroll", "navigate", "tab", "find", "focus_window", "open_app"
+        };
+
         private readonly Func<EditorSettings> _settingsProvider;
         private readonly AgentBrowserAccessibilityService _accessibility = new();
         private readonly AgentBrowserCaptureService _captureService;
@@ -34,6 +39,7 @@ namespace TxtAIEditor.Controls
         private string _defaultBrowserExecutablePath = string.Empty;
         private AgentBrowserCapture? _lastCapture;
         private int _snapshotNodeLimit = DefaultAccessibilityNodeLimit;
+        private bool _skipAutoCapture;
 
         public AgentMcpBrowserUseTool(Func<EditorSettings> settingsProvider, Action<LlmMessageAttachment>? addImageAttachment = null)
         {
@@ -75,7 +81,8 @@ namespace TxtAIEditor.Controls
             await _executionGate.WaitAsync(cancellationToken);
             try
             {
-                return alias.ToolName switch
+                _skipAutoCapture = false;
+                string result = alias.ToolName switch
                 {
                     "open_url" => await OpenUrlAsync(arguments, cancellationToken),
                     "status" => await GetStatusAsync(cancellationToken),
@@ -96,6 +103,7 @@ namespace TxtAIEditor.Controls
                     "open_app" => await OpenAppAsync(arguments, cancellationToken),
                     _ => $"MCP tool failed: unknown Browser Use tool: {alias.ToolName}"
                 };
+                return await AppendAutoCaptureResultAsync(alias.ToolName, result, cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -739,6 +747,7 @@ namespace TxtAIEditor.Controls
                 if (after.Frame != null)
                 {
                     _lastCapture = after.Frame;
+                    _skipAutoCapture = true;
                 }
 
                 var windowPaths = paths.Select(path => path.Select(point => (point.X - rect.Left, point.Y - rect.Top)).ToArray()).ToArray();
@@ -1425,6 +1434,62 @@ namespace TxtAIEditor.Controls
             }
 
             return context;
+        }
+
+        private async Task<string> AppendAutoCaptureResultAsync(string toolName, string result, CancellationToken cancellationToken)
+        {
+            if (_skipAutoCapture || !AutoCaptureToolNames.Contains(toolName))
+            {
+                return result;
+            }
+
+            EditorSettings settings = _settingsProvider();
+            if (!settings.BrowserUseAutoCaptureAfterAction)
+            {
+                return result;
+            }
+
+            if (!settings.BrowserUseCaptureEnabled)
+            {
+                return result.TrimEnd() + "\n(Warning: Auto capture after action is enabled, but image capture is disabled in Browser Use settings.)";
+            }
+
+            IntPtr browserWindow = _browserWindow;
+            if (browserWindow == IntPtr.Zero || !IsWindow(browserWindow) || !IsWindowVisible(browserWindow))
+            {
+                return result.TrimEnd() + "\n(Warning: Auto capture after action was skipped because the controlled window is no longer available.)";
+            }
+
+            GetWindowThreadProcessId(browserWindow, out uint processId);
+            if (processId == 0 || processId != _controlledProcessId)
+            {
+                return result.TrimEnd() + "\n(Warning: Auto capture after action was skipped because the controlled window changed.)";
+            }
+
+            try
+            {
+                AgentBrowserCapture capture = await _captureService.CaptureAsync(
+                    browserWindow,
+                    settings.BrowserUseUiaDirectExecution,
+                    cancellationToken);
+                _lastCapture = capture;
+
+                var builder = new StringBuilder(result.TrimEnd());
+                builder.AppendLine();
+                builder.AppendLine(capture.ImageAttached
+                    ? $"auto_capture_after_action: attached ({capture.ImageWidth}x{capture.ImageHeight}, available to the next model call)"
+                    : $"auto_capture_after_action: captured ({capture.ImageWidth}x{capture.ImageHeight}, image not attached)");
+                if (capture.ImageAttached)
+                {
+                    builder.AppendLine("next_action: Inspect the attached screenshot to verify the action result. Do not call capture or capture_target again only to confirm this action.");
+                }
+
+                return builder.ToString().TrimEnd();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return result.TrimEnd() + $"\n(Warning: Auto capture after action failed: {ex.Message})";
+            }
         }
 
         private static List<WindowInfo> EnumerateControllableWindows()

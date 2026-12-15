@@ -3924,6 +3924,9 @@
   <data name="AgentMcpBrowserUseCaptureEnabledLabel" xml:space="preserve">
     <value>이미지 캡처 사용</value>
   </data>
+  <data name="AgentMcpBrowserUseAutoCaptureAfterActionLabel" xml:space="preserve">
+    <value>액션 후 자동 캡처</value>
+  </data>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - 다른 프로그램 조작</value>
   </data>
@@ -3932,6 +3935,9 @@
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
     <value>다른 창에서 작업하는 동안 UIA와 대상 창 메시지로 조작하고, 가려진 창도 캡처합니다. Computer Use에서 그림 그리기처럼 실제 포인터가 필요한 작업은 선택한 창을 전경으로 활성화할 수 있습니다. 앱이 실행되거나 자체 동작으로 포커스를 바꿀 수 있습니다.</value>
+  </data>
+  <data name="AgentMcpBrowserUseAutoCaptureAfterActionInfo" xml:space="preserve">
+    <value>켜면 클릭, 입력, 스크롤 등 각 조작이 끝난 뒤 대상 창을 자동으로 캡처해 도구 결과와 함께 모델에 첨부합니다. 모델이 결과를 확인하려고 캡처를 다시 요청하지 않아도 됩니다. 이미지 캡처를 사용해야 동작합니다.</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>Computer Use를 켜면 Agent가 실행 중인 다른 프로그램 창을 선택하거나 프로그램을 실행하고, 동일한 이미지 캡처·클릭·키 입력 도구로 조작할 수 있습니다.</value>

@@ -171,6 +171,7 @@ namespace TxtAIEditor.Controls
                 {
                     AllowInteraction = browserSettings.BrowserUseAllowInteraction,
                     CaptureEnabled = browserSettings.BrowserUseCaptureEnabled,
+                    AutoCaptureAfterAction = browserSettings.BrowserUseAutoCaptureAfterAction,
                     ComputerUseEnabled = browserSettings.BrowserUseComputerUseEnabled,
                     UiaDirectExecution = browserSettings.BrowserUseUiaDirectExecution
                 });
@@ -181,6 +182,7 @@ namespace TxtAIEditor.Controls
 
                 browserSettings.BrowserUseAllowInteraction = browserInput.AllowInteraction;
                 browserSettings.BrowserUseCaptureEnabled = browserInput.CaptureEnabled;
+                browserSettings.BrowserUseAutoCaptureAfterAction = browserInput.AutoCaptureAfterAction;
                 browserSettings.BrowserUseComputerUseEnabled = browserInput.ComputerUseEnabled;
                 browserSettings.BrowserUseUiaDirectExecution = browserInput.UiaDirectExecution;
                 await _settingsService.SaveSettingsAsync(browserSettings);

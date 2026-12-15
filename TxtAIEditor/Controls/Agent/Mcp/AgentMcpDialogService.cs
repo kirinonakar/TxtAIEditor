@@ -51,6 +51,7 @@ namespace TxtAIEditor.Controls
     {
         public bool AllowInteraction { get; set; } = true;
         public bool CaptureEnabled { get; set; } = true;
+        public bool AutoCaptureAfterAction { get; set; }
         public bool ComputerUseEnabled { get; set; }
         public bool UiaDirectExecution { get; set; }
     }
@@ -357,6 +358,11 @@ namespace TxtAIEditor.Controls
                 Header = _getString("AgentMcpBrowserUseCaptureEnabledLabel", "이미지 캡처 사용"),
                 IsOn = initial.CaptureEnabled
             };
+            var autoCaptureToggle = new ToggleSwitch
+            {
+                Header = _getString("AgentMcpBrowserUseAutoCaptureAfterActionLabel", "액션 후 자동 캡처"),
+                IsOn = initial.AutoCaptureAfterAction
+            };
             var computerUseToggle = new ToggleSwitch
             {
                 Header = _getString("AgentMcpBrowserUseComputerUseEnabledLabel", "Computer Use - 다른 프로그램 조작"),
@@ -370,12 +376,16 @@ namespace TxtAIEditor.Controls
 
             var stack = new StackPanel { Spacing = 12, Width = 460 };
             stack.Children.Add(captureToggle);
+            stack.Children.Add(autoCaptureToggle);
             stack.Children.Add(interactionToggle);
             stack.Children.Add(computerUseToggle);
             stack.Children.Add(uiaDirectToggle);
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseUiaDirectInfo",
                 "다른 창에서 작업하는 동안 UIA와 대상 창 메시지로 조작하고, 가려진 창도 캡처합니다. Computer Use에서 그림 그리기처럼 실제 포인터가 필요한 작업은 선택한 창을 전경으로 활성화할 수 있습니다. 앱이 실행되거나 자체 동작으로 포커스를 바꿀 수 있습니다.")));
+            stack.Children.Add(CreateInfoText(_getString(
+                "AgentMcpBrowserUseAutoCaptureAfterActionInfo",
+                "켜면 클릭, 입력, 스크롤 등 각 조작이 끝난 뒤 대상 창을 자동으로 캡처해 도구 결과와 함께 모델에 첨부합니다. 모델이 결과를 확인하려고 캡처를 다시 요청하지 않아도 됩니다. 이미지 캡처를 사용해야 동작합니다.")));
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseSettingsInfo",
                 "상태 확인과 페이지 텍스트 읽기는 입력 허용 설정과 관계없이 사용할 수 있습니다.")));
@@ -404,6 +414,7 @@ namespace TxtAIEditor.Controls
             {
                 AllowInteraction = interactionToggle.IsOn,
                 CaptureEnabled = captureToggle.IsOn,
+                AutoCaptureAfterAction = autoCaptureToggle.IsOn,
                 ComputerUseEnabled = computerUseToggle.IsOn,
                 UiaDirectExecution = uiaDirectToggle.IsOn
             };

@@ -3882,6 +3882,9 @@
   <data name="AgentMcpBrowserUseCaptureEnabledLabel" xml:space="preserve">
     <value>使用影像擷取</value>
   </data>
+  <data name="AgentMcpBrowserUseAutoCaptureAfterActionLabel" xml:space="preserve">
+    <value>操作後自動擷取</value>
+  </data>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - 控制其他應用程式</value>
   </data>
@@ -3890,6 +3893,9 @@
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
     <value>在其他視窗工作時，可透過 UIA 和視窗訊息操作目標。目標被遮擋時也能擷取畫面。繪圖等需要使用實際指標的操作可透過 Computer Use 啟用選取的視窗。目標應用程式在啟動或執行自身動作時可能改變焦點。</value>
+  </data>
+  <data name="AgentMcpBrowserUseAutoCaptureAfterActionInfo" xml:space="preserve">
+    <value>啟用後，每次點擊、輸入、捲動等操作完成後，會自動擷取目標視窗並隨工具結果一併附加給模型。模型無須再次要求擷取即可確認結果。需要啟用影像擷取。</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>啟用 Computer Use 後，Agent 可以選擇其他已開啟的應用程式視窗或啟動程式，並使用相同的影像擷取、點擊和鍵盤工具進行控制。</value>

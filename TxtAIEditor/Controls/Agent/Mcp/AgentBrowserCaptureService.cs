@@ -82,6 +82,7 @@ namespace TxtAIEditor.Controls
             }
 
             string imagePath = string.Empty;
+            bool imageAttached = false;
             if (attach)
             {
                 string captureDirectory = Path.Combine(Path.GetTempPath(), "TxtAIEditor", "BrowserUse");
@@ -89,13 +90,14 @@ namespace TxtAIEditor.Controls
                 imagePath = Path.Combine(captureDirectory, $"browser-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png");
                 await SavePngAsync(imagePath, MaxCaptureDimension, MaxCaptureDimension, paddedPixels, cancellationToken);
                 CleanupOldCaptures(captureDirectory);
-                await AttachImageAsync(imagePath, cancellationToken);
+                imageAttached = await AttachImageAsync(imagePath, cancellationToken);
             }
 
             return new AgentBrowserCapture
             {
                 Window = window,
                 ImagePath = imagePath,
+                ImageAttached = imageAttached,
                 PixelData = paddedPixels,
                 ImageWidth = MaxCaptureDimension,
                 ImageHeight = MaxCaptureDimension,
@@ -548,6 +550,7 @@ namespace TxtAIEditor.Controls
     {
         public IntPtr Window { get; set; }
         public string ImagePath { get; set; } = string.Empty;
+        public bool ImageAttached { get; set; }
         public byte[] PixelData { get; set; } = Array.Empty<byte>();
         public int ImageWidth { get; set; }
         public int ImageHeight { get; set; }

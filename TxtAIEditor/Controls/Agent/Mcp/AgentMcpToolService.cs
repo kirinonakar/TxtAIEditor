@@ -94,6 +94,10 @@ namespace TxtAIEditor.Controls
                 {
                     builder.AppendLine("Capture is disabled. Use accessibility refs.");
                 }
+                else if (_settingsService.CurrentSettings.BrowserUseAutoCaptureAfterAction)
+                {
+                    builder.AppendLine("Auto capture after action is enabled. Each action result includes an attached screenshot of the target window taken after the action. Inspect that screenshot to verify results instead of calling capture or capture_target again only for confirmation.");
+                }
                 builder.AppendLine();
             }
 

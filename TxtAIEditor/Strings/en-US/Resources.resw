@@ -3924,6 +3924,9 @@ Plan: {0}</value>
   <data name="AgentMcpBrowserUseCaptureEnabledLabel" xml:space="preserve">
     <value>Use image capture</value>
   </data>
+  <data name="AgentMcpBrowserUseAutoCaptureAfterActionLabel" xml:space="preserve">
+    <value>Auto-capture after actions</value>
+  </data>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - control other apps</value>
   </data>
@@ -3932,6 +3935,9 @@ Plan: {0}</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
     <value>Use UIA and window messages while you work in another window. Capture works even when another window covers the target. Computer Use can activate the selected window for actions that need the real pointer, such as drawing. The target app may take focus when launched or during its own actions.</value>
+  </data>
+  <data name="AgentMcpBrowserUseAutoCaptureAfterActionInfo" xml:space="preserve">
+    <value>When enabled, the target window is captured after each click, input, scroll, or other action and attached to the returned tool result for the model. The model can inspect the result without requesting another capture. Requires image capture.</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>When Computer Use is enabled, the Agent can select other open application windows or launch a program and control it with the same image capture, click, and keyboard tools.</value>

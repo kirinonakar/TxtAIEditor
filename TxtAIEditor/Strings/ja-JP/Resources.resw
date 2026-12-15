@@ -3882,6 +3882,9 @@
   <data name="AgentMcpBrowserUseCaptureEnabledLabel" xml:space="preserve">
     <value>画像キャプチャを使用</value>
   </data>
+  <data name="AgentMcpBrowserUseAutoCaptureAfterActionLabel" xml:space="preserve">
+    <value>操作後の自動キャプチャ</value>
+  </data>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - 他のアプリを操作</value>
   </data>
@@ -3890,6 +3893,9 @@
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
     <value>別のウィンドウで作業中に、UIA とウィンドウメッセージで対象を操作します。他のウィンドウに隠れていてもキャプチャできます。描画など実際のポインターが必要な操作では、Computer Use で選択したウィンドウを前面にできます。対象アプリが起動時や動作中にフォーカスを変更する場合があります。</value>
+  </data>
+  <data name="AgentMcpBrowserUseAutoCaptureAfterActionInfo" xml:space="preserve">
+    <value>有効にすると、クリック、入力、スクロールなどの操作後にターゲット ウィンドウを自動でキャプチャし、ツール結果に添付してモデルに渡します。モデルは結果を確認するためにキャプチャを再要求する必要がありません。画像キャプチャを有効にする必要があります。</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>Computer Use を有効にすると、Agent は開いている別のアプリケーションウィンドウを選択したり、プログラムを起動したりして、同じ画像キャプチャ、クリック、キー入力ツールで操作できます。</value>
