@@ -218,6 +218,58 @@ function previewLinkAttributes(target) {
     return ' target="_blank" rel="noreferrer"';
 }
 
+// Bare URLs in prose become links only where the caller opts in, so editor and
+// preview rendering keep treating plain text as plain text.
+const bareUrlPattern = /\bhttps?:\/\/[^\s<>"'`\u0001\u0002]+/gi;
+const bareUrlCloseOpeners = { ')': '(', ']': '[', '}': '{' };
+
+function trimBareUrlPunctuation(url) {
+    let trimmed = String(url || '');
+    while (trimmed.length > 0) {
+        const last = trimmed[trimmed.length - 1];
+        if (/[.,;:!?]/.test(last)) {
+            trimmed = trimmed.slice(0, -1);
+            continue;
+        }
+        const opener = bareUrlCloseOpeners[last];
+        if (opener && trimmed.split(last).length > trimmed.split(opener).length) {
+            trimmed = trimmed.slice(0, -1);
+            continue;
+        }
+        break;
+    }
+    return trimmed;
+}
+
+function linkifyBareUrls(text, stash) {
+    // Markdown links are masked first so their targets are never autolinked.
+    const markdownLinks = [];
+    let out = String(text ?? '').replace(/\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g, (match, label, target) => {
+        if (previewLinkAttributes(target) === null) return match;
+        markdownLinks.push(match);
+        return `\u0002${markdownLinks.length - 1}\u0002`;
+    });
+    const anchor = value => {
+        const attributes = previewLinkAttributes(value);
+        if (attributes === null) return null;
+        return `<a href="${escapeAttribute(value)}"${attributes}>${escapeHtml(value)}</a>`;
+    };
+    out = out.replace(/<(https?:\/\/[^\s<>]+)>/gi, (match, url) => {
+        const html = anchor(url);
+        return html === null ? match : stash(html);
+    });
+    out = out.replace(bareUrlPattern, match => {
+        const url = trimBareUrlPunctuation(match);
+        if (!/^https?:\/\/[^\s/?#]+/i.test(url)) return match;
+        const html = anchor(url);
+        return html === null ? match : `${stash(html)}${match.slice(url.length)}`;
+    });
+    markdownLinks.forEach((link, index) => {
+        out = out.split(`\u0002${index}\u0002`).join(link);
+    });
+    return out;
+}
+
 function resolvePreviewResourceUrl(value, options = {}) {
     const raw = String(value || '').trim();
     const baseHref = options.baseHref || '';
@@ -506,6 +558,7 @@ function inlineMarkdown(text, options = {}) {
     }
     // Block parsing has already treated an escaped list marker as plain text.
     out = out.replace(/^([ \t]*\d+)\\([.)])(?=[ \t])/, '$1$2');
+    if (options.autolinkBareUrls) out = linkifyBareUrls(out, stash);
     out = escapeHtml(out);
     // Preserve Markdown-escaped angle brackets as visible text, while keeping
     // them HTML-escaped so tags and autolinks cannot be created.

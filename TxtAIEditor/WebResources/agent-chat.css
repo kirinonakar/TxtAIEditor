@@ -177,7 +177,8 @@ body {
 .assistant h2 { font-size: 1.33em; }
 .assistant h3 { font-size: 1.17em; }
 .assistant ul, .assistant ol { padding-inline-start: 1.55em; }
-.assistant a { color: var(--link); }
+.assistant a { color: var(--link); cursor: pointer; text-decoration: none; }
+.assistant a:hover, .assistant a:focus-visible { text-decoration: underline; }
 .assistant img { max-width: 100%; height: auto; }
 .assistant hr { border: 0; border-top: 1px solid var(--line); }
 
