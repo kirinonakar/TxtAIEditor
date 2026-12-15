@@ -67,6 +67,7 @@ namespace TxtAIEditor.Controls
         private bool? _lastUseSubagents;
         private bool? _lastPlanningModeEnabled;
         private bool? _lastSubagentsEnabled;
+        private bool? _lastVoiceLive;
         private int? _lastContextPercent;
         private string? _lastContextText;
         private string? _lastLlmOptionsSignature;
@@ -422,6 +423,7 @@ namespace TxtAIEditor.Controls
                             voiceStop = _getString("AgentChatVoiceStop", "음성 입력 중지"),
                             voiceConnecting = _getString("AgentChatVoiceConnecting", "Gemini에 연결 중…"),
                             voiceListening = _getString("AgentChatVoiceListening", "듣고 있습니다. 마이크를 다시 누르면 종료됩니다."),
+                            voiceListeningLive = _getString("AgentChatVoiceListeningLive", "듣고 있습니다. 2초 무음이면 자동 전송됩니다. 마이크를 누르면 종료됩니다."),
                             voiceFinishing = _getString("AgentChatVoiceFinishing", "음성 입력 마무리 중…"),
                             stop = _getString("AgentStopButton", "중단"),
                             clear = _getString("AgentChatClearPrompt", "입력 지우기"),
@@ -1210,8 +1212,11 @@ namespace TxtAIEditor.Controls
             bool useSubagents = _pane.UseSubagents;
             bool planningModeEnabled = _pane.PlanningModeEnabled;
             bool subagentsEnabled = _pane.SubagentsEnabled;
+            var settings = _settings.CurrentSettings;
+            bool voiceLive = settings.BrowserUseVoiceInputLive && settings.BrowserUseComputerUseEnabled;
             if (_lastPlanningMode == planningMode && _lastUseSubagents == useSubagents &&
-                _lastPlanningModeEnabled == planningModeEnabled && _lastSubagentsEnabled == subagentsEnabled)
+                _lastPlanningModeEnabled == planningModeEnabled && _lastSubagentsEnabled == subagentsEnabled &&
+                _lastVoiceLive == voiceLive)
             {
                 return;
             }
@@ -1220,7 +1225,8 @@ namespace TxtAIEditor.Controls
             _lastUseSubagents = useSubagents;
             _lastPlanningModeEnabled = planningModeEnabled;
             _lastSubagentsEnabled = subagentsEnabled;
-            Post(new { action = "composerState", planningMode, useSubagents, planningModeEnabled, subagentsEnabled });
+            _lastVoiceLive = voiceLive;
+            Post(new { action = "composerState", planningMode, useSubagents, planningModeEnabled, subagentsEnabled, voiceLive });
         }
 
         private void RefreshContextUsage()
@@ -1358,6 +1364,7 @@ namespace TxtAIEditor.Controls
             _lastUseSubagents = null;
             _lastPlanningModeEnabled = null;
             _lastSubagentsEnabled = null;
+            _lastVoiceLive = null;
             _lastContextPercent = null;
             _lastContextText = null;
             _lastLlmOptionsSignature = null;

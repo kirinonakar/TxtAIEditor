@@ -2755,6 +2755,9 @@ Plan: {0}</value>
   <data name="AgentChatVoiceListening" xml:space="preserve">
     <value>Listening. Press the microphone again to stop.</value>
   </data>
+  <data name="AgentChatVoiceListeningLive" xml:space="preserve">
+    <value>Listening. Sends automatically after 2 seconds of silence. Press the microphone to stop.</value>
+  </data>
   <data name="AgentChatVoiceFinishing" xml:space="preserve">
     <value>Finishing transcription…</value>
   </data>
@@ -3930,20 +3933,26 @@ Plan: {0}</value>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - control other apps</value>
   </data>
+  <data name="AgentMcpBrowserUseVoiceInputLiveLabel" xml:space="preserve">
+    <value>Voice Input Live - send after 2 seconds of silence</value>
+  </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
     <value>UIA background execution</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
-    <value>Use UIA and window messages while you work in another window. Capture works even when another window covers the target. Computer Use can activate the selected window for actions that need the real pointer, such as drawing. The target app may take focus when launched or during its own actions.</value>
+    <value>Controls the target through UIA while you work in another window, even when it is covered. Actions that need the real pointer activate the target window.</value>
   </data>
   <data name="AgentMcpBrowserUseAutoCaptureAfterActionInfo" xml:space="preserve">
-    <value>When enabled, the target window is captured after each click, input, scroll, or other action and attached to the returned tool result for the model. The model can inspect the result without requesting another capture. Requires image capture.</value>
+    <value>Captures the target window after each action and attaches it to the tool result. Requires image capture.</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
-    <value>When Computer Use is enabled, the Agent can select other open application windows or launch a program and control it with the same image capture, click, and keyboard tools.</value>
+    <value>Lets the Agent select or launch other app windows and control them with the same capture, click, and keyboard tools.</value>
+  </data>
+  <data name="AgentMcpBrowserUseVoiceInputLiveInfo" xml:space="preserve">
+    <value>While Computer Use is on, the prompt is sent automatically 2 seconds after you stop speaking. Voice input stays on after sending; press the microphone to stop.</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
-    <value>Status checks and page-text reading are available regardless of the input permission setting.</value>
+    <value>Status checks and text reading work regardless of the input permission.</value>
   </data>
   <data name="AgentMcpBuiltInLockedTooltip" xml:space="preserve">
     <value>Built-in plugins cannot be edited or deleted.</value>

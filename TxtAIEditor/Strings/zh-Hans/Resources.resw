@@ -2755,6 +2755,9 @@
   <data name="AgentChatVoiceListening" xml:space="preserve">
     <value>正在聆听。再次点击麦克风即可停止。</value>
   </data>
+  <data name="AgentChatVoiceListeningLive" xml:space="preserve">
+    <value>正在聆听。静音 2 秒后自动发送。点击麦克风即可停止。</value>
+  </data>
   <data name="AgentChatVoiceFinishing" xml:space="preserve">
     <value>正在完成语音转写…</value>
   </data>
@@ -3888,20 +3891,26 @@
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - 控制其他应用</value>
   </data>
+  <data name="AgentMcpBrowserUseVoiceInputLiveLabel" xml:space="preserve">
+    <value>Voice Input Live - 静音 2 秒后自动发送</value>
+  </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
     <value>UIA 后台执行</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectInfo" xml:space="preserve">
-    <value>在其他窗口工作时，通过 UIA 和窗口消息操作目标。目标被遮挡时也可截图。绘图等需要使用实际指针的操作可通过 Computer Use 激活选定的窗口。目标应用在启动或执行自身操作时可能更改焦点。</value>
+    <value>在其他窗口工作时通过 UIA 操作目标，被遮挡时也可截图。需要实际指针的操作会激活目标窗口。</value>
   </data>
   <data name="AgentMcpBrowserUseAutoCaptureAfterActionInfo" xml:space="preserve">
-    <value>启用后，每次点击、输入、滚动等操作完成后，会自动截取目标窗口并随工具结果一起附加给模型。模型无需再次请求截图即可确认结果。需要启用图像捕获。</value>
+    <value>每次操作后自动截取目标窗口并附加到工具结果。需要启用图像捕获。</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
-    <value>启用 Computer Use 后，Agent 可以选择其他已打开的应用程序窗口或启动程序，并使用相同的图像捕获、点击和键盘工具进行控制。</value>
+    <value>让 Agent 选择或启动其他应用窗口，并用截图、点击和键盘工具进行操作。</value>
+  </data>
+  <data name="AgentMcpBrowserUseVoiceInputLiveInfo" xml:space="preserve">
+    <value>Computer Use 开启时，停止说话 2 秒后会自动发送输入。发送后语音输入保持开启，点击麦克风按钮即可停止。</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
-    <value>无论是否允许输入，均可检查状态和读取页面文本。</value>
+    <value>状态检查和文本读取不受输入权限影响。</value>
   </data>
   <data name="AgentMcpBuiltInLockedTooltip" xml:space="preserve">
     <value>内置插件无法编辑或删除。</value>

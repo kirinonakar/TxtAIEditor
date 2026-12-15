@@ -132,6 +132,7 @@ namespace TxtAIEditor.Core.Models
         public bool BrowserUseCaptureEnabled { get; set; } = false;
         public bool BrowserUseAutoCaptureAfterAction { get; set; } = false;
         public bool BrowserUseComputerUseEnabled { get; set; } = true;
+        public bool BrowserUseVoiceInputLive { get; set; } = false;
         public bool BrowserUseUiaDirectExecution { get; set; } = true;
 
         // Git Config

@@ -53,6 +53,7 @@ namespace TxtAIEditor.Controls
         public bool CaptureEnabled { get; set; } = true;
         public bool AutoCaptureAfterAction { get; set; }
         public bool ComputerUseEnabled { get; set; }
+        public bool VoiceInputLive { get; set; }
         public bool UiaDirectExecution { get; set; }
     }
 
@@ -368,6 +369,11 @@ namespace TxtAIEditor.Controls
                 Header = _getString("AgentMcpBrowserUseComputerUseEnabledLabel", "Computer Use - 다른 프로그램 조작"),
                 IsOn = initial.ComputerUseEnabled
             };
+            var voiceInputLiveToggle = new ToggleSwitch
+            {
+                Header = _getString("AgentMcpBrowserUseVoiceInputLiveLabel", "Voice Input Live - 무음 2초 후 자동 전송"),
+                IsOn = initial.VoiceInputLive
+            };
             var uiaDirectToggle = new ToggleSwitch
             {
                 Header = _getString("AgentMcpBrowserUseUiaDirectLabel", "UIA 백그라운드 실행"),
@@ -379,19 +385,23 @@ namespace TxtAIEditor.Controls
             stack.Children.Add(autoCaptureToggle);
             stack.Children.Add(interactionToggle);
             stack.Children.Add(computerUseToggle);
+            stack.Children.Add(voiceInputLiveToggle);
             stack.Children.Add(uiaDirectToggle);
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseUiaDirectInfo",
-                "다른 창에서 작업하는 동안 UIA와 대상 창 메시지로 조작하고, 가려진 창도 캡처합니다. Computer Use에서 그림 그리기처럼 실제 포인터가 필요한 작업은 선택한 창을 전경으로 활성화할 수 있습니다. 앱이 실행되거나 자체 동작으로 포커스를 바꿀 수 있습니다.")));
+                "다른 창에서 작업하는 동안 UIA로 조작하고 가려진 창도 캡처합니다. 실제 포인터가 필요한 작업은 대상 창을 전경으로 활성화합니다.")));
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseAutoCaptureAfterActionInfo",
-                "켜면 클릭, 입력, 스크롤 등 각 조작이 끝난 뒤 대상 창을 자동으로 캡처해 도구 결과와 함께 모델에 첨부합니다. 모델이 결과를 확인하려고 캡처를 다시 요청하지 않아도 됩니다. 이미지 캡처를 사용해야 동작합니다.")));
+                "각 조작이 끝나면 대상 창을 자동 캡처해 도구 결과에 첨부합니다. 이미지 캡처가 필요합니다.")));
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseSettingsInfo",
-                "상태 확인과 페이지 텍스트 읽기는 입력 허용 설정과 관계없이 사용할 수 있습니다.")));
+                "상태 확인과 텍스트 읽기는 입력 허용과 관계없이 사용할 수 있습니다.")));
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseComputerUseInfo",
-                "Computer Use를 켜면 Agent가 실행 중인 다른 프로그램 창을 선택하거나 프로그램을 실행하고, 동일한 이미지 캡처·클릭·키 입력 도구로 조작할 수 있습니다.")));
+                "Agent가 다른 프로그램 창을 선택하거나 실행해 캡처·클릭·키 입력으로 조작합니다.")));
+            stack.Children.Add(CreateInfoText(_getString(
+                "AgentMcpBrowserUseVoiceInputLiveInfo",
+                "Computer Use가 켜져 있을 때 말을 멈추고 2초가 지나면 자동으로 전송합니다. 전송 후에도 음성 입력은 계속 켜지며, 마이크 버튼으로 직접 끌 수 있습니다.")));
 
             var dialog = new ContentDialog
             {
@@ -416,6 +426,7 @@ namespace TxtAIEditor.Controls
                 CaptureEnabled = captureToggle.IsOn,
                 AutoCaptureAfterAction = autoCaptureToggle.IsOn,
                 ComputerUseEnabled = computerUseToggle.IsOn,
+                VoiceInputLive = voiceInputLiveToggle.IsOn,
                 UiaDirectExecution = uiaDirectToggle.IsOn
             };
         }

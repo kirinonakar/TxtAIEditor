@@ -173,6 +173,7 @@ namespace TxtAIEditor.Controls
                     CaptureEnabled = browserSettings.BrowserUseCaptureEnabled,
                     AutoCaptureAfterAction = browserSettings.BrowserUseAutoCaptureAfterAction,
                     ComputerUseEnabled = browserSettings.BrowserUseComputerUseEnabled,
+                    VoiceInputLive = browserSettings.BrowserUseVoiceInputLive,
                     UiaDirectExecution = browserSettings.BrowserUseUiaDirectExecution
                 });
                 if (browserInput == null)
@@ -184,6 +185,7 @@ namespace TxtAIEditor.Controls
                 browserSettings.BrowserUseCaptureEnabled = browserInput.CaptureEnabled;
                 browserSettings.BrowserUseAutoCaptureAfterAction = browserInput.AutoCaptureAfterAction;
                 browserSettings.BrowserUseComputerUseEnabled = browserInput.ComputerUseEnabled;
+                browserSettings.BrowserUseVoiceInputLive = browserInput.VoiceInputLive;
                 browserSettings.BrowserUseUiaDirectExecution = browserInput.UiaDirectExecution;
                 await _settingsService.SaveSettingsAsync(browserSettings);
                 RebuildAliases();

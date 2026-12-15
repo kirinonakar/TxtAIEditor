@@ -217,6 +217,10 @@ let stopLabel = '';
 let composing = false;
 let voice = null;
 let voiceLabels = {};
+// Voice Input Live keeps the microphone open and submits each utterance after a short silence.
+let voiceLive = false;
+let voiceLiveTimer = 0;
+const voiceLiveSilenceMs = 2000;
 let promptFocusRevision = 0;
 let followOutput = true;
 let theme = '';
@@ -1183,8 +1187,48 @@ function showVoiceStatus(text = '', listening = false) {
     voiceStatus.dataset.listening = String(listening);
 }
 
+function clearVoiceLiveTimer() {
+    if (!voiceLiveTimer) return;
+    clearTimeout(voiceLiveTimer);
+    voiceLiveTimer = 0;
+}
+
+function voiceListeningLabel() {
+    return voiceLive && voiceLabels.listeningLive ? voiceLabels.listeningLive : voiceLabels.listening;
+}
+
+function setVoiceLive(enabled) {
+    if (voiceLive === enabled) return;
+    voiceLive = enabled;
+    if (!enabled) {
+        clearVoiceLiveTimer();
+    } else if (voice && !voice.finishing && voiceStatus.dataset.listening === 'true') {
+        showVoiceStatus(voiceListeningLabel(), true);
+    }
+}
+
+// Restart the silence window on every transcript so a pause ends the utterance.
+function scheduleVoiceLiveSubmit() {
+    clearVoiceLiveTimer();
+    if (!voiceLive || !voice || voice.finishing) return;
+    voiceLiveTimer = setTimeout(submitVoiceLivePrompt, voiceLiveSilenceMs);
+}
+
+function submitVoiceLivePrompt() {
+    voiceLiveTimer = 0;
+    if (!voiceLive || !voice || voice.finishing || !promptBox.value.trim()) return;
+    if (pending.has(sessionId) || composing) {
+        // The previous prompt is still being accepted; send the next one right after.
+        voiceLiveTimer = setTimeout(submitVoiceLivePrompt, 300);
+        return;
+    }
+    if (!canSubmit || composerSessionId !== sessionId || promptBox.disabled) return;
+    composer.requestSubmit();
+}
+
 function cancelVoice() {
     if (voice) host.postMessage({ action: 'voiceCancel', requestId: voice.requestId });
+    clearVoiceLiveTimer();
     voice = null;
     if (!voiceStatus.hidden) showVoiceStatus();
 }
@@ -1223,6 +1267,7 @@ function applyVoiceText(data) {
     if (data.final) voice.start = voice.end;
     drafts.set(composerSessionId, promptBox.value);
     syncComposer();
+    scheduleVoiceLiveSubmit();
 }
 
 function syncComposer() {
@@ -1994,10 +2039,17 @@ composer.addEventListener('submit', event => {
     }
     if (sendButton.disabled || composing || !promptBox.value.trim()) return;
     const prompt = promptBox.value;
-    if (voice) cancelVoice();
+    // Voice Input Live keeps the microphone open so the next utterance becomes the next prompt.
+    const keepVoice = !!voice && !voice.finishing && voiceLive;
+    if (voice && !keepVoice) cancelVoice();
     pending.set(sessionId, prompt);
     followOutput = true;
     host.postMessage({ action: 'submit', sessionId, prompt });
+    if (keepVoice) {
+        drafts.delete(sessionId);
+        promptBox.value = '';
+        voice.start = voice.end = 0;
+    }
     syncComposer();
 });
 
@@ -2037,13 +2089,14 @@ window.addEventListener('drop', event => {
 host.addEventListener('message', ({ data }) => {
     switch (data.action) {
         case 'voiceListening':
-            if (voice && voice.requestId === data.requestId && !voice.finishing) showVoiceStatus(voiceLabels.listening, true);
+            if (voice && voice.requestId === data.requestId && !voice.finishing) showVoiceStatus(voiceListeningLabel(), true);
             break;
         case 'voiceText':
             if (voice && voice.requestId === data.requestId) applyVoiceText(data);
             break;
         case 'voiceEnd':
             if (voice && voice.requestId === data.requestId) {
+                clearVoiceLiveTimer();
                 voice = null;
                 showVoiceStatus(data.error ?? '');
                 syncComposer();
@@ -2079,7 +2132,8 @@ host.addEventListener('message', ({ data }) => {
             sendLabel = data.send;
             voiceLabels = {
                 start: data.voiceStart, stop: data.voiceStop, connecting: data.voiceConnecting,
-                listening: data.voiceListening, finishing: data.voiceFinishing
+                listening: data.voiceListening, listeningLive: data.voiceListeningLive,
+                finishing: data.voiceFinishing
             };
             stopLabel = data.stop;
             sendButton.setAttribute('aria-label', data.send);
@@ -2171,6 +2225,7 @@ host.addEventListener('message', ({ data }) => {
             setMenuToggleState(menuPlanningButton, data.planningMode === true, data.planningEnabled !== false);
             setMenuToggleState(menuSubagentsButton, data.useSubagents === true, data.subagentsEnabled !== false);
             showModeChips(data.planningMode === true, data.useSubagents === true);
+            setVoiceLive(data.voiceLive === true);
             if (!composerMenu.hidden) positionComposerMenu();
             break;
         case 'llmOptions':
@@ -2226,6 +2281,12 @@ host.addEventListener('message', ({ data }) => {
                 (!composing || composerSessionId !== data.sessionId)) {
                 drafts.delete(data.sessionId);
                 if (composerSessionId === data.sessionId) promptBox.value = '';
+            } else if (!data.accepted && sent && composerSessionId === data.sessionId &&
+                promptBox.value.length === 0) {
+                // Live voice input cleared the composer before the host answered; restore the prompt.
+                drafts.set(data.sessionId, sent);
+                promptBox.value = sent;
+                if (voice) voice.start = voice.end = sent.length;
             }
             syncComposer();
             break;

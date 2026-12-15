@@ -471,6 +471,7 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
             ? lineElementFromEvent(event) || document.activeElement?.closest?.('.line-text') : null;
         const markdownListTab = listTabElement && state.inlineLivePreviewEnabled && !earlyCtrl && !event.altKey &&
             !imeController.isComposing && !isHangulImeKeyEvent(event) &&
+            !(autocompleteState.isOpen && state.autocompleteOnTab) &&
             (['markdown', 'md'].includes(state.language) || usesMarkdownPreviewEditing(state)) &&
             !['code', 'code-empty'].includes(listTabElement.dataset.markdownPreviewLine) &&
             !listTabElement.closest('.live-preview-source-code, .live-preview-source-math') &&
