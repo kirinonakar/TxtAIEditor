@@ -828,6 +828,9 @@ body {
     background: var(--card);
 }
 
+/* The collapse button hides the sidebar so the conversation can use the full width. */
+body.turn-panel-collapsed .turn-panel { display: none; }
+
 .turn-section {
     display: flex;
     flex-direction: column;
@@ -892,8 +895,66 @@ body {
     transition: stroke-dashoffset .25s ease;
 }
 
-#copy-all { flex-shrink: 0; margin: 0; padding-inline: 5px; white-space: nowrap; }
-#copy-all-icon { display: none; }
+#copy-all {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    font-size: 1rem;
+    line-height: 1;
+}
+#copy-all-text { display: none; }
+#copy-all-icon { display: inline; }
+
+.turn-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.turn-panel-toggle {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.turn-panel-toggle-icon {
+    font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+    line-height: 1;
+}
+
+.turn-panel-actions {
+    display: none;
+    position: fixed;
+    top: 12px;
+    inset-inline-end: 12px;
+    z-index: 15;
+    gap: 4px;
+}
+
+body.turn-panel-collapsed .turn-panel-actions { display: flex; }
+
+.turn-panel-action {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    background: var(--card);
+    font-size: 1rem;
+    line-height: 1;
+}
+
 .session-actions {
     display: flex;
     gap: 4px;
@@ -986,8 +1047,6 @@ body {
     .session-section .turn-header { flex-wrap: wrap; }
     #turn-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .turn-section:first-child .turn-header { justify-content: center; }
-    #copy-all-text { display: none; }
-    #copy-all-icon { display: inline; font-size: 1rem; }
     .turn-link { display: flex; justify-content: center; padding-inline: 2px; }
     .turn-excerpt { display: none; }
     .session-name {

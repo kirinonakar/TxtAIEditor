@@ -16,6 +16,14 @@ const closeAllSessionsButton = document.getElementById('close-all-sessions');
 const copyAllButton = document.getElementById('copy-all');
 const copyAllText = document.getElementById('copy-all-text');
 const copyAllIcon = document.getElementById('copy-all-icon');
+const turnPanel = document.querySelector('.turn-panel');
+const turnPanelToggle = document.getElementById('turn-panel-toggle');
+const turnPanelToggleIcon = document.getElementById('turn-panel-toggle-icon');
+const turnPanelNewSession = document.getElementById('turn-panel-new-session');
+const turnPanelCopyAll = document.getElementById('turn-panel-copy-all');
+const turnPanelCopyAllIcon = document.getElementById('turn-panel-copy-all-icon');
+const turnPanelExpand = document.getElementById('turn-panel-expand');
+const turnPanelCollapsedKey = 'txtai.agentChat.turnPanel.collapsed';
 const composer = document.getElementById('composer');
 const promptBox = document.getElementById('prompt');
 const voiceButton = document.getElementById('voice');
@@ -222,6 +230,9 @@ let copyLabel = '';
 let copiedLabel = '';
 let copyFailedLabel = '';
 let copyAllLabel = '';
+let turnPanelCollapseLabel = '';
+let turnPanelExpandLabel = '';
+let turnPanelCollapsed = false;
 let branchLabel = '';
 let userRoleLabel = '';
 let assistantRoleLabel = '';
@@ -909,10 +920,49 @@ function showSessions(items) {
 function setCopyAllLabel(label, icon = '⧉') {
     copyAllText.textContent = label;
     copyAllIcon.textContent = icon;
+    turnPanelCopyAllIcon.textContent = icon;
     copyAllButton.setAttribute('aria-label', label);
+    setTooltip(copyAllButton, label);
+    turnPanelCopyAll.setAttribute('aria-label', label);
+    setTooltip(turnPanelCopyAll, label);
 }
 
-copyAllButton.addEventListener('click', () => {
+function syncTurnPanelToggle() {
+    const toggleLabel = turnPanelCollapsed ? turnPanelExpandLabel : turnPanelCollapseLabel;
+    turnPanelToggle.setAttribute('aria-expanded', turnPanelCollapsed ? 'false' : 'true');
+    turnPanelToggle.setAttribute('aria-label', toggleLabel);
+    setTooltip(turnPanelToggle, toggleLabel);
+    turnPanelToggleIcon.textContent = turnPanelCollapsed ? '\uE76B' : '\uE76C';
+    turnPanelExpand.setAttribute('aria-label', turnPanelExpandLabel);
+    setTooltip(turnPanelExpand, turnPanelExpandLabel);
+}
+
+function setTurnPanelCollapsed(collapsed) {
+    turnPanelCollapsed = collapsed;
+    document.body.classList.toggle('turn-panel-collapsed', turnPanelCollapsed);
+    syncTurnPanelToggle();
+}
+
+function toggleTurnPanel(collapsed) {
+    setTurnPanelCollapsed(collapsed);
+    try {
+        localStorage.setItem(turnPanelCollapsedKey, turnPanelCollapsed ? '1' : '0');
+    } catch {
+        // Storage can be unavailable; the collapsed state then only lasts for the page.
+    }
+}
+
+turnPanelToggle.addEventListener('click', () => toggleTurnPanel(!turnPanelCollapsed));
+turnPanelExpand.addEventListener('click', () => toggleTurnPanel(false));
+
+try {
+    turnPanelCollapsed = localStorage.getItem(turnPanelCollapsedKey) === '1';
+} catch {
+    turnPanelCollapsed = false;
+}
+setTurnPanelCollapsed(turnPanelCollapsed);
+
+function copyAllTurns() {
     const entries = messageViews.filter(view => view.role !== 'workspace' && view.copyText);
     if (!entries.length) return;
     const text = entries.map(view => {
@@ -921,11 +971,17 @@ copyAllButton.addEventListener('click', () => {
     }).join('\n\n');
     sessionCopyId = String(++nextCopyId);
     host.postMessage({ action: 'copy', copyId: sessionCopyId, text });
-});
+}
 
-newSessionButton.addEventListener('click', () => {
+copyAllButton.addEventListener('click', copyAllTurns);
+turnPanelCopyAll.addEventListener('click', copyAllTurns);
+
+function startNewSession() {
     host.postMessage({ action: 'newSession' });
-});
+}
+
+newSessionButton.addEventListener('click', startNewSession);
+turnPanelNewSession.addEventListener('click', startNewSession);
 
 closeAllSessionsButton.addEventListener('click', () => {
     host.postMessage({ action: 'closeAllSessions' });
@@ -1823,6 +1879,7 @@ function update(message) {
         output = nextOutput;
         const targets = renderConversation(offset, appearanceChanged || imageWorkspaceChanged);
         copyAllButton.disabled = !messageViews.some(view => view.copyText);
+        turnPanelCopyAll.disabled = copyAllButton.disabled;
         if (switched || message.prompts || message.pendingPrompts) showJumpLinks(targets);
     }
     canSubmit = message.canSubmit;
@@ -2007,8 +2064,14 @@ host.addEventListener('message', ({ data }) => {
             setTooltip(newSessionButton, data.newSession);
             newSessionButton.setAttribute('aria-label', data.newSession);
             newSessionButton.disabled = false;
+            setTooltip(turnPanelNewSession, data.newSession);
+            turnPanelNewSession.setAttribute('aria-label', data.newSession);
+            turnPanelNewSession.disabled = false;
             setTooltip(closeAllSessionsButton, data.closeAllSessions);
             closeAllSessionsButton.setAttribute('aria-label', data.closeAllSessions);
+            turnPanelCollapseLabel = data.sidebarCollapse ?? '';
+            turnPanelExpandLabel = data.sidebarExpand ?? '';
+            syncTurnPanelToggle();
             untitledSessionLabel = data.untitledSession;
             runningSessionLabel = data.runningSession;
             promptBox.placeholder = data.prompt;

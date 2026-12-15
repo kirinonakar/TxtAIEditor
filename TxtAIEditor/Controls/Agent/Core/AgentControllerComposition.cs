@@ -25,6 +25,7 @@ namespace TxtAIEditor.Controls
         Action<string> StopAgent,
         Action<LlmMessageAttachment> AddCurrentRunImageToolAttachment,
         Action<string> AppendActivity,
+        Action<string, AgentRunContext?> AppendSessionActivity,
         Func<AgentRunContext?> GetActiveRunContext);
 
     internal sealed record AgentControllerComposition(
@@ -320,7 +321,7 @@ namespace TxtAIEditor.Controls
                 fileTools,
                 isGitRepoProvider,
                 async action => await uiDispatcher.RunAsync(action),
-                callbacks.AppendActivity,
+                callbacks.AppendSessionActivity,
                 getString,
                 callbacks.GetActiveRunContext,
                 ApplyApprovalPending);

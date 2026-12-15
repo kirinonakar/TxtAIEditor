@@ -126,6 +126,7 @@ namespace TxtAIEditor.Controls
                     sessionId => _runCoordinator?.StopAgent(sessionId),
                     attachment => _runCoordinator?.AddCurrentRunImageToolAttachment(attachment),
                     message => _runCoordinator?.AppendActivity(message),
+                    (message, context) => _runCoordinator?.AppendSessionActivity(message, context),
                     () => _runCoordinator?.GetActiveRunContext()));
 
             _attachmentController = composition.AttachmentController;

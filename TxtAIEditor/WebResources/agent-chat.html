@@ -20,10 +20,15 @@
         <section class="turn-section">
             <div class="turn-header">
                 <h2 id="turn-title"></h2>
-                <button id="copy-all" class="message-copy" type="button" aria-live="polite" disabled>
-                    <span id="copy-all-icon" aria-hidden="true">⧉</span>
-                    <span id="copy-all-text"></span>
-                </button>
+                <div class="turn-actions">
+                    <button id="copy-all" class="message-copy" type="button" aria-live="polite" disabled>
+                        <span id="copy-all-icon" aria-hidden="true">⧉</span>
+                        <span id="copy-all-text"></span>
+                    </button>
+                    <button id="turn-panel-toggle" class="message-copy turn-panel-toggle" type="button" aria-expanded="true">
+                        <span id="turn-panel-toggle-icon" class="turn-panel-toggle-icon" aria-hidden="true">&#xE76C;</span>
+                    </button>
+                </div>
             </div>
             <nav id="turns" aria-labelledby="turn-title"></nav>
         </section>
@@ -51,6 +56,17 @@
             <p id="sessions-empty" hidden></p>
         </section>
     </aside>
+    <div id="turn-panel-actions" class="turn-panel-actions">
+        <button id="turn-panel-new-session" class="message-copy turn-panel-action" type="button" disabled>
+            <span aria-hidden="true">+</span>
+        </button>
+        <button id="turn-panel-copy-all" class="message-copy turn-panel-action" type="button" aria-live="polite" disabled>
+            <span id="turn-panel-copy-all-icon" aria-hidden="true">⧉</span>
+        </button>
+        <button id="turn-panel-expand" class="message-copy turn-panel-action" type="button">
+            <span class="turn-panel-toggle-icon" aria-hidden="true">&#xE76B;</span>
+        </button>
+    </div>
     <form id="composer" class="composer" hidden>
         <div id="attachment-bar" class="composer-attachment-bar" hidden>
             <div id="attachments" class="composer-attachments"></div>

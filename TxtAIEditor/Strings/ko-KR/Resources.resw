@@ -3494,6 +3494,12 @@
   <data name="AgentChatLlmExpand" xml:space="preserve">
     <value>펼치기</value>
   </data>
+  <data name="AgentChatSidebarCollapse" xml:space="preserve">
+    <value>사이드바 접기</value>
+  </data>
+  <data name="AgentChatSidebarExpand" xml:space="preserve">
+    <value>사이드바 펼치기</value>
+  </data>
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>계획 모드</value>
   </data>

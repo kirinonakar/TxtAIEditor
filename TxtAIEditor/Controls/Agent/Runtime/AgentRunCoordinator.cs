@@ -1128,5 +1128,16 @@ namespace TxtAIEditor.Controls
 
             _openSessionController.AppendActivityToCurrentSession(message);
         }
+
+        public void AppendSessionActivity(string message, AgentRunContext? context)
+        {
+            if (context != null)
+            {
+                _ = _runOutputController.AppendRunActivityAsync(context, message);
+                return;
+            }
+
+            AppendActivity(message);
+        }
     }
 }

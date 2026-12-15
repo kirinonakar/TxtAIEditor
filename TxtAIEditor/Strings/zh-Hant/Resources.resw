@@ -3494,6 +3494,12 @@
   <data name="AgentChatLlmExpand" xml:space="preserve">
     <value>展開</value>
   </data>
+  <data name="AgentChatSidebarCollapse" xml:space="preserve">
+    <value>收合側邊欄</value>
+  </data>
+  <data name="AgentChatSidebarExpand" xml:space="preserve">
+    <value>展開側邊欄</value>
+  </data>
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>計畫模式</value>
   </data>

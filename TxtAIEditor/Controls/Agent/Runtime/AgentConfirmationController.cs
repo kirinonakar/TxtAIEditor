@@ -14,7 +14,7 @@ namespace TxtAIEditor.Controls
         private readonly AgentFileToolService _fileTools;
         private readonly Func<string, bool> _isGitRepoProvider;
         private readonly Func<Func<Task<bool>>, Task<bool>> _runOnUIThreadAsync;
-        private readonly Action<string> _appendActivity;
+        private readonly Action<string, AgentRunContext?> _appendActivity;
         private readonly Func<string, string, string> _getString;
         private readonly Func<AgentRunContext?> _activeRunContextProvider;
         private readonly Action<bool> _approvalPendingChanged;
@@ -33,7 +33,7 @@ namespace TxtAIEditor.Controls
             AgentFileToolService fileTools,
             Func<string, bool> isGitRepoProvider,
             Func<Func<Task<bool>>, Task<bool>> runOnUIThreadAsync,
-            Action<string> appendActivity,
+            Action<string, AgentRunContext?> appendActivity,
             Func<string, string, string> getString,
             Func<AgentRunContext?> activeRunContextProvider,
             Action<bool> approvalPendingChanged)
@@ -119,13 +119,13 @@ namespace TxtAIEditor.Controls
             {
                 _appendActivity(string.Format(
                     _getString("AgentActivityDiffAppliedFormat", "변경 적용 승인: {0}"),
-                    displayPath));
+                    displayPath), context);
                 return true;
             }
 
             _appendActivity(string.Format(
                 _getString("AgentActivityDiffReviewFormat", "파일 변경 승인 대기 중: {0}"),
-                displayPath));
+                displayPath), context);
 
             return await _runOnUIThreadAsync(async () =>
             {
@@ -154,7 +154,7 @@ namespace TxtAIEditor.Controls
 
                 _appendActivity(approved
                     ? string.Format(_getString("AgentActivityDiffAppliedFormat", "변경 적용 승인: {0}"), displayPath)
-                    : string.Format(_getString("AgentActivityDiffCancelledFormat", "변경 적용 취소: {0}"), displayPath));
+                    : string.Format(_getString("AgentActivityDiffCancelledFormat", "변경 적용 취소: {0}"), displayPath), context);
 
                 return approved;
             });
@@ -236,11 +236,11 @@ namespace TxtAIEditor.Controls
             if (settings.LlmAgentAutoApprovePowerShell &&
                 !AgentToolHelpers.IsDangerousPowerShellCommand(command))
             {
-                _appendActivity(_getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨"));
+                _appendActivity(_getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨"), context);
                 return true;
             }
 
-            _appendActivity(_getString("AgentActivityPowerShellConfirmationPending", "PowerShell 실행 승인 대기 중"));
+            _appendActivity(_getString("AgentActivityPowerShellConfirmationPending", "PowerShell 실행 승인 대기 중"), context);
 
             return await _runOnUIThreadAsync(async () =>
             {
@@ -255,7 +255,7 @@ namespace TxtAIEditor.Controls
 
                 _appendActivity(approved
                     ? _getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨")
-                    : _getString("AgentActivityPowerShellCancelled", "PowerShell 실행 취소됨"));
+                    : _getString("AgentActivityPowerShellCancelled", "PowerShell 실행 취소됨"), context);
 
                 return approved;
             });
@@ -263,15 +263,16 @@ namespace TxtAIEditor.Controls
 
         public async Task<bool> ConfirmPlanExecutionAsync(string planPath, CancellationToken cancellationToken = default)
         {
-            string? sessionId = _activeRunContextProvider()?.SessionId;
+            AgentRunContext? context = _activeRunContextProvider();
+            string? sessionId = context?.SessionId;
             var settings = _settingsService.CurrentSettings;
             if (settings.LlmAgentAutoApprovePlanning)
             {
-                _appendActivity(_getString("AgentActivityPlanApproved", "계획 실행 승인됨"));
+                _appendActivity(_getString("AgentActivityPlanApproved", "계획 실행 승인됨"), context);
                 return true;
             }
 
-            _appendActivity(_getString("AgentActivityPlanApprovalPending", "계획 실행 승인 대기 중"));
+            _appendActivity(_getString("AgentActivityPlanApprovalPending", "계획 실행 승인 대기 중"), context);
 
             return await _runOnUIThreadAsync(async () =>
             {
@@ -287,7 +288,7 @@ namespace TxtAIEditor.Controls
 
                 _appendActivity(approved
                     ? _getString("AgentActivityPlanApproved", "계획 실행 승인됨")
-                    : _getString("AgentActivityPlanCancelled", "계획 실행 취소됨"));
+                    : _getString("AgentActivityPlanCancelled", "계획 실행 취소됨"), context);
 
                 return approved;
             });

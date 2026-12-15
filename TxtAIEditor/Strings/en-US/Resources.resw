@@ -3494,6 +3494,12 @@ Plan: {0}</value>
   <data name="AgentChatLlmExpand" xml:space="preserve">
     <value>Expand</value>
   </data>
+  <data name="AgentChatSidebarCollapse" xml:space="preserve">
+    <value>Collapse sidebar</value>
+  </data>
+  <data name="AgentChatSidebarExpand" xml:space="preserve">
+    <value>Expand sidebar</value>
+  </data>
   <data name="AgentChatComposerPlanningMode" xml:space="preserve">
     <value>Plan mode</value>
   </data>
