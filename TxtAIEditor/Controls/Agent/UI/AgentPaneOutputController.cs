@@ -714,10 +714,18 @@ namespace TxtAIEditor.Controls
 
         private void FlushAllPendingOutputText()
         {
-            while (_pendingOutputText.Length > 0)
+            if (_pendingOutputText.Length == 0)
             {
-                FlushPendingOutputText();
+                return;
             }
+
+            // Commit the whole backlog with one string copy and one page render. Flushing it in
+            // MaxOutputFlushChars slices repeated the copy, page scan and page render for every
+            // slice, which stalled the UI thread while a large backlog of output drained.
+            string text = _pendingOutputText.ToString();
+            _pendingOutputText.Clear();
+            _outputFlushTimer?.Stop();
+            AppendText(text);
         }
 
         private void ClearPendingOutputText()
