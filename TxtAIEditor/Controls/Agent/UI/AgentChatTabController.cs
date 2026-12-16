@@ -1331,17 +1331,38 @@ namespace TxtAIEditor.Controls
 
         private void OnTabsChanged(object? sender, NotifyCollectionChangedEventArgs args)
         {
-            if (_tab is not { } tab || _viewModel.Tabs.Contains(tab))
+            if (_tab is not { } tab)
             {
                 return;
             }
 
-            // Reordering temporarily removes a model before reinserting it.
+            if (!_viewModel.Tabs.Contains(tab))
+            {
+                // Reordering temporarily removes a model before reinserting it.
+                _pane.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_tab == tab && !_viewModel.Tabs.Contains(tab))
+                    {
+                        Reset();
+                    }
+                });
+                return;
+            }
+
+            if (args.Action != NotifyCollectionChangedAction.Remove &&
+                args.Action != NotifyCollectionChangedAction.Reset)
+            {
+                return;
+            }
+
+            // Closing a document tab while the chat tab stays selected changes the active
+            // document context, and the tab selection path does not notify the agent then.
+            // Refresh after the tab item and the tab view selection have settled.
             _pane.DispatcherQueue.TryEnqueue(() =>
             {
-                if (_tab == tab && !_viewModel.Tabs.Contains(tab))
+                if (_tab == tab)
                 {
-                    Reset();
+                    _agent?.UpdateContextStats();
                 }
             });
         }
