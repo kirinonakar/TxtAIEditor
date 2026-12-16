@@ -220,9 +220,10 @@ namespace TxtAIEditor.Controls
             bool isSubagent,
             Task followUpRequested)
         {
-            using IDisposable lease = lockPaths.Length > 0
-                ? await _toolExecutionSessionGate.EnterFilesAsync(lockPaths, runContext.CancellationToken)
-                : await _toolExecutionSessionGate.EnterExclusiveAsync(runContext.CancellationToken);
+            using var lease = new AgentToolLeaseSuspension(cancellation => lockPaths.Length > 0
+                ? _toolExecutionSessionGate.EnterFilesAsync(lockPaths, cancellation)
+                : _toolExecutionSessionGate.EnterExclusiveAsync(cancellation));
+            await lease.AcquireAsync(runContext.CancellationToken);
             runContext.ToolCancellationToken.ThrowIfCancellationRequested();
             AgentRunWorkspaceResolver.VerifyPinnedWorkspace(runContext);
             _activeToolRunContext.Value = runContext;
@@ -295,10 +296,12 @@ namespace TxtAIEditor.Controls
             AgentRunContext context, string toolName, string normalizedName, JsonElement arguments,
             bool isSubagent, Task followUpRequested, CancellationToken token, bool trackFilePath = true)
         {
-            using IDisposable lease = _toolExecutionController.IsWebRead(normalizedName)
-                ? await _toolExecutionSessionGate.EnterWebAsync(token)
-                : await _toolExecutionSessionGate.EnterFileReadAsync(
-                    _toolExecutionController.GetFileReadLockPath(normalizedName, arguments), token);
+            using var lease = new AgentToolLeaseSuspension(cancellation =>
+                _toolExecutionController.IsWebRead(normalizedName)
+                    ? _toolExecutionSessionGate.EnterWebAsync(cancellation)
+                    : _toolExecutionSessionGate.EnterFileReadAsync(
+                        _toolExecutionController.GetFileReadLockPath(normalizedName, arguments), cancellation));
+            await lease.AcquireAsync(token);
             context.ToolCancellationToken.ThrowIfCancellationRequested();
             AgentRunWorkspaceResolver.VerifyPinnedWorkspace(context);
             if (isSubagent && followUpRequested.IsCompleted)

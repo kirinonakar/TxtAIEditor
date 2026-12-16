@@ -61,49 +61,65 @@ namespace TxtAIEditor.Controls
         }
 
         private async Task<bool> WaitForApprovalAsync(Action show, string? sessionId, CancellationToken cancellationToken,
-            string? externalReadPath = null)
+            string? externalReadPath = null, AgentToolLeaseSuspension? leaseSuspension = null)
         {
-            await _approvalGate.WaitAsync(cancellationToken);
+            // The prompt can stay open indefinitely; the workspace/file lease must not stay
+            // held while waiting, or tool calls from other sessions block on the gate.
+            leaseSuspension?.Suspend();
+            bool approved = false;
             try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (externalReadPath != null && IsExternalReadApprovedForSession(sessionId, externalReadPath))
-                {
-                    return true;
-                }
-
-                var approval = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                _approvalSessionId = sessionId;
-                _diffApprovalTcs = approval;
+                await _approvalGate.WaitAsync(cancellationToken);
                 try
                 {
-                    using var registration = cancellationToken.Register(() => approval.TrySetCanceled(cancellationToken));
-                    _approvalPendingChanged(true);
-                    show();
-                    bool approved = await approval.Task;
-                    if (approved && externalReadPath != null)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (externalReadPath != null && IsExternalReadApprovedForSession(sessionId, externalReadPath))
                     {
-                        RememberExternalReadApproval(sessionId, externalReadPath);
+                        approved = true;
+                        return true;
                     }
-                    return approved;
+
+                    var approval = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _approvalSessionId = sessionId;
+                    _diffApprovalTcs = approval;
+                    try
+                    {
+                        using var registration = cancellationToken.Register(() => approval.TrySetCanceled(cancellationToken));
+                        _approvalPendingChanged(true);
+                        show();
+                        approved = await approval.Task;
+                        if (approved && externalReadPath != null)
+                        {
+                            RememberExternalReadApproval(sessionId, externalReadPath);
+                        }
+                        return approved;
+                    }
+                    finally
+                    {
+                        _diffApprovalTcs = null;
+                        _approvalSessionId = null;
+                        _approvalPendingChanged(false);
+                        _agentPane.HideDiffConfirm();
+                    }
                 }
                 finally
                 {
-                    _diffApprovalTcs = null;
-                    _approvalSessionId = null;
-                    _approvalPendingChanged(false);
-                    _agentPane.HideDiffConfirm();
+                    _approvalGate.Release();
                 }
             }
             finally
             {
-                _approvalGate.Release();
+                if (approved && leaseSuspension != null)
+                {
+                    await leaseSuspension.ResumeAsync();
+                }
             }
         }
 
         public async Task<bool> ConfirmFileEditAsync(AgentFileEditPreview preview)
         {
             var context = _activeRunContextProvider();
+            AgentToolLeaseSuspension? leaseSuspension = AgentToolLeaseSuspension.Current;
             CancellationToken cancellationToken = context?.Cancellation?.Token ?? CancellationToken.None;
             cancellationToken.ThrowIfCancellationRequested();
             string displayPath = preview.RelativePath;
@@ -150,7 +166,8 @@ namespace TxtAIEditor.Controls
                     Path.GetFileName(preview.RelativePath));
 
                 bool approved = await WaitForApprovalAsync(
-                    () => _agentPane.ShowDiffConfirm(headerText, summaryText), context?.SessionId, cancellationToken);
+                    () => _agentPane.ShowDiffConfirm(headerText, summaryText), context?.SessionId, cancellationToken,
+                    leaseSuspension: leaseSuspension);
 
                 _appendActivity(approved
                     ? string.Format(_getString("AgentActivityDiffAppliedFormat", "변경 적용 승인: {0}"), displayPath)
@@ -163,6 +180,7 @@ namespace TxtAIEditor.Controls
         public async Task<bool> ConfirmExternalReadAsync(string fullPath, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            AgentToolLeaseSuspension? leaseSuspension = AgentToolLeaseSuspension.Current;
             if (_settingsService.CurrentSettings.LlmAgentAutoApproveExternalReads)
             {
                 return true;
@@ -190,7 +208,7 @@ namespace TxtAIEditor.Controls
                         fullPath);
                     string approveText = _getString("AgentExternalReadAllowSession", "이 세션 동안 허용");
                     _agentPane.ShowExternalReadConfirm(header, description, approveText);
-                }, sessionId, cancellationToken, externalReadPath: fullPath);
+                }, sessionId, cancellationToken, externalReadPath: fullPath, leaseSuspension: leaseSuspension);
             }).ConfigureAwait(false);
         }
 
@@ -230,6 +248,7 @@ namespace TxtAIEditor.Controls
         public async Task<bool> ConfirmPowerShellAsync(string command)
         {
             var context = _activeRunContextProvider();
+            AgentToolLeaseSuspension? leaseSuspension = AgentToolLeaseSuspension.Current;
             CancellationToken cancellationToken = context?.Cancellation?.Token ?? CancellationToken.None;
             cancellationToken.ThrowIfCancellationRequested();
             var settings = _settingsService.CurrentSettings;
@@ -251,7 +270,8 @@ namespace TxtAIEditor.Controls
                     string.Empty).TrimEnd();
 
                 bool approved = await WaitForApprovalAsync(
-                    () => _agentPane.ShowPowerShellConfirm(headerText, summaryText, wrappedCommand), context?.SessionId, cancellationToken);
+                    () => _agentPane.ShowPowerShellConfirm(headerText, summaryText, wrappedCommand), context?.SessionId, cancellationToken,
+                    leaseSuspension: leaseSuspension);
 
                 _appendActivity(approved
                     ? _getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨")
@@ -265,6 +285,7 @@ namespace TxtAIEditor.Controls
         {
             AgentRunContext? context = _activeRunContextProvider();
             string? sessionId = context?.SessionId;
+            AgentToolLeaseSuspension? leaseSuspension = AgentToolLeaseSuspension.Current;
             var settings = _settingsService.CurrentSettings;
             if (settings.LlmAgentAutoApprovePlanning)
             {
@@ -284,7 +305,8 @@ namespace TxtAIEditor.Controls
                     planPath);
 
                 bool approved = await WaitForApprovalAsync(
-                    () => _agentPane.ShowDiffConfirm(headerText, summaryText), sessionId, cancellationToken);
+                    () => _agentPane.ShowDiffConfirm(headerText, summaryText), sessionId, cancellationToken,
+                    leaseSuspension: leaseSuspension);
 
                 _appendActivity(approved
                     ? _getString("AgentActivityPlanApproved", "계획 실행 승인됨")
