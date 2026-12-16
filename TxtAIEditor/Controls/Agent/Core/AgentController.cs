@@ -467,7 +467,21 @@ namespace TxtAIEditor.Controls
 
         public void UpdateContextStats()
         {
+            RefreshContextSummaryImmediate();
             UpdateContextStatsAfterDelay(DefaultContextStatsDelayMs);
+        }
+
+        // The context summary line (active tab, selection) is cheap, so refresh it right away
+        // instead of letting the debounce/focus guard drop it. The debounced update that
+        // follows recomputes the heavier token estimate.
+        private void RefreshContextSummaryImmediate()
+        {
+            if (IsCurrentSessionRunning())
+            {
+                return;
+            }
+
+            _contextStatsController.UpdateContextSummary();
         }
 
         private void UpdatePromptTokenEstimate()
