@@ -187,7 +187,8 @@ namespace TxtAIEditor.Controls
 
             command = NormalizePowerShellTextWriteSafety(command);
 
-            if (!IsClearlySafePowerShell(command) && !await _confirmPowerShellAsync(command))
+            bool isDangerous = AgentToolHelpers.IsDangerousPowerShellCommand(command);
+            if ((isDangerous || !IsClearlySafePowerShell(command)) && !await _confirmPowerShellAsync(command))
             {
                 return "run_powershell cancelled by user.";
             }
@@ -715,7 +716,7 @@ namespace TxtAIEditor.Controls
 
             string normalized = command.Trim().ToLowerInvariant();
 
-            string[] riskyOperators = { ";", "&&", "||", "|", ">", ">>", "$(", "@(", "&" };
+            string[] riskyOperators = { ";", "&&", "||", "|", ">", ">>", "$(", "@(", "&", "\n", "\r", "`" };
             if (riskyOperators.Any(op => normalized.Contains(op, StringComparison.Ordinal)))
             {
                 return false;

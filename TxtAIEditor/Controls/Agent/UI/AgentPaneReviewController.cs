@@ -74,12 +74,12 @@ namespace TxtAIEditor.Controls
             UpdateHostVisibility();
         }
 
-        public void ShowPowerShellConfirm(string header, string description, string command)
+        public void ShowPowerShellConfirm(string header, string description, string command, bool isDangerous)
         {
             _diffConfirmHeader.Text = header;
             _diffConfirmDescription.Text = description;
             _powerShellConfirmCommand.Text = command;
-            _powerShellConfirmCommand.Foreground = AgentToolHelpers.IsDangerousPowerShellCommand(command)
+            _powerShellConfirmCommand.Foreground = isDangerous
                 ? GetAgentBrush("AgentPowerShellConfirmDangerForeground", Microsoft.UI.Colors.Red)
                 : GetAgentBrush("AgentOutputForeground", Microsoft.UI.Colors.Black);
             _powerShellCommandPanel.Visibility = Visibility.Visible;

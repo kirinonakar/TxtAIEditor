@@ -1048,9 +1048,9 @@ private Style? _accentRunButtonStyle;
             _reviewController.ShowDiffConfirm(header, description);
         }
 
-        public void ShowPowerShellConfirm(string header, string description, string command)
+        public void ShowPowerShellConfirm(string header, string description, string command, bool isDangerous)
         {
-            _reviewController.ShowPowerShellConfirm(header, description, command);
+            _reviewController.ShowPowerShellConfirm(header, description, command, isDangerous);
         }
 
         public void HideDiffConfirm()

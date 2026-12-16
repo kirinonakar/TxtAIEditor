@@ -265,12 +265,13 @@ namespace TxtAIEditor.Controls
             {
                 string headerText = _getString("AgentPowerShellConfirmHeader", "PowerShell 실행 확인");
                 string wrappedCommand = AgentToolHelpers.WrapForConfirmation(command);
+                bool isDangerous = AgentToolHelpers.IsDangerousPowerShellCommand(command);
                 string summaryText = string.Format(
                     _getString("AgentPowerShellConfirmSummaryFormat", "아래 명령을 실행하시겠습니까?\n\n{0}"),
                     string.Empty).TrimEnd();
 
                 bool approved = await WaitForApprovalAsync(
-                    () => _agentPane.ShowPowerShellConfirm(headerText, summaryText, wrappedCommand), context?.SessionId, cancellationToken,
+                    () => _agentPane.ShowPowerShellConfirm(headerText, summaryText, wrappedCommand, isDangerous), context?.SessionId, cancellationToken,
                     leaseSuspension: leaseSuspension);
 
                 _appendActivity(approved
