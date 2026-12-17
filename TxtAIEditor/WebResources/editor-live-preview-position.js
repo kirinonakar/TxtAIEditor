@@ -323,17 +323,26 @@ function mapHtmlOffsetToRawOffset(rawText, htmlText, htmlOffset) {
         if (charHtml === charRaw) {
             h++;
             r++;
-        } else if (isMarkdownSyntaxChar(charRaw)) {
+            continue;
+        }
+        if (isMarkdownSyntaxChar(charRaw)) {
             r++;
-        } else {
-            const nextMatch = rawText.indexOf(charHtml, r);
-            if (nextMatch !== -1 && nextMatch - r < 10) {
-                r = nextMatch + 1;
-                h++;
-            } else {
-                r++;
-                h++;
+            continue;
+        }
+        if (charRaw === '<') {
+            const htmlTag = /^<\/?[A-Za-z][A-Za-z0-9:-]*(?:\s[^<>]*?)?\s*\/?>/.exec(rawText.slice(r));
+            if (htmlTag) {
+                r += htmlTag[0].length;
+                continue;
             }
+        }
+        const nextMatch = rawText.indexOf(charHtml, r);
+        if (nextMatch !== -1 && nextMatch - r < 10) {
+            r = nextMatch + 1;
+            h++;
+        } else {
+            r++;
+            h++;
         }
     }
     

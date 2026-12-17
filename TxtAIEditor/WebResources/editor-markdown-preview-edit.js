@@ -77,13 +77,16 @@ function inlineSource(text, options, depth = 0) {
             index += escaped[0].length;
             continue;
         }
-        const htmlTag = /^(<(strong|b|em|i|s|del|mark|u|code|a|span|font|big|small|sub|sup|kbd|div|p|center|figure|figcaption|h[1-6])(?:\s[^>]*)?>)([\s\S]*?)(<\/\2\s*>)/i.exec(rest);
+        const htmlTag = /^(<(strong|b|em|i|s|del|mark|u|code|a|span|font|big|small|sub|sup|kbd|div|p|center|figure|figcaption|ruby|rb|rtc|rt|rp|h[1-6])(?:\s[^>]*)?>)([\s\S]*?)(<\/\2\s*>)/i.exec(rest);
         if (htmlTag) {
             const name = htmlTag[2].toLowerCase();
             const opening = name === 'del' ? '<s>' : safeOpeningTag(htmlTag[1], options);
             const closing = `</${name === 'del' ? 's' : name}>`;
-            html += syntax(htmlTag[1]) + opening + content(name === 'code'
-                ? escapeHtml(htmlTag[3]) : inlineSource(htmlTag[3], options, depth + 1), options) + closing + syntax(htmlTag[4]);
+            const body = name === 'code' ? escapeHtml(htmlTag[3]) : inlineSource(htmlTag[3], options, depth + 1);
+            // Ruby base and annotation tags must stay direct children of <ruby>
+            // so the browser can pair each annotation with its base text.
+            const renderedBody = /^(?:ruby|rb|rtc|rt|rp)$/.test(name) ? body : content(body, options);
+            html += syntax(htmlTag[1]) + opening + renderedBody + closing + syntax(htmlTag[4]);
             index += htmlTag[0].length;
             continue;
         }

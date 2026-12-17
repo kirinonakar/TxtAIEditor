@@ -515,7 +515,8 @@ function sanitizeInlineHtmlTag(tag) {
     const allowedInlineTags = new Set([
         'span', 'strong', 'em', 'b', 'i', 'u', 'big', 'small', 'mark', 's', 'code', 'sub', 'sup', 'kbd',
         'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'p', 'br', 'font', 'center', 'hr',
-        'h1', 'h2', 'h3', 'h4', 'h5', 'h6'
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+        'ruby', 'rb', 'rt', 'rp', 'rtc'
     ]);
     if (!allowedInlineTags.has(tagName)) return escapeHtml(raw);
     if (isClosing) return `</${tagName}>`;
