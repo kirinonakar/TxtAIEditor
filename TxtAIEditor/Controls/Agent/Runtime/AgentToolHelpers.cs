@@ -15,7 +15,15 @@ namespace TxtAIEditor.Controls
         private const string ApplyPatchEndMarker = "*** End Patch";
 
         private static readonly Regex DangerousPowerShellCommandRegex = new(
-            @"(?:\$home\b|\b(Remove\w*|rm\w*|Clear-Content|Clear-Disk|Initialize-Disk|Resize-Partition|Set-Disk|(?<!message-)format(?!-(?:table|list)\b|=)|diskpart|del|delete|erase|rd|ri|mv)\b)",
+            @"(?:\$home\b|(?<!\$)\b(Remove\w*|rm(?:dir|i)?|Clear-Content|Clear-Disk|Initialize-Disk|Resize-Partition|Set-Disk|(?<!message-)format(?!-(?:table|list)\b|=)|diskpart|del|delete|erase|rd|ri|mv)\b)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex PowerShellPathTokenRegex = new(
+            @"[^\s""'`;|&(){}\[\],]*[\\/][^\s""'`;|&(){}\[\],]*",
+            RegexOptions.CultureInvariant);
+
+        private static readonly Regex PowerShellStringEvaluatingCommandRegex = new(
+            @"\b(?:iex|Invoke-Expression|Invoke-Command|icm|powershell|pwsh|cmd|scriptblock)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         public static string SanitizeApplyPatchText(string patchText)
@@ -74,7 +82,22 @@ namespace TxtAIEditor.Controls
 
         public static bool IsDangerousPowerShellCommand(string? command)
         {
-            return !string.IsNullOrWhiteSpace(command) && DangerousPowerShellCommandRegex.IsMatch(command);
+            if (string.IsNullOrWhiteSpace(command))
+            {
+                return false;
+            }
+
+            // Paths and quoted literals contain data, not commands, so mask them before matching.
+            string pathMaskedCommand = PowerShellPathTokenRegex.Replace(command, match => new string(' ', match.Length));
+            string literalMaskedCommand = MaskPowerShellStringLiterals(pathMaskedCommand);
+            if (DangerousPowerShellCommandRegex.IsMatch(literalMaskedCommand))
+            {
+                return true;
+            }
+
+            // Commands such as iex or powershell evaluate their string argument as code.
+            return PowerShellStringEvaluatingCommandRegex.IsMatch(literalMaskedCommand) &&
+                DangerousPowerShellCommandRegex.IsMatch(pathMaskedCommand);
         }
 
         public static bool IsUnchangedFileEditResult(string normalizedToolName, string toolResult)
@@ -676,6 +699,64 @@ namespace TxtAIEditor.Controls
             string normalized = Regex.Replace(command ?? string.Empty, @"\s+", " ").Trim();
             normalized = Regex.Replace(normalized, @"\s+2>\s*&\s*1\s*$", string.Empty, RegexOptions.IgnoreCase).Trim();
             return normalized.ToLowerInvariant();
+        }
+
+        private static string MaskPowerShellStringLiterals(string command)
+        {
+            var builder = new StringBuilder(command);
+            int index = 0;
+            while (index < command.Length)
+            {
+                char current = command[index];
+                if (current is not ('\'' or '"'))
+                {
+                    index++;
+                    continue;
+                }
+
+                int end = FindPowerShellStringLiteralEnd(command, index, current);
+                bool evaluatesSubExpression = current == '"' &&
+                    command.IndexOf("$(", index + 1, end - index - 1, StringComparison.Ordinal) >= 0;
+                if (!evaluatesSubExpression)
+                {
+                    for (int i = index + 1; i < end; i++)
+                    {
+                        builder[i] = ' ';
+                    }
+                }
+
+                index = end + 1;
+            }
+
+            return builder.ToString();
+        }
+
+        private static int FindPowerShellStringLiteralEnd(string command, int startIndex, char quote)
+        {
+            int index = startIndex + 1;
+            while (index < command.Length)
+            {
+                if (quote == '"' && command[index] == '`' && index + 1 < command.Length)
+                {
+                    index += 2;
+                    continue;
+                }
+
+                if (command[index] == quote)
+                {
+                    if (index + 1 < command.Length && command[index + 1] == quote)
+                    {
+                        index += 2;
+                        continue;
+                    }
+
+                    return index;
+                }
+
+                index++;
+            }
+
+            return command.Length;
         }
 
         private static void AppendCanonicalJson(StringBuilder builder, JsonElement element)
