@@ -104,6 +104,7 @@ namespace TxtAIEditor.Controls
 
             agentPane.DiffApproved += (_, _) => confirmationController.ApprovePending();
             agentPane.DiffCancelled += (_, _) => confirmationController.CancelPending();
+            agentPane.PowerShellReviewRequested += async (_, command) => await confirmationController.ReviewPowerShellAsync(command);
             agentPane.FileRevertRequested += async (_, preview) => await sessionEditController.RevertAsync(preview);
             agentPane.FileDiffRequested += async (_, preview) => await openDiffViewAsync(preview);
         }

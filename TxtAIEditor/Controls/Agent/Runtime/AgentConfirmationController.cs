@@ -10,6 +10,7 @@ namespace TxtAIEditor.Controls
     internal sealed class AgentConfirmationController
     {
         private readonly ISettingsService _settingsService;
+        private readonly ILLMService _llmService;
         private readonly AgentPane _agentPane;
         private readonly AgentFileToolService _fileTools;
         private readonly Func<string, bool> _isGitRepoProvider;
@@ -21,6 +22,7 @@ namespace TxtAIEditor.Controls
         private readonly SemaphoreSlim _approvalGate = new(1, 1);
         private TaskCompletionSource<bool>? _diffApprovalTcs;
         private string? _approvalSessionId;
+        private CancellationTokenSource? _powerShellReviewCts;
 
         // Approval is scoped to the exact path shown in the prompt and the current session.
         private readonly object _externalReadApprovalLock = new();
@@ -29,6 +31,7 @@ namespace TxtAIEditor.Controls
 
         public AgentConfirmationController(
             ISettingsService settingsService,
+            ILLMService llmService,
             AgentPane agentPane,
             AgentFileToolService fileTools,
             Func<string, bool> isGitRepoProvider,
@@ -39,6 +42,7 @@ namespace TxtAIEditor.Controls
             Action<bool> approvalPendingChanged)
         {
             _settingsService = settingsService;
+            _llmService = llmService;
             _agentPane = agentPane;
             _fileTools = fileTools;
             _isGitRepoProvider = isGitRepoProvider;
@@ -99,6 +103,7 @@ namespace TxtAIEditor.Controls
                         _diffApprovalTcs = null;
                         _approvalSessionId = null;
                         _approvalPendingChanged(false);
+                        CancelPowerShellReview();
                         _agentPane.HideDiffConfirm();
                     }
                 }
@@ -279,6 +284,73 @@ namespace TxtAIEditor.Controls
 
                 return approved;
             });
+        }
+
+        public async Task ReviewPowerShellAsync(string command)
+        {
+            if (string.IsNullOrWhiteSpace(command))
+            {
+                return;
+            }
+
+            CancelPowerShellReview();
+            var reviewCts = CancellationTokenSource.CreateLinkedTokenSource(
+                _activeRunContextProvider()?.Cancellation?.Token ?? CancellationToken.None);
+            _powerShellReviewCts = reviewCts;
+            CancellationToken cancellationToken = reviewCts.Token;
+            try
+            {
+                await RunOnUIThreadAsync(() => _agentPane.ShowPowerShellReview(
+                    _getString("AgentPowerShellReviewPending", "리뷰 중..."), true));
+
+                string prompt = string.Format(
+                    _getString("AgentPowerShellReviewPromptFormat",
+                        "다음 PowerShell 명령이 무엇을 하는지, 어떤 위험성이 있는지 짧게 리뷰해 주세요.\n\n[PowerShell 명령]\n{0}"),
+                    command);
+                string review = await _llmService.CustomPromptAsync(
+                    prompt, string.Empty, string.Empty, null, cancellationToken);
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                string reviewText = string.IsNullOrWhiteSpace(review)
+                    ? _getString("AgentPowerShellReviewEmpty", "리뷰 결과가 없습니다.")
+                    : review.Trim();
+                await RunOnUIThreadAsync(() => _agentPane.ShowPowerShellReview(reviewText, false));
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                await RunOnUIThreadAsync(() => _agentPane.ShowPowerShellReview(
+                    string.Format(_getString("AgentPowerShellReviewFailedFormat", "리뷰 실패: {0}"), ex.Message), false));
+            }
+            finally
+            {
+                if (ReferenceEquals(_powerShellReviewCts, reviewCts))
+                {
+                    _powerShellReviewCts = null;
+                }
+                reviewCts.Dispose();
+            }
+        }
+
+        private Task RunOnUIThreadAsync(Action action)
+        {
+            return _runOnUIThreadAsync(() =>
+            {
+                action();
+                return Task.FromResult(true);
+            });
+        }
+
+        private void CancelPowerShellReview()
+        {
+            var reviewCts = _powerShellReviewCts;
+            _powerShellReviewCts = null;
+            reviewCts?.Cancel();
         }
 
         public async Task<bool> ConfirmPlanExecutionAsync(string planPath, CancellationToken cancellationToken = default)

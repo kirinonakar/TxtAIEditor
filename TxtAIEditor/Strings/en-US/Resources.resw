@@ -2877,6 +2877,27 @@ Plan: {0}</value>
 
 {0}</value>
   </data>
+  <data name="AgentPowerShellCopyTooltip" xml:space="preserve">
+    <value>Copy command</value>
+  </data>
+  <data name="AgentPowerShellReviewButton" xml:space="preserve">
+    <value>Review</value>
+  </data>
+  <data name="AgentPowerShellReviewPending" xml:space="preserve">
+    <value>Reviewing...</value>
+  </data>
+  <data name="AgentPowerShellReviewEmpty" xml:space="preserve">
+    <value>No review result.</value>
+  </data>
+  <data name="AgentPowerShellReviewFailedFormat" xml:space="preserve">
+    <value>Review failed: {0}</value>
+  </data>
+  <data name="AgentPowerShellReviewPromptFormat" xml:space="preserve">
+    <value>Briefly review the following PowerShell command in at most 3 short bullet points: what it does and what risks it carries (deletion, overwrite, network transfer, permission/system changes, etc.). If there is no particular risk, say 'No particular risk'.
+
+[PowerShell command]
+{0}</value>
+  </data>
   <data name="AgentActivityPowerShellConfirmationPending" xml:space="preserve">
     <value>Waiting for PowerShell execution approval</value>
   </data>

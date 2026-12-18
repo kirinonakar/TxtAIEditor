@@ -2877,6 +2877,27 @@
 
 {0}</value>
   </data>
+  <data name="AgentPowerShellCopyTooltip" xml:space="preserve">
+    <value>コマンドをコピー</value>
+  </data>
+  <data name="AgentPowerShellReviewButton" xml:space="preserve">
+    <value>レビュー</value>
+  </data>
+  <data name="AgentPowerShellReviewPending" xml:space="preserve">
+    <value>レビュー中...</value>
+  </data>
+  <data name="AgentPowerShellReviewEmpty" xml:space="preserve">
+    <value>レビュー結果がありません。</value>
+  </data>
+  <data name="AgentPowerShellReviewFailedFormat" xml:space="preserve">
+    <value>レビュー失敗: {0}</value>
+  </data>
+  <data name="AgentPowerShellReviewPromptFormat" xml:space="preserve">
+    <value>次の PowerShell コマンドが何を行うか、どのような危険性（削除、上書き、ネットワーク送信、権限/システム変更など）があるかを、3 行以内の短い箇条書きで簡潔にレビューしてください。危険な要素がない場合は「特別な危険なし」と記載してください。
+
+[PowerShell コマンド]
+{0}</value>
+  </data>
   <data name="AgentActivityPowerShellConfirmationPending" xml:space="preserve">
     <value>PowerShell 実行の承認待ち</value>
   </data>

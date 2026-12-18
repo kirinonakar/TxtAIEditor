@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
+using Windows.ApplicationModel.DataTransfer;
 using TxtAIEditor.Core.Models;
 
 namespace TxtAIEditor.Controls
@@ -160,6 +161,11 @@ namespace TxtAIEditor.Controls
                 AgentDiffConfirmDescription,
                 AgentPowerShellCommandPanel,
                 AgentPowerShellConfirmCommand,
+                AgentPowerShellCopyButton,
+                AgentPowerShellReviewButton,
+                AgentPowerShellReviewPanel,
+                AgentPowerShellReviewText,
+                AgentPowerShellReviewColumn,
                 AgentModifiedFilesPanel,
                 AgentModifiedFilesContent,
                 AgentModifiedFilesList,
@@ -206,6 +212,7 @@ namespace TxtAIEditor.Controls
         public event EventHandler? AgentSelectedChipsCleared;
         public event RoutedEventHandler? DiffApproved;
         public event RoutedEventHandler? DiffCancelled;
+        public event EventHandler<string>? PowerShellReviewRequested;
         public event EventHandler<AgentFileEditPreview>? FileRevertRequested;
         public event EventHandler<AgentFileEditPreview>? FileDiffRequested;
 
@@ -393,6 +400,10 @@ namespace TxtAIEditor.Controls
             ToolTipService.SetToolTip(AgentSelectedPresetClearAllButton, getString("AgentSelectedChipsClearAllTooltip", "모든 선택 칩 삭제"));
 
             AgentDiffCancelButton.Content = getString("AgentDiffCancelButton", "취소");
+            string powerShellCopyTooltip = getString("AgentPowerShellCopyTooltip", "명령 복사");
+            ToolTipService.SetToolTip(AgentPowerShellCopyButton, powerShellCopyTooltip);
+            AutomationProperties.SetName(AgentPowerShellCopyButton, powerShellCopyTooltip);
+            AgentPowerShellReviewButton.Content = getString("AgentPowerShellReviewButton", "리뷰");
             if (AgentDiffConfirmPanel.Visibility != Visibility.Visible)
             {
                 AgentDiffApproveButton.Content = getString("AgentDiffApplyButton", "승인");
@@ -906,6 +917,31 @@ private Style? _accentRunButtonStyle;
             DiffCancelled?.Invoke(sender, e);
         }
 
+        private void OnPowerShellCopyClick(object sender, RoutedEventArgs e)
+        {
+            string command = _reviewController.PowerShellCommand;
+            if (string.IsNullOrEmpty(command))
+            {
+                return;
+            }
+
+            var package = new DataPackage();
+            package.SetText(command);
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+        }
+
+        private void OnPowerShellReviewClick(object sender, RoutedEventArgs e)
+        {
+            string command = _reviewController.PowerShellCommand;
+            if (string.IsNullOrWhiteSpace(command))
+            {
+                return;
+            }
+
+            PowerShellReviewRequested?.Invoke(this, command);
+        }
+
         public void UpdateAgentPresetsMenu(
             IReadOnlyList<string> presetNames,
             IReadOnlyCollection<string> selectedPresetNames,
@@ -1051,6 +1087,11 @@ private Style? _accentRunButtonStyle;
         public void ShowPowerShellConfirm(string header, string description, string command, bool isDangerous)
         {
             _reviewController.ShowPowerShellConfirm(header, description, command, isDangerous);
+        }
+
+        internal void ShowPowerShellReview(string? text, bool busy)
+        {
+            _reviewController.ShowPowerShellReview(text, busy);
         }
 
         public void HideDiffConfirm()

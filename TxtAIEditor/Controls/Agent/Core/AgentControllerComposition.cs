@@ -317,6 +317,7 @@ namespace TxtAIEditor.Controls
 
             var confirmationController = new AgentConfirmationController(
                 settingsService,
+                llmService,
                 agentPane,
                 fileTools,
                 isGitRepoProvider,
