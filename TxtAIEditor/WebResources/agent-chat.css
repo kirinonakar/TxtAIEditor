@@ -323,7 +323,13 @@ body {
     background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
-.composer .composer-llm-toggle { margin-left: auto; }
+/* The collapsed toggle carries "provider · model (thinking)", which is much
+   longer than the field pills, so it ignores the 280px field cap and lets
+   flex-shrink clamp it to the row instead. */
+.composer .composer-llm-toggle {
+    max-width: none;
+    margin-left: auto;
+}
 
 .composer-llm-field[hidden],
 .composer-llm-value[hidden] { display: none; }
