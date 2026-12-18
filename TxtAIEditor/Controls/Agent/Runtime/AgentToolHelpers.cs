@@ -15,7 +15,7 @@ namespace TxtAIEditor.Controls
         private const string ApplyPatchEndMarker = "*** End Patch";
 
         private static readonly Regex DangerousPowerShellCommandRegex = new(
-            @"(?:\$home\b|(?<!\$)\b(Remove\w*|rm(?:dir|i)?|Clear-Content|Clear-Disk|Initialize-Disk|Resize-Partition|Set-Disk|(?<!message-)format(?!-(?:table|list)\b|=)|diskpart|del|delete|erase|rd|ri|mv|curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b)",
+            @"(?:\$home\b|(?<!\$)\b(Remove\w*|rm(?:dir|i)?|Clear-Content|Clear-Disk|Initialize-Disk|Resize-Partition|Set-Disk|(?<!message-)format(?!-(?:table|list)\b|=)|diskpart|del|delete|erase|rd|ri|mv|curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|iex|EncodedCommand|mshta|bitsadmin|Start-BitsTransfer|Download(?:File|String|Data)\w*|Upload(?:File|String|Data|Values)\w*|certutil)\b|(?<![A-Za-z0-9_])-enc\w*\b)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private static readonly Regex PowerShellPathTokenRegex = new(
