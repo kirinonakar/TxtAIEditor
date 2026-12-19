@@ -10,10 +10,11 @@ namespace TxtAIEditor.Controls
     // The approved argv is passed directly to ProcessStartInfo, never back through a shell.
     internal sealed record AgentSafeNativeCommand(string Executable, IReadOnlyList<string> Arguments, bool IsGit)
     {
-        internal static AgentSafeNativeCommand? Create(string verb, List<string> args, string root)
+        internal static AgentSafeNativeCommand? Create(string verb, List<string> args, string root,
+            Func<string, string?>? resolveExternalRead = null)
         {
             bool git = verb == "git";
-            var argv = git ? GitArguments(args, root) : RgArguments(args, root);
+            var argv = git ? GitArguments(args, root) : RgArguments(args, root, resolveExternalRead);
             if (argv == null) return null;
 
             string? exe = FindInstalledTool(verb, root);
@@ -51,7 +52,7 @@ namespace TxtAIEditor.Controls
             return null;
         }
 
-        private static List<string>? RgArguments(List<string> args, string root)
+        private static List<string>? RgArguments(List<string> args, string root, Func<string, string?>? resolveExternalRead)
         {
             var argv = new List<string> { "--no-config", "--no-follow", "--no-ignore-parent", "--no-ignore-global" };
             bool files = false;
@@ -102,8 +103,17 @@ namespace TxtAIEditor.Controls
                 else if (!files && pattern == null) pattern = arg;
                 else
                 {
-                    if (arg == "-" || !AgentPowerShellSafety.IsLocalWorkspacePath(root, arg)) return null;
-                    paths.Add(arg);
+                    if (arg == "-") return null;
+                    if (resolveExternalRead != null)
+                    {
+                        if (resolveExternalRead(arg) is not { } path) return null;
+                        paths.Add(path);
+                    }
+                    else
+                    {
+                        if (!AgentPowerShellSafety.IsLocalWorkspacePath(root, arg)) return null;
+                        paths.Add(arg);
+                    }
                 }
             }
             if (files == (pattern != null)) return null;

@@ -2866,8 +2866,11 @@
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
     <value>是否允許代理讀取這個位於工作區之外的檔案或資料夾（包括其中的檔案）？在同一工作階段中不會再次詢問已獲准的路徑。&#10;&#10;{0}</value>
   </data>
+  <data name="AgentExternalReadAllowFolderFormat" xml:space="preserve">
+    <value>本工作階段內允許讀取此資料夾與子資料夾&#10;{0}</value>
+  </data>
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
-    <value>本工作階段內允許</value>
+    <value>僅允許此路徑</value>
   </data>
   <data name="AgentPowerShellRiskHeader" xml:space="preserve">
     <value>確認執行高風險 PowerShell 命令</value>

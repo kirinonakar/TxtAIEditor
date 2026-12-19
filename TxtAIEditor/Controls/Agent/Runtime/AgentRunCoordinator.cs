@@ -308,6 +308,7 @@ namespace TxtAIEditor.Controls
             var context = new AgentRunContext
             {
                 SessionId = session.Id,
+                ExternalReads = session.ExternalReads,
                 IsScheduled = isScheduled,
                 Selections = session.Selections,
                 SessionHistoryTokenCount = session.SessionHistoryTokenCount,

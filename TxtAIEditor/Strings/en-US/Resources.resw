@@ -2866,8 +2866,11 @@ Plan: {0}</value>
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
     <value>Allow the agent to read this file or folder (including its contents) outside the workspace? Approval applies to this path for the current session.&#10;&#10;{0}</value>
   </data>
+  <data name="AgentExternalReadAllowFolderFormat" xml:space="preserve">
+    <value>Allow reading this folder and its subfolders for this session&#10;{0}</value>
+  </data>
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
-    <value>Allow for this session</value>
+    <value>Allow this path only</value>
   </data>
   <data name="AgentPowerShellRiskHeader" xml:space="preserve">
     <value>Review high-risk PowerShell command</value>

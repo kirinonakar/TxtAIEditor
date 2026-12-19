@@ -7,7 +7,8 @@ using System.Text.RegularExpressions;
 
 namespace TxtAIEditor.Controls
 {
-    internal readonly record struct PowerShellApproval(bool Approved, AgentSafeNativeCommand? Native = null);
+    internal readonly record struct PowerShellApproval(bool Approved, AgentSafeNativeCommand? Native = null,
+        string? ExternalReadPath = null);
     internal enum PowerShellApprovalRoute { HighRisk, Safe, Review, Manual }
 
     internal static class AgentPowerShellSafety
@@ -38,9 +39,17 @@ namespace TxtAIEditor.Controls
             "appsettings*.json", "*.pem", "*.key", "*.pfx", "*.p12", "*.ppk", "*.kdbx", "*.keystore", "*.jks", "*.config"
         ];
 
-        internal static bool TryApprove(string command, string workspaceRoot, out AgentSafeNativeCommand? native)
+        internal static bool TryApprove(string command, string workspaceRoot, out AgentSafeNativeCommand? native) =>
+            CheckCommand(command, workspaceRoot, false, out _, out native);
+
+        internal static string? ExternalReadPath(string command, string workspaceRoot, out AgentSafeNativeCommand? native) =>
+            CheckCommand(command, workspaceRoot, true, out var path, out native) ? path : null;
+
+        private static bool CheckCommand(string command, string workspaceRoot, bool externalOnly,
+            out string? externalPath, out AgentSafeNativeCommand? native)
         {
             native = null;
+            externalPath = null;
             string[] stages = command.Split('|');
             if (stages.Length > 2 || (stages.Length == 2 &&
                 !Regex.IsMatch(stages[1], @"\A *Select-Object +-(First|Last|Skip) +[0-9]{1,6} *\z",
@@ -67,14 +76,26 @@ namespace TxtAIEditor.Controls
                 if (verb is "git" or "rg")
                 {
                     if (stages.Length != 1 || !IsLocalWorkspacePath(workspaceRoot, ".")) return false;
+                    if (externalOnly)
+                    {
+                        if (verb != "rg") return false;
+                        string? target = null;
+                        native = AgentSafeNativeCommand.Create(verb, args, workspaceRoot, path =>
+                        {
+                            if (target != null) return null;
+                            return target = ResolveExternalRead(workspaceRoot, path, false);
+                        });
+                        externalPath = target;
+                        return native != null && target != null;
+                    }
                     native = AgentSafeNativeCommand.Create(verb, args, workspaceRoot);
                     return native != null;
                 }
 
                 if (verb is "pwd" or "get-location")
-                    return args.Count == 0 && IsLocalWorkspacePath(workspaceRoot, ".");
+                    return !externalOnly && args.Count == 0 && IsLocalWorkspacePath(workspaceRoot, ".");
 
-                return CheckFileCommand(verb, args, workspaceRoot);
+                return CheckFileCommand(verb, args, workspaceRoot, externalOnly, out externalPath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -82,8 +103,20 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private static bool CheckFileCommand(string verb, List<string> args, string root)
+        private static string? ResolveExternalRead(string root, string path, bool requireFile)
         {
+            if (Path.IsPathRooted(path) && !Path.IsPathFullyQualified(path)) return null;
+            string full = Path.GetFullPath(path, root);
+            string? drive = Path.GetPathRoot(full);
+            if (drive == null || AgentWorkspaceFileResolver.IsInsidePhysicalRoot(root, full) ||
+                !IsLocalWorkspacePath(drive, full, requireFile)) return null;
+            return full;
+        }
+
+        private static bool CheckFileCommand(string verb, List<string> args, string root, bool externalOnly,
+            out string? externalPath)
+        {
+            externalPath = null;
             bool list = verb is "get-childitem" or "gci" or "dir" or "ls";
             bool read = verb is "get-content" or "gc";
             bool search = verb == "select-string";
@@ -136,6 +169,12 @@ namespace TxtAIEditor.Controls
             }
 
             if ((search && pattern == null) || (path == null && !list)) return false;
+            if (externalOnly)
+            {
+                if (path == null) return false;
+                externalPath = ResolveExternalRead(root, path, read || search || hash);
+                return externalPath != null;
+            }
             return IsLocalWorkspacePath(root, path ?? ".", read || search || hash, verb == "test-path");
         }
 

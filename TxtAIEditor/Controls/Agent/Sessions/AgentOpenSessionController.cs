@@ -836,6 +836,7 @@ namespace TxtAIEditor.Controls
                 }
 
                 closedVisibleSession |= IsSessionVisible(item.Id);
+                item.ExternalReads.Clear();
                 _openSessions.Remove(item);
                 _pendingCloseSessionIds.Remove(item.Id);
                 _idleDeadlines.Remove(item);

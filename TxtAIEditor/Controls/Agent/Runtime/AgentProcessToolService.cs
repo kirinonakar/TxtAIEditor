@@ -195,6 +195,8 @@ namespace TxtAIEditor.Controls
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            if (approval.ExternalReadPath != null)
+                AgentWorkspaceFileResolver.VerifyPhysicalPath(approval.ExternalReadPath);
             if (approval.Native is { } native)
             {
                 return await RunProcessAsync(native.Executable, string.Empty, workspaceRoot,

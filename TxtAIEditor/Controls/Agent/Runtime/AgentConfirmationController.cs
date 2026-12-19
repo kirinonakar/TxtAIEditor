@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,14 +19,15 @@ namespace TxtAIEditor.Controls
         private readonly Func<AgentRunContext?> _activeRunContextProvider;
         private readonly Action<bool> _approvalPendingChanged;
         private readonly SemaphoreSlim _approvalGate = new(1, 1);
-        private TaskCompletionSource<bool>? _diffApprovalTcs;
+        private enum Approval { Cancel, Allow, AllowFolder }
+        private sealed record ExternalReadRequest(string Path, string? Folder, AgentExternalReadPermissions? Permissions,
+            bool RememberPath = true)
+        {
+            internal bool IsAllowed => Permissions?.Allows(Path, RememberPath) == true;
+        }
+        private TaskCompletionSource<Approval>? _diffApprovalTcs;
         private string? _approvalSessionId;
         private CancellationTokenSource? _powerShellReviewCts;
-
-        // Approval is scoped to the exact path shown in the prompt and the current session.
-        private readonly object _externalReadApprovalLock = new();
-        private readonly HashSet<string> _approvedExternalReadPaths = new(StringComparer.Ordinal);
-        private string? _approvedExternalReadSessionId;
 
         public AgentConfirmationController(
             ISettingsService settingsService,
@@ -55,17 +55,19 @@ namespace TxtAIEditor.Controls
 
         public void ApprovePending()
         {
-            _diffApprovalTcs?.TrySetResult(true);
+            _diffApprovalTcs?.TrySetResult(Approval.Allow);
         }
+
+        public void ApproveExternalFolder() => _diffApprovalTcs?.TrySetResult(Approval.AllowFolder);
 
         public void CancelPending(string? sessionId = null)
         {
             if (sessionId == null || string.Equals(sessionId, _approvalSessionId, StringComparison.Ordinal))
-                _diffApprovalTcs?.TrySetResult(false);
+                _diffApprovalTcs?.TrySetResult(Approval.Cancel);
         }
 
         private async Task<bool> WaitForApprovalAsync(Action show, string? sessionId, CancellationToken cancellationToken,
-            string? externalReadPath = null, AgentToolLeaseSuspension? leaseSuspension = null)
+            ExternalReadRequest? externalRead = null, AgentToolLeaseSuspension? leaseSuspension = null)
         {
             // The prompt can stay open indefinitely; the workspace/file lease must not stay
             // held while waiting, or tool calls from other sessions block on the gate.
@@ -77,13 +79,13 @@ namespace TxtAIEditor.Controls
                 try
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (externalReadPath != null && IsExternalReadApprovedForSession(sessionId, externalReadPath))
+                    if (externalRead?.IsAllowed == true)
                     {
                         approved = true;
                         return true;
                     }
 
-                    var approval = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var approval = new TaskCompletionSource<Approval>(TaskCreationOptions.RunContinuationsAsynchronously);
                     _approvalSessionId = sessionId;
                     _diffApprovalTcs = approval;
                     try
@@ -91,10 +93,19 @@ namespace TxtAIEditor.Controls
                         using var registration = cancellationToken.Register(() => approval.TrySetCanceled(cancellationToken));
                         _approvalPendingChanged(true);
                         show();
-                        approved = await approval.Task;
-                        if (approved && externalReadPath != null)
+                        Approval decision = await approval.Task;
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (decision == Approval.AllowFolder)
                         {
-                            RememberExternalReadApproval(sessionId, externalReadPath);
+                            if (externalRead is not { Folder: { } folder, Permissions: { } permissions }) return false;
+                            permissions.AllowFolder(folder);
+                            approved = true;
+                        }
+                        else if (decision == Approval.Allow)
+                        {
+                            if (externalRead is { RememberPath: true })
+                                externalRead.Permissions?.AllowPath(externalRead.Path);
+                            approved = true;
                         }
                         return approved;
                     }
@@ -191,12 +202,15 @@ namespace TxtAIEditor.Controls
                 return true;
             }
 
-            string? sessionId = _activeRunContextProvider()?.SessionId;
-            if (IsExternalReadApprovedForSession(sessionId, fullPath))
+            var context = _activeRunContextProvider();
+            var permissions = context?.ExternalReads;
+            if (permissions?.Allows(fullPath) == true)
             {
                 return true;
             }
 
+            string? folder = permissions == null ? null : AgentExternalReadPermissions.FolderFor(fullPath);
+            var request = new ExternalReadRequest(fullPath, folder, permissions);
             return await _runOnUIThreadAsync(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -211,44 +225,14 @@ namespace TxtAIEditor.Controls
                     string description = string.Format(
                         _getString("AgentExternalReadDescriptionFormat", "작업 공간 밖의 이 파일 또는 폴더(하위 파일 포함)를 에이전트가 읽도록 허용하시겠습니까? 이 세션에서는 같은 경로를 다시 묻지 않습니다.\n\n{0}"),
                         fullPath);
-                    string approveText = _getString("AgentExternalReadAllowSession", "이 세션 동안 허용");
-                    _agentPane.ShowExternalReadConfirm(header, description, approveText);
-                }, sessionId, cancellationToken, externalReadPath: fullPath, leaseSuspension: leaseSuspension);
+                    string approveText = _getString("AgentExternalReadAllowSession", "이 경로만 허용");
+                    _agentPane.ShowExternalReadConfirm(header, description, approveText, FolderButtonText(folder));
+                }, context?.SessionId, cancellationToken, externalRead: request, leaseSuspension: leaseSuspension);
             }).ConfigureAwait(false);
         }
 
-        private bool IsExternalReadApprovedForSession(string? sessionId, string fullPath)
-        {
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(fullPath))
-            {
-                return false;
-            }
-
-            lock (_externalReadApprovalLock)
-            {
-                return string.Equals(sessionId, _approvedExternalReadSessionId, StringComparison.Ordinal) &&
-                    _approvedExternalReadPaths.Contains(fullPath);
-            }
-        }
-
-        private void RememberExternalReadApproval(string? sessionId, string fullPath)
-        {
-            if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(fullPath))
-            {
-                return;
-            }
-
-            lock (_externalReadApprovalLock)
-            {
-                if (!string.Equals(sessionId, _approvedExternalReadSessionId, StringComparison.Ordinal))
-                {
-                    _approvedExternalReadPaths.Clear();
-                    _approvedExternalReadSessionId = sessionId;
-                }
-
-                _approvedExternalReadPaths.Add(fullPath);
-            }
-        }
+        private string? FolderButtonText(string? folder) => folder == null ? null : string.Format(
+            _getString("AgentExternalReadAllowFolderFormat", "현재 세션에서 이 폴더와 하위 폴더 읽기 허용\n{0}"), folder);
 
         public async Task<PowerShellApproval> ConfirmPowerShellAsync(string command, string workspaceRoot, CancellationToken toolToken)
         {
@@ -266,6 +250,18 @@ namespace TxtAIEditor.Controls
             if (route == PowerShellApprovalRoute.Safe)
             {
                 return new(true, native);
+            }
+
+            // Only the strict read-only grammar can reuse an explicit folder grant.
+            // A normal PowerShell approval still applies to this invocation alone.
+            ExternalReadRequest? externalRead = null;
+            if (risks.Length == 0 && context?.ExternalReads is { } permissions &&
+                AgentPowerShellSafety.ExternalReadPath(command, workspaceRoot, out var readNative) is { } readPath &&
+                AgentExternalReadPermissions.FolderFor(readPath) is { } folder)
+            {
+                externalRead = new(readPath, folder, permissions, RememberPath: false);
+                native = readNative;
+                if (externalRead.IsAllowed) return new(true, native, readPath);
             }
 
             string? reviewText = null;
@@ -291,7 +287,7 @@ namespace TxtAIEditor.Controls
                 if (verdict == "SAFE" && _settingsService.CurrentSettings.LlmAgentAutoApprovePowerShell)
                 {
                     _appendActivity(_getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨"), context);
-                    return new(true);
+                    return new(true, native, externalRead?.Path);
                 }
 
                 reviewText = verdict != null && verdict.StartsWith("REVIEW ", StringComparison.Ordinal)
@@ -328,13 +324,13 @@ namespace TxtAIEditor.Controls
                 bool approved = await WaitForApprovalAsync(
                     () =>
                     {
-                        _agentPane.ShowPowerShellConfirm(headerText, summaryText, command, reasons);
+                        _agentPane.ShowPowerShellConfirm(headerText, summaryText, command, reasons, FolderButtonText(externalRead?.Folder));
                         if (reviewText != null)
                         {
                             _agentPane.ShowPowerShellReview(reviewText, false);
                         }
                     }, context?.SessionId, cancellationToken,
-                    leaseSuspension: leaseSuspension);
+                    externalRead: externalRead, leaseSuspension: leaseSuspension);
 
                 _appendActivity(approved
                     ? _getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨")
@@ -342,7 +338,7 @@ namespace TxtAIEditor.Controls
 
                 return approved;
             });
-            return new(confirmed);
+            return new(confirmed, native, externalRead?.Path);
         }
 
         public async Task ReviewPowerShellAsync(string command)

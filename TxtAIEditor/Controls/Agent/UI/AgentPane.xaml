@@ -699,6 +699,18 @@
                                 Click="OnDiffCancelClick"
                                 Style="{StaticResource AgentButtonStyle}"/>
                     </Grid>
+                    <Button x:Name="AgentExternalFolderButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            MinHeight="28"
+                            Visibility="Collapsed"
+                            Click="OnExternalFolderApproveClick"
+                            Style="{StaticResource AgentButtonStyle}">
+                        <TextBlock x:Name="AgentExternalFolderText"
+                                   TextAlignment="Center"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"/>
+                    </Button>
                     <Border x:Name="AgentPowerShellReviewPanel"
                             Background="{ThemeResource AgentOutputBackground}"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"

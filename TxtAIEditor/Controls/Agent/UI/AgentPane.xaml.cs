@@ -211,6 +211,7 @@ namespace TxtAIEditor.Controls
         public event EventHandler<string>? AgentMcpRemoved;
         public event EventHandler? AgentSelectedChipsCleared;
         public event RoutedEventHandler? DiffApproved;
+        internal event RoutedEventHandler? ExternalFolderApproved;
         public event RoutedEventHandler? DiffCancelled;
         public event EventHandler<string>? PowerShellReviewRequested;
         public event EventHandler<AgentFileEditPreview>? FileRevertRequested;
@@ -907,6 +908,11 @@ private Style? _accentRunButtonStyle;
             DiffApproved?.Invoke(sender, e);
         }
 
+        private void OnExternalFolderApproveClick(object sender, RoutedEventArgs e)
+        {
+            ExternalFolderApproved?.Invoke(sender, e);
+        }
+
         private void OnModelNameClick(object sender, RoutedEventArgs e)
         {
             ModelNameClick?.Invoke(sender, e);
@@ -1077,17 +1083,25 @@ private Style? _accentRunButtonStyle;
             _reviewController.ShowDiffConfirm(header, description);
         }
 
-        internal void ShowExternalReadConfirm(string header, string description, string approveText)
+        internal void ShowExternalReadConfirm(string header, string description, string approveText, string? folderText)
         {
             AgentDiffApproveButton.Content = approveText;
             AgentDiffConfirmDescription.IsTextSelectionEnabled = true;
+            SetExternalFolderButton(folderText);
             _reviewController.ShowDiffConfirm(header, description);
         }
 
         internal void ShowPowerShellConfirm(string header, string description, string command,
-            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons)
+            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? folderText)
         {
+            SetExternalFolderButton(folderText);
             _reviewController.ShowPowerShellConfirm(header, description, command, reasons);
+        }
+
+        private void SetExternalFolderButton(string? text)
+        {
+            AgentExternalFolderText.Text = text ?? string.Empty;
+            AgentExternalFolderButton.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         internal void ShowPowerShellReview(string? text, bool busy)
@@ -1098,6 +1112,7 @@ private Style? _accentRunButtonStyle;
         public void HideDiffConfirm()
         {
             _reviewController.HideDiffConfirm();
+            SetExternalFolderButton(null);
             AgentDiffApproveButton.Content = _getString?.Invoke("AgentDiffApplyButton", "승인") ?? "승인";
             AgentDiffConfirmDescription.IsTextSelectionEnabled = false;
         }

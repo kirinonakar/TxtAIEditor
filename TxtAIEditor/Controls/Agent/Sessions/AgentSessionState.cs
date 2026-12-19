@@ -31,6 +31,7 @@ namespace TxtAIEditor.Controls
             List<AgentChatOutputRange> ChatHiddenOutput, LlmReasoningTurn[] ReasoningTurns);
 
         private AgentSessionSpill<SessionBody>? _storedBody;
+        internal AgentExternalReadPermissions ExternalReads { get; } = new();
 
         public string Id { get; set; } = Guid.NewGuid().ToString();
         public string Title { get; set; } = string.Empty;
@@ -138,6 +139,7 @@ namespace TxtAIEditor.Controls
 
     internal sealed class AgentRunContext
     {
+        internal AgentExternalReadPermissions? ExternalReads { get; init; }
         public bool IsScheduled { get; init; }
         public AgentRunStatus Status { get; set; } = AgentRunStatus.Running;
         public AgentRequestTokenCalibration RequestTokenCalibration { get; } = new();

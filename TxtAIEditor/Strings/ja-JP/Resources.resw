@@ -2866,8 +2866,11 @@
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
     <value>エージェントがワークスペース外にあるこのファイルまたはフォルダー（配下のファイルを含む）を読み取ることを許可しますか？許可したパスはこのセッション中に再度確認しません。&#10;&#10;{0}</value>
   </data>
+  <data name="AgentExternalReadAllowFolderFormat" xml:space="preserve">
+    <value>このセッション中はこのフォルダーとサブフォルダーの読み取りを許可&#10;{0}</value>
+  </data>
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
-    <value>このセッション中は許可</value>
+    <value>このパスのみ許可</value>
   </data>
   <data name="AgentPowerShellRiskHeader" xml:space="preserve">
     <value>高リスクのPowerShellコマンドの実行確認</value>
