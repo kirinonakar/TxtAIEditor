@@ -185,7 +185,7 @@ namespace TxtAIEditor.Controls
                 return "run_powershell failed: command is empty.";
             }
 
-            command = AgentPowerShellRisk.NormalizeTextWrites(command);
+            command = await AgentPowerShellRisk.NormalizeTextWritesAsync(command, cancellationToken);
 
             string workspaceRoot = _workspace.ResolveWorkspaceRoot();
             PowerShellApproval approval = await _confirmPowerShellAsync(command, workspaceRoot, cancellationToken);

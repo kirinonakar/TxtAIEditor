@@ -1,0 +1,133 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Threading;
+
+namespace TxtAIEditor.Controls
+{
+    // Optional fast path for a machine-wide PowerShell 7 installation. Do not probe the
+    // workspace, user modules or PATH for assemblies loaded into the editor process.
+    internal static class InstalledPowerShellParser
+    {
+        private sealed record ParserApi(MethodInfo ParseInput, PropertyInfo Text, PropertyInfo Start);
+        private static readonly Lazy<ParserApi?> Api = new(FindParser);
+        private static int _incompatible;
+
+        private static ParserApi? FindParser()
+        {
+            string directory = AgentPowerShellParser.PowerShell7;
+            string path = Path.Combine(directory, "System.Management.Automation.dll");
+            if (!Path.IsPathFullyQualified(path) || !File.Exists(path) ||
+                !File.Exists(Path.Combine(directory, "pwsh.exe"))) return null;
+
+            var context = new AssemblyLoadContext("PowerShell syntax");
+            context.Resolving += (loader, name) =>
+            {
+                if (string.IsNullOrEmpty(name.Name) || Path.GetFileName(name.Name) != name.Name) return null;
+                string file = Path.Combine(directory, name.Name + ".dll");
+                return File.Exists(file) ? loader.LoadFromAssemblyPath(file) : null;
+            };
+            var assembly = context.LoadFromAssemblyPath(path);
+            var parser = assembly.GetType("System.Management.Automation.Language.Parser", true)!;
+            var parse = parser.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Single(m => m.Name == "ParseInput" && m.GetParameters().Length == 3);
+            // The concrete extent class is internal. Access it through its public interface.
+            var extent = assembly.GetType("System.Management.Automation.Language.IScriptExtent", true)!;
+            return new(parse, extent.GetProperty("Text")!, extent.GetProperty("StartOffset")!);
+        }
+
+        // False means the installed API is unavailable. A syntax error is a completed
+        // parse with a null result and must still require manual approval.
+        internal static bool TryParse(string command, out PowerShellNode[]? nodes)
+        {
+            nodes = null;
+            if (Volatile.Read(ref _incompatible) != 0) return false;
+            try
+            {
+                if (Api.Value is not { } api) return false;
+                object?[] args = [command, null, null];
+                object script = api.ParseInput.Invoke(null, args)!;
+                if (((Array)args[2]!).Length != 0) return true;
+                var result = new List<PowerShellNode>();
+                if (Read(script, "ScriptRequirements") != null)
+                {
+                    foreach (object token in (Array)args[1]!)
+                        if (Read(token, "Kind").ToString() == "Comment" &&
+                            ((string)Read(token, "Text")).StartsWith("#requires", StringComparison.OrdinalIgnoreCase))
+                            result.Add(Project(token) with { Kind = "Token" });
+                }
+                Func<object, bool> include = node => node.GetType().Name is "CommandAst" or "FileRedirectionAst" or
+                    "InvokeMemberExpressionAst" or "VariableExpressionAst" or "UsingStatementAst" or
+                    "FunctionDefinitionAst" or "TypeDefinitionAst";
+                var matches = (IEnumerable)script.GetType().GetMethod("FindAll")!.Invoke(script, [include, true])!;
+                foreach (object node in matches) result.Add(Project(node));
+                nodes = result.ToArray();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("Using the standalone PowerShell parser ({0}).", ex.GetType().Name);
+                Interlocked.Exchange(ref _incompatible, 1);
+                return false;
+            }
+        }
+
+        private static object Read(object source, string property) =>
+            source.GetType().GetProperty(property)!.GetValue(source)!;
+
+        private static PowerShellNode Project(object ast)
+        {
+            object extent = Read(ast, "Extent");
+            var api = Api.Value!;
+            var node = new PowerShellNode
+            {
+                Kind = ast.GetType().Name,
+                Text = (string)api.Text.GetValue(extent)!,
+                Start = (int)api.Start.GetValue(extent)!
+            };
+            return node.Kind switch
+            {
+                "CommandAst" => node with
+                {
+                    Name = (string?)ast.GetType().GetMethod("GetCommandName")!.Invoke(ast, null),
+                    Operator = Read(ast, "InvocationOperator").ToString(),
+                    Elements = ((IEnumerable)Read(ast, "CommandElements")).Cast<object>().Select(Project).ToArray()
+                },
+                "CommandParameterAst" => node with
+                {
+                    Name = (string)Read(ast, "ParameterName"),
+                    Argument = Read(ast, "Argument") is { } argument ? Project(argument) : null
+                },
+                // StringConstantExpressionAst hides the object-valued base property.
+                "StringConstantExpressionAst" => node with
+                {
+                    Name = (string)ast.GetType().GetProperty("Value", typeof(string))!.GetValue(ast)!
+                },
+                "FileRedirectionAst" => node with
+                {
+                    Operator = (bool)Read(ast, "Append") ? ">>" : ">",
+                    Argument = Project(Read(ast, "Location"))
+                },
+                "VariableExpressionAst" => node with
+                {
+                    Name = (string)Read(Read(ast, "VariablePath"), "UserPath"),
+                    IsVariable = (bool)Read(Read(ast, "VariablePath"), "IsVariable"),
+                    Splatted = (bool)Read(ast, "Splatted")
+                },
+                "UsingStatementAst" => node with { Name = Read(ast, "UsingStatementKind").ToString() },
+                "InvokeMemberExpressionAst" => node with
+                {
+                    Static = (bool)Read(ast, "Static"), Argument = Project(Read(ast, "Member")),
+                    Name = Read(ast, "Expression").GetType().Name == "TypeExpressionAst"
+                        ? (string)Read(Read(Read(ast, "Expression"), "TypeName"), "FullName") : null
+                },
+                _ => node
+            };
+        }
+    }
+}

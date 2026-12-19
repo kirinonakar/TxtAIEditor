@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Enumeration;
 using System.Linq;
-using System.Management.Automation.Language;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using static TxtAIEditor.Controls.PowerShellRiskKind;
 
@@ -45,58 +46,54 @@ namespace TxtAIEditor.Controls
             @"^(?:new|set|enable|disable|start|stop|restart|register|unregister|add|update|clear|reset|suspend|resume)-(?:service|netfirewall\w*|netadapter\w*|netip\w*|scheduledtask\w*|mp\w*|localuser|localgroup\w*|psdrive|computer\w*|windowsoptionalfeature)$",
             RegexOptions.CultureInvariant);
 
-        internal static PowerShellRisk[] FindRisks(string command, string root)
+        internal static async Task<PowerShellRisk[]> FindRisksAsync(string command, string root, CancellationToken cancellationToken)
         {
+            var nodes = await AgentPowerShellParser.ParseAsync(command, cancellationToken).ConfigureAwait(false);
+            if (nodes == null) return [new(Parse, string.Empty)];
             try
             {
-                var script = Parser.ParseInput(command, out var tokens, out var errors);
-                if (errors.Length != 0) return [new(Parse, string.Empty)];
                 var findings = new List<PowerShellRisk>();
-                if (script.ScriptRequirements != null)
+                foreach (var node in nodes)
                 {
-                    var directives = tokens.Where(t => t.Kind == TokenKind.Comment &&
-                        t.Text.StartsWith("#requires", StringComparison.OrdinalIgnoreCase));
-                    findings.Add(new(Execution, "#requires", directives.Select(t =>
-                        t.Extent.StartOffset..(t.Extent.StartOffset + "#requires".Length)).ToArray()));
-                }
-
-                // Include nested pipelines, script blocks and interpolated subexpressions.
-                foreach (var node in script.FindAll(n => n is CommandAst or FileRedirectionAst or
-                    InvokeMemberExpressionAst or VariableExpressionAst or UsingStatementAst or
-                    FunctionDefinitionAst or TypeDefinitionAst, searchNestedScriptBlocks: true))
-                {
-                    switch (node)
+                    switch (node.Kind)
                     {
-                        case CommandAst call:
-                            if (CommandRisk(call, root) is { } risk)
-                                findings.Add(risk.Highlights.Length > 0 ? risk : LocateCommand(call, risk));
+                        case "Token":
+                            findings.Add(At(Execution, "#requires", node));
                             break;
-                        case FileRedirectionAst redirect when !IsNull(redirect.Location) && !LocalWrite(redirect.Location, root):
-                            findings.Add(At(Write, redirect.Append ? ">>" : ">", redirect));
+                        case "CommandAst":
+                            if (CommandRisk(node, root) is { } risk)
+                                findings.Add(risk.Highlights.Length > 0 ? risk : LocateCommand(node, risk));
                             break;
-                        case UsingStatementAst use when use.UsingStatementKind != UsingStatementKind.Namespace:
-                        case FunctionDefinitionAst:
-                        case TypeDefinitionAst:
-                            findings.Add(At(Execution, node.Extent.Text.Split(' ', '\t', '\r', '\n')[0], node));
+                        case "FileRedirectionAst":
+                            if (!IsNull(node.Argument!) && !LocalWrite(node.Argument!, root))
+                                findings.Add(At(Write, node.Operator!, node));
                             break;
-                        case VariableExpressionAst variable:
-                            string name = variable.VariablePath.UserPath;
+                        case "UsingStatementAst" when node.Name == "Namespace":
+                            break;
+                        case "UsingStatementAst":
+                        case "FunctionDefinitionAst":
+                        case "TypeDefinitionAst":
+                            findings.Add(At(Execution, node.Text.Split(' ', '\t', '\r', '\n')[0], node));
+                            break;
+                        case "VariableExpressionAst":
+                            string name = node.Name!;
                             if (name.Equals("HOME", StringComparison.OrdinalIgnoreCase))
-                                findings.Add(At(Home, variable.Extent.Text, variable));
-                            else if (variable.Splatted || (name.Contains(':') && !variable.VariablePath.IsVariable &&
+                                findings.Add(At(Home, node.Text, node));
+                            else if (node.Splatted || (name.Contains(':') && !node.IsVariable &&
                                 (!name.StartsWith("env:", StringComparison.OrdinalIgnoreCase) ||
                                  Regex.IsMatch(name, "(?i)secret|password|passwd|token|api.?key|credential|private.?key"))))
-                                findings.Add(At(variable.Splatted ? Dynamic : SensitiveData, variable.Extent.Text, variable));
+                                findings.Add(At(node.Splatted ? Dynamic : SensitiveData, node.Text, node));
                             break;
-                        case InvokeMemberExpressionAst invoke:
-                            // Nested arguments are still examined independently by FindAll.
-                            if (IsNumericRound(invoke)) break;
-                            // Unknown method calls may perform IO or execute code. Keep common string operations reviewable.
-                            if (invoke.Static || invoke.Member is not StringConstantExpressionAst member ||
-                                member.Value.ToLowerInvariant() is not ("tostring" or "contains" or "startswith" or "endswith" or
+                        case "InvokeMemberExpressionAst":
+                            var member = node.Argument!;
+                            if (IsNumericRound(node)) break;
+                            if (node.Static || member.Kind != "StringConstantExpressionAst" ||
+                                member.Name!.ToLowerInvariant() is not ("tostring" or "contains" or "containskey" or "startswith" or "endswith" or
                                 "tolower" or "toupper" or "trim" or "split" or "replace" or "substring" or "indexof"))
-                                findings.Add(At(Execution, invoke.Member.Extent.Text, invoke.Member));
+                                findings.Add(At(Execution, member.Text, member));
                             break;
+                        default:
+                            return [new(Parse, string.Empty)];
                     }
                 }
                 return findings.GroupBy(r => (r.Kind, r.Keyword))
@@ -110,37 +107,36 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private static bool IsNumericRound(InvokeMemberExpressionAst invoke) =>
-            invoke.Static && invoke.Expression is TypeExpressionAst type &&
-            invoke.Member is StringConstantExpressionAst method &&
-            method.Value.Equals("Round", StringComparison.OrdinalIgnoreCase) &&
-            type.TypeName.FullName.ToLowerInvariant() is "math" or "system.math" or "mathf" or "system.mathf" or
+        private static bool IsNumericRound(PowerShellNode invoke) =>
+            invoke.Static && invoke.Argument is { Kind: "StringConstantExpressionAst", Name: { } method } &&
+            method.Equals("Round", StringComparison.OrdinalIgnoreCase) &&
+            invoke.Name?.ToLowerInvariant() is "math" or "system.math" or "mathf" or "system.mathf" or
                 "decimal" or "system.decimal" or "double" or "system.double" or "single" or "system.single" or "float";
 
-        private static PowerShellRisk At(PowerShellRiskKind kind, string keyword, Ast node)
+        private static PowerShellRisk At(PowerShellRiskKind kind, string keyword, PowerShellNode node)
         {
-            int offset = node.Extent.Text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase);
+            int offset = node.Text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase);
             if (offset < 0) return new(kind, keyword);
-            int start = node.Extent.StartOffset + offset;
+            int start = node.Start + offset;
             return new(kind, keyword, start..(start + keyword.Length));
         }
 
         // Match each word to its own command element. Options can be separated by other
         // arguments, and the same text elsewhere in a string or comment is not a hit.
-        private static PowerShellRisk LocateCommand(CommandAst call, PowerShellRisk risk)
+        private static PowerShellRisk LocateCommand(PowerShellNode call, PowerShellRisk risk)
         {
-            if (call.InvocationOperator is TokenKind.Ampersand or TokenKind.Dot)
+            if (call.Operator is "Ampersand" or "Dot")
                 return At(risk.Kind, risk.Keyword, call);
 
             var spans = new List<Range>();
             var words = risk.Keyword.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             int next = 0;
-            foreach (var element in call.CommandElements)
+            foreach (var element in call.Elements)
             {
                 if (next == words.Length) break;
                 string word = words[next];
                 string value = Value(element);
-                if (element == call.CommandElements[0])
+                if (element == call.Elements[0])
                 {
                     value = Path.GetFileName(value);
                     if (value.Equals(word + ".exe", StringComparison.OrdinalIgnoreCase)) value = word;
@@ -148,9 +144,9 @@ namespace TxtAIEditor.Controls
                 if (!value.Equals(word, StringComparison.OrdinalIgnoreCase) &&
                     !value.StartsWith(word + "=", StringComparison.OrdinalIgnoreCase) &&
                     !value.StartsWith(word + ":", StringComparison.OrdinalIgnoreCase)) continue;
-                int offset = element.Extent.Text.LastIndexOf(word, StringComparison.OrdinalIgnoreCase);
+                int offset = element.Text.LastIndexOf(word, StringComparison.OrdinalIgnoreCase);
                 if (offset < 0) continue;
-                int start = element.Extent.StartOffset + offset;
+                int start = element.Start + offset;
                 spans.Add(start..(start + word.Length));
                 next++;
             }
@@ -172,25 +168,25 @@ namespace TxtAIEditor.Controls
             if (position < command.Length) yield return (command[position..], false);
         }
 
-        private static bool IsNull(ExpressionAst expression) =>
-            expression is VariableExpressionAst variable && variable.VariablePath.UserPath.Equals("null", StringComparison.OrdinalIgnoreCase);
+        private static bool IsNull(PowerShellNode expression) =>
+            expression.Kind == "VariableExpressionAst" && expression.Name!.Equals("null", StringComparison.OrdinalIgnoreCase);
 
-        private static string Value(CommandElementAst element) =>
-            element is StringConstantExpressionAst literal ? literal.Value : element.Extent.Text;
+        private static string Value(PowerShellNode element) =>
+            element.Kind == "StringConstantExpressionAst" ? element.Name! : element.Text;
 
-        private static bool LocalWrite(CommandElementAst target, string root) =>
-            target is StringConstantExpressionAst path &&
-            AgentPowerShellSafety.IsLocalWorkspacePath(root, path.Value, allowMissing: true);
+        private static bool LocalWrite(PowerShellNode target, string root) =>
+            target.Kind == "StringConstantExpressionAst" &&
+            AgentPowerShellSafety.IsLocalWorkspacePath(root, target.Name!, allowMissing: true);
 
-        private static PowerShellRisk? CommandRisk(CommandAst call, string root)
+        private static PowerShellRisk? CommandRisk(PowerShellNode call, string root)
         {
-            string? invoked = call.GetCommandName();
-            if (string.IsNullOrWhiteSpace(invoked) || call.InvocationOperator is TokenKind.Dot or TokenKind.Ampersand)
-                return new(Dynamic, call.InvocationOperator switch
+            string? invoked = call.Name;
+            if (string.IsNullOrWhiteSpace(invoked) || call.Operator is "Dot" or "Ampersand")
+                return new(Dynamic, call.Operator switch
                 {
-                    TokenKind.Ampersand => "&",
-                    TokenKind.Dot => ".",
-                    _ => call.CommandElements[0].Extent.Text
+                    "Ampersand" => "&",
+                    "Dot" => ".",
+                    _ => call.Elements[0].Text
                 });
             string keyword = Path.GetFileName(invoked);
             string name = keyword.ToLowerInvariant();
@@ -200,7 +196,7 @@ namespace TxtAIEditor.Controls
             if (invoked.StartsWith(@"\\", StringComparison.Ordinal) || invoked.StartsWith("//", StringComparison.Ordinal))
                 return new(Network, keyword);
 
-            var elements = call.CommandElements.Skip(1).ToArray();
+            var elements = call.Elements.Skip(1).ToArray();
             string[] args = elements.Select(Value).ToArray();
             if (name == "git") return DangerousGit(args, elements);
             if (name == "rg") return DangerousSearch(args, elements);
@@ -225,24 +221,24 @@ namespace TxtAIEditor.Controls
             bool destinationSeen = false;
             for (int i = 0; i < elements.Length; i++)
             {
-                if (elements[i] is CommandParameterAst parameter)
+                if (elements[i] is { Kind: "CommandParameterAst" } parameter)
                 {
-                    string key = parameter.ParameterName.ToLowerInvariant();
+                    string key = parameter.Name!.ToLowerInvariant();
                     if (key is "path" or "literalpath" or "destination" or "destinationpath" or "filepath" or "newname" or "outfile")
                     {
                         bool destination = key is "destination" or "destinationpath" or "newname";
-                        CommandElementAst? target = parameter.Argument ?? (++i < elements.Length ? elements[i] : null);
+                        PowerShellNode? target = parameter.Argument ?? (++i < elements.Length ? elements[i] : null);
                         bool writesHere = destination || key == "outfile" || (write && !copy);
-                        if (target == null) return new(Dynamic, parameter.Extent.Text);
+                        if (target == null) return new(Dynamic, parameter.Text);
                         if (PathRisk(target) is { } targetRisk) return targetRisk;
-                        if (writesHere && !LocalWrite(target, root)) return new(Write, keyword + " -" + parameter.ParameterName);
+                        if (writesHere && !LocalWrite(target, root)) return new(Write, keyword + " -" + parameter.Name!);
                         if (destination) destinationSeen = true;
                         else pathSeen = true;
                     }
                     else if (key is "value" or "encoding" or "filter" or "algorithm" or "pattern" or "name" or "itemtype")
                     {
                         if (key == "pattern") patternSeen = true;
-                        CommandElementAst? value = parameter.Argument ?? (++i < elements.Length ? elements[i] : null);
+                        PowerShellNode? value = parameter.Argument ?? (++i < elements.Length ? elements[i] : null);
                         if (key == "name" && write && (value == null || !LocalWrite(value, root))) return new(Write, keyword + " -Name");
                         if (key == "itemtype" && (value == null || Value(value).ToLowerInvariant() is not ("file" or "directory")))
                             return new(Write, keyword + " -ItemType");
@@ -270,7 +266,7 @@ namespace TxtAIEditor.Controls
             return write && !pathSeen ? new(Write, keyword) : null;
         }
 
-        private static PowerShellRisk? PathRisk(CommandElementAst element)
+        private static PowerShellRisk? PathRisk(PowerShellNode element)
         {
             string path = Value(element);
             if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
@@ -280,7 +276,7 @@ namespace TxtAIEditor.Controls
             return matched == null ? null : At(SensitiveData, matched, element);
         }
 
-        private static PowerShellRisk? DangerousGit(string[] args, CommandElementAst[] elements)
+        private static PowerShellRisk? DangerousGit(string[] args, PowerShellNode[] elements)
         {
             int index = 0;
             while (index < args.Length && args[index] is "--no-pager" or "--no-optional-locks" or "--literal-pathspecs") index++;
@@ -320,7 +316,7 @@ namespace TxtAIEditor.Controls
             return null;
         }
 
-        private static PowerShellRisk? DangerousSearch(string[] args, CommandElementAst[] elements)
+        private static PowerShellRisk? DangerousSearch(string[] args, PowerShellNode[] elements)
         {
             bool patternSeen = false;
             for (int i = 0; i < args.Length; i++)
@@ -354,35 +350,29 @@ namespace TxtAIEditor.Controls
             return null;
         }
 
-        internal static string NormalizeTextWrites(string command)
+        internal static async Task<string> NormalizeTextWritesAsync(string command, CancellationToken cancellationToken)
         {
             if (!command.Contains("Set-Content", StringComparison.OrdinalIgnoreCase)) return command;
-            try
-            {
-                var script = Parser.ParseInput(command, out _, out var errors);
-                if (errors.Length != 0) return command;
-                var calls = script.FindAll(n => n is CommandAst, true).Cast<CommandAst>().ToArray();
-                if (!calls.Any(c => c.GetCommandName()?.Equals("Set-Content", StringComparison.OrdinalIgnoreCase) == true))
-                    return command;
+            var nodes = await AgentPowerShellParser.ParseAsync(command, cancellationToken).ConfigureAwait(false);
+            if (nodes == null) return command;
+            var calls = nodes.Where(n => n.Kind == "CommandAst").ToArray();
+            if (!calls.Any(c => c.Name?.Equals("Set-Content", StringComparison.OrdinalIgnoreCase) == true))
+                return command;
 
-                string normalized = command;
-                foreach (var call in calls.OrderByDescending(c => c.CommandElements[0].Extent.EndOffset))
-                {
-                    string? option = call.GetCommandName()?.ToLowerInvariant() switch
-                    {
-                        "get-content" => "Raw",
-                        "set-content" => "NoNewline",
-                        _ => null
-                    };
-                    if (option != null && !call.CommandElements.OfType<CommandParameterAst>()
-                        .Any(p => p.ParameterName.Equals(option, StringComparison.OrdinalIgnoreCase)))
-                        normalized = normalized.Insert(call.CommandElements[0].Extent.EndOffset, " -" + option);
-                }
-                return normalized;
-            }
-            catch (Exception)
+            foreach (var call in calls.OrderByDescending(c => c.Elements[0].Start))
             {
-                // Keep the original text for the mandatory approval check.
+                string? option = call.Name?.ToLowerInvariant() switch
+                {
+                    "get-content" => "Raw",
+                    "set-content" => "NoNewline",
+                    _ => null
+                };
+                if (option != null && !call.Elements.Any(p => p.Kind == "CommandParameterAst" &&
+                    option.Equals(p.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var first = call.Elements[0];
+                    command = command.Insert(first.Start + first.Text.Length, " -" + option);
+                }
             }
             return command;
         }

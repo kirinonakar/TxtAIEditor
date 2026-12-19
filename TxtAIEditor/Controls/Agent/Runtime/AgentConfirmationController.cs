@@ -259,7 +259,7 @@ namespace TxtAIEditor.Controls
             CancellationToken cancellationToken = lifetime.Token;
             cancellationToken.ThrowIfCancellationRequested();
             var settings = _settingsService.CurrentSettings;
-            PowerShellRisk[] risks = AgentPowerShellRisk.FindRisks(command, workspaceRoot);
+            PowerShellRisk[] risks = await AgentPowerShellRisk.FindRisksAsync(command, workspaceRoot, cancellationToken);
             bool isDangerous = risks.Length != 0;
             if (!isDangerous && settings.LlmAgentAutoApproveSafePowerShell &&
                 AgentPowerShellSafety.TryApprove(command, workspaceRoot, out var native))
