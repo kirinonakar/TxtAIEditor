@@ -252,16 +252,22 @@ namespace TxtAIEditor.Controls
                 return new(true, native);
             }
 
-            // Only the strict read-only grammar can reuse an explicit folder grant.
+            // Only a verified read-only command or single-folder report can reuse a grant.
             // A normal PowerShell approval still applies to this invocation alone.
             ExternalReadRequest? externalRead = null;
-            if (risks.Length == 0 && context?.ExternalReads is { } permissions &&
-                AgentPowerShellSafety.ExternalReadPath(command, workspaceRoot, out var readNative) is { } readPath &&
-                AgentExternalReadPermissions.FolderFor(readPath) is { } folder)
+            AgentPowerShellListing? listing = null;
+            if (risks.Length == 0 && context?.ExternalReads is { } permissions)
             {
-                externalRead = new(readPath, folder, permissions, RememberPath: false);
-                native = readNative;
-                if (externalRead.IsAllowed) return new(true, native, readPath);
+                listing = AgentPowerShellListing.TryCreate(command, workspaceRoot);
+                if (listing != null)
+                    externalRead = new(listing.Folder, listing.Folder, permissions, RememberPath: false);
+                else if (AgentPowerShellSafety.ExternalReadPath(command, workspaceRoot, out var readNative) is { } readPath &&
+                    AgentExternalReadPermissions.FolderFor(readPath) is { } folder)
+                {
+                    externalRead = new(readPath, folder, permissions, RememberPath: false);
+                    native = readNative;
+                }
+                if (externalRead?.IsAllowed == true) return new(true, native, externalRead.Path, listing);
             }
 
             string? reviewText = null;
@@ -287,7 +293,7 @@ namespace TxtAIEditor.Controls
                 if (verdict == "SAFE" && _settingsService.CurrentSettings.LlmAgentAutoApprovePowerShell)
                 {
                     _appendActivity(_getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨"), context);
-                    return new(true, native, externalRead?.Path);
+                    return new(true, native, externalRead?.Path, listing);
                 }
 
                 reviewText = verdict != null && verdict.StartsWith("REVIEW ", StringComparison.Ordinal)
@@ -338,7 +344,7 @@ namespace TxtAIEditor.Controls
 
                 return approved;
             });
-            return new(confirmed, native, externalRead?.Path);
+            return new(confirmed, native, externalRead?.Path, listing);
         }
 
         public async Task ReviewPowerShellAsync(string command)

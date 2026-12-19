@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace TxtAIEditor.Controls
 {
     internal readonly record struct PowerShellApproval(bool Approved, AgentSafeNativeCommand? Native = null,
-        string? ExternalReadPath = null);
+        string? ExternalReadPath = null, AgentPowerShellListing? Listing = null);
     internal enum PowerShellApprovalRoute { HighRisk, Safe, Review, Manual }
 
     internal static class AgentPowerShellSafety

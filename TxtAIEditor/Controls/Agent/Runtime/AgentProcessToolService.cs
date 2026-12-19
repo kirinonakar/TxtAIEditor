@@ -195,7 +195,12 @@ namespace TxtAIEditor.Controls
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (approval.ExternalReadPath != null)
+            if (approval.Listing is { } listing)
+            {
+                listing.VerifyPaths();
+                command = listing.Script;
+            }
+            else if (approval.ExternalReadPath != null)
                 AgentWorkspaceFileResolver.VerifyPhysicalPath(approval.ExternalReadPath);
             if (approval.Native is { } native)
             {
