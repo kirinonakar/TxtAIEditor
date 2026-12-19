@@ -260,15 +260,16 @@ namespace TxtAIEditor.Controls
             cancellationToken.ThrowIfCancellationRequested();
             var settings = _settingsService.CurrentSettings;
             PowerShellRisk[] risks = await AgentPowerShellRisk.FindRisksAsync(command, workspaceRoot, cancellationToken);
-            bool isDangerous = risks.Length != 0;
-            if (!isDangerous && settings.LlmAgentAutoApproveSafePowerShell &&
-                AgentPowerShellSafety.TryApprove(command, workspaceRoot, out var native))
+            cancellationToken.ThrowIfCancellationRequested();
+            var route = AgentPowerShellSafety.ChooseRoute(risks, command, workspaceRoot,
+                settings.LlmAgentAutoApproveSafePowerShell, settings.LlmAgentAutoApprovePowerShell, out var native);
+            if (route == PowerShellApprovalRoute.Safe)
             {
                 return new(true, native);
             }
 
             string? reviewText = null;
-            if (!isDangerous && settings.LlmAgentAutoApprovePowerShell)
+            if (route == PowerShellApprovalRoute.Review)
             {
                 _appendActivity(_getString("AgentPowerShellSafetyPending", "PowerShell 명령 AI 안전 검토 중"), context);
                 string? verdict = null;
@@ -302,7 +303,7 @@ namespace TxtAIEditor.Controls
 
             bool confirmed = await _runOnUIThreadAsync(async () =>
             {
-                string headerText = isDangerous
+                string headerText = route == PowerShellApprovalRoute.HighRisk
                     ? _getString("AgentPowerShellRiskHeader", "고위험 PowerShell 명령 실행 확인")
                     : _getString("AgentPowerShellConfirmHeader", "PowerShell 실행 확인");
                 var reasons = Array.ConvertAll(risks, risk =>

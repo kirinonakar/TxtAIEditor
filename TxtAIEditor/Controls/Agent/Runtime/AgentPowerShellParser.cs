@@ -16,6 +16,8 @@ namespace TxtAIEditor.Controls
         public required string Text { get; init; }
         public string? Name { get; init; }
         public string? Operator { get; init; }
+        public string? Receiver { get; init; }
+        public int? AssignedCall { get; init; }
         public bool Static { get; init; }
         public bool Splatted { get; init; }
         public bool IsVariable { get; init; }
@@ -56,18 +58,34 @@ namespace TxtAIEditor.Controls
                         $n.Splatted = $a.Splatted
                     }
                     'UsingStatementAst' { $n.Name = $a.UsingStatementKind.ToString() }
+                    'AssignmentStatementAst' {
+                        if ($a.Left -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                            $n.Name = $a.Left.VariablePath.UserPath
+                            if ($a.Operator -eq 'Equals' -and $a.Parent.GetType().Name -eq 'NamedBlockAst' -and
+                                $null -eq $a.Parent.Parent.Parent -and
+                                $a.Right.Expression -is [System.Management.Automation.Language.InvokeMemberExpressionAst]) {
+                                $n.AssignedCall = $a.Right.Expression.Extent.StartOffset
+                            }
+                        }
+                    }
                     'InvokeMemberExpressionAst' {
                         $n.Static = $a.Static
                         $n.Argument = Node $a.Member
                         if ($a.Expression -is [System.Management.Automation.Language.TypeExpressionAst]) {
                             $n.Name = $a.Expression.TypeName.FullName
+                        } elseif ($a.Expression -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                            $n.Receiver = $a.Expression.VariablePath.UserPath
                         }
+                        $n.Elements = @(foreach ($arg in $a.Arguments) {
+                            if ($arg -is [System.Management.Automation.Language.StringConstantExpressionAst]) { Node $arg }
+                            else { @{ Kind = $arg.GetType().Name; Start = $arg.Extent.StartOffset; Text = $arg.Extent.Text } }
+                        })
                     }
                 }
                 return $n
             }
             $kinds = 'CommandAst','FileRedirectionAst','InvokeMemberExpressionAst','VariableExpressionAst',
-                     'UsingStatementAst','FunctionDefinitionAst','TypeDefinitionAst'
+                     'UsingStatementAst','FunctionDefinitionAst','TypeDefinitionAst','AssignmentStatementAst'
             while ($null -ne ($line = [Console]::ReadLine())) {
                 $source = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($line))
                 $tokens = $errorsFound = $null

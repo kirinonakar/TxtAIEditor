@@ -63,7 +63,7 @@ namespace TxtAIEditor.Controls
                 }
                 Func<object, bool> include = node => node.GetType().Name is "CommandAst" or "FileRedirectionAst" or
                     "InvokeMemberExpressionAst" or "VariableExpressionAst" or "UsingStatementAst" or
-                    "FunctionDefinitionAst" or "TypeDefinitionAst";
+                    "FunctionDefinitionAst" or "TypeDefinitionAst" or "AssignmentStatementAst";
                 var matches = (IEnumerable)script.GetType().GetMethod("FindAll")!.Invoke(script, [include, true])!;
                 foreach (object node in matches) result.Add(Project(node));
                 nodes = result.ToArray();
@@ -80,16 +80,21 @@ namespace TxtAIEditor.Controls
         private static object Read(object source, string property) =>
             source.GetType().GetProperty(property)!.GetValue(source)!;
 
-        private static PowerShellNode Project(object ast)
+        private static PowerShellNode ProjectExtent(object ast)
         {
             object extent = Read(ast, "Extent");
             var api = Api.Value!;
-            var node = new PowerShellNode
+            return new PowerShellNode
             {
                 Kind = ast.GetType().Name,
                 Text = (string)api.Text.GetValue(extent)!,
                 Start = (int)api.Start.GetValue(extent)!
             };
+        }
+
+        private static PowerShellNode Project(object ast)
+        {
+            var node = ProjectExtent(ast);
             return node.Kind switch
             {
                 "CommandAst" => node with
@@ -120,13 +125,40 @@ namespace TxtAIEditor.Controls
                     Splatted = (bool)Read(ast, "Splatted")
                 },
                 "UsingStatementAst" => node with { Name = Read(ast, "UsingStatementKind").ToString() },
-                "InvokeMemberExpressionAst" => node with
-                {
-                    Static = (bool)Read(ast, "Static"), Argument = Project(Read(ast, "Member")),
-                    Name = Read(ast, "Expression").GetType().Name == "TypeExpressionAst"
-                        ? (string)Read(Read(Read(ast, "Expression"), "TypeName"), "FullName") : null
-                },
+                "AssignmentStatementAst" => ProjectAssignment(ast, node),
+                "InvokeMemberExpressionAst" => ProjectInvocation(ast, node),
                 _ => node
+            };
+        }
+
+        private static PowerShellNode ProjectAssignment(object ast, PowerShellNode node)
+        {
+            object left = Read(ast, "Left");
+            if (left.GetType().Name != "VariableExpressionAst") return node;
+            node = node with { Name = (string)Read(Read(left, "VariablePath"), "UserPath") };
+            object parent = Read(ast, "Parent");
+            object right = Read(ast, "Right");
+            if (Read(ast, "Operator").ToString() == "Equals" && parent.GetType().Name == "NamedBlockAst" &&
+                Read(Read(parent, "Parent"), "Parent") == null && right.GetType().Name == "CommandExpressionAst" &&
+                Read(right, "Expression") is { } call && call.GetType().Name == "InvokeMemberExpressionAst")
+                return node with { AssignedCall = ProjectExtent(call).Start };
+            return node;
+        }
+
+        private static PowerShellNode ProjectInvocation(object ast, PowerShellNode node)
+        {
+            object receiver = Read(ast, "Expression");
+            var args = Read(ast, "Arguments") as IEnumerable;
+            return node with
+            {
+                Static = (bool)Read(ast, "Static"), Argument = Project(Read(ast, "Member")),
+                Name = receiver.GetType().Name == "TypeExpressionAst"
+                    ? (string)Read(Read(receiver, "TypeName"), "FullName") : null,
+                Receiver = receiver.GetType().Name == "VariableExpressionAst"
+                    ? (string)Read(Read(receiver, "VariablePath"), "UserPath") : null,
+                // Nested calls are visited by FindAll. Only literal arguments need their decoded value here.
+                Elements = args?.Cast<object>().Select(a => a.GetType().Name == "StringConstantExpressionAst"
+                    ? Project(a) : ProjectExtent(a)).ToArray() ?? []
             };
         }
     }

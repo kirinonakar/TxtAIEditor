@@ -107,7 +107,7 @@ namespace TxtAIEditor.Controls
             foreach (var (reason, risk) in reasons)
             {
                 string keyword = risk.Keyword;
-                lines.Add(new Run { Text = reason });
+                lines.Add(new Run { Text = "• " + reason });
                 if (!string.IsNullOrWhiteSpace(keyword))
                 {
                     lines.Add(new Run { Text = "  " });

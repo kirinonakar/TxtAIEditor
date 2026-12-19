@@ -8,9 +8,22 @@ using System.Text.RegularExpressions;
 namespace TxtAIEditor.Controls
 {
     internal readonly record struct PowerShellApproval(bool Approved, AgentSafeNativeCommand? Native = null);
+    internal enum PowerShellApprovalRoute { HighRisk, Safe, Review, Manual }
 
     internal static class AgentPowerShellSafety
     {
+        internal static PowerShellApprovalRoute ChooseRoute(PowerShellRisk[] findings, string command, string root,
+            bool approveSafe, bool review, out AgentSafeNativeCommand? native)
+        {
+            native = null;
+            // A parse failure is inconclusive. The independent literal grammar can still
+            // prove a command Safe, but can never override a confirmed high-risk action.
+            if (Array.Exists(findings, risk => risk.Kind != PowerShellRiskKind.Parse))
+                return PowerShellApprovalRoute.HighRisk;
+            if (approveSafe && TryApprove(command, root, out native)) return PowerShellApprovalRoute.Safe;
+            return review ? PowerShellApprovalRoute.Review : PowerShellApprovalRoute.Manual;
+        }
+
         // Only simple literal tokens. Even quoted interpolation, escapes and script blocks
         // fall back to review. Wildcards are accepted only in explicit filter arguments.
         private static readonly Regex Token = new(

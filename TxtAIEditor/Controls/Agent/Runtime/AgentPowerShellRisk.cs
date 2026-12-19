@@ -20,10 +20,10 @@ namespace TxtAIEditor.Controls
     // Parse only. Never evaluate arguments, import commands or create a runspace for approval.
     internal static class AgentPowerShellRisk
     {
-        private static PowerShellRiskKind? CommandKind(string name) => name switch
+        internal static PowerShellRiskKind? CommandKind(string name) => name switch
         {
-            "rm" or "rmdir" or "rmi" or "ri" or "del" or "delete" or "erase" or "rd" or "mv" or "mi" or "move" or "move-item" or
-            "clear-content" or "clc" or "clear-item" or "cli" or "clear-recyclebin" or "robocopy" => Delete,
+            "rm" or "rmdir" or "rmi" or "ri" or "del" or "delete" or "erase" or "rd" or "remove-item" or
+            "clear-content" or "clc" or "clear-item" or "cli" or "clear-recyclebin" or "remove-itemproperty" => Delete,
             "format" or "format-volume" or "diskpart" or "clear-disk" or "initialize-disk" or "resize-partition" or
             "set-disk" or "set-partition" or "new-partition" or "mount-diskimage" or "bcdedit" => Disk,
             "curl" or "wget" or "iwr" or "irm" or "invoke-webrequest" or "invoke-restmethod" or "start-bitstransfer" or
@@ -35,83 +35,90 @@ namespace TxtAIEditor.Controls
             "bash" or "sh" or "wsl" or "mshta" or "wscript" or "cscript" or "rundll32" or "regsvr32" or "msiexec" => Execution,
             "reg" or "regedit" or "sc" or "schtasks" or "netsh" or "net" or "icacls" or "cacls" or "takeown" or "set-acl" or
             "set-executionpolicy" or "setx" or "shutdown" or "restart-computer" or "stop-computer" => SystemChange,
-            "stop-process" or "kill" or "taskkill" or "set-alias" or "sal" or "new-alias" or "nal" or "clear-itemproperty" => SystemChange,
+            "stop-process" or "kill" or "taskkill" or "clear-itemproperty" => SystemChange,
             "get-credential" or "get-secret" or "get-secretinfo" => SensitiveData,
-            _ when name.StartsWith("remove-", StringComparison.Ordinal) => Delete,
             _ when SystemChanges.IsMatch(name) => SystemChange,
             _ => null
         };
 
         private static readonly Regex SystemChanges = new(
-            @"^(?:new|set|enable|disable|start|stop|restart|register|unregister|add|update|clear|reset|suspend|resume)-(?:service|netfirewall\w*|netadapter\w*|netip\w*|scheduledtask\w*|mp\w*|localuser|localgroup\w*|psdrive|computer\w*|windowsoptionalfeature)$",
+            @"^(?:new|set|remove|enable|disable|start|stop|restart|register|unregister|add|update|clear|reset|suspend|resume)-(?:service|netfirewall\w*|netadapter\w*|netip\w*|scheduledtask\w*|mp\w*|localuser|localgroup\w*|psdrive|computer\w*|windowsoptionalfeature|partition|volume)$",
             RegexOptions.CultureInvariant);
 
         internal static async Task<PowerShellRisk[]> FindRisksAsync(string command, string root, CancellationToken cancellationToken)
         {
             var nodes = await AgentPowerShellParser.ParseAsync(command, cancellationToken).ConfigureAwait(false);
-            if (nodes == null) return [new(Parse, string.Empty)];
+            var findings = new List<PowerShellRisk>();
+            if (nodes == null) return Fallback(command, findings);
             try
             {
-                var findings = new List<PowerShellRisk>();
+                var methods = new AgentPowerShellMethods(root);
                 foreach (var node in nodes)
                 {
                     switch (node.Kind)
                     {
                         case "Token":
-                            findings.Add(At(Execution, "#requires", node));
+                            if (Regex.IsMatch(node.Text, @"(?i)-(modules?|runasadministrator|pssnapin)\b"))
+                                findings.Add(At(Execution, "#requires", node));
                             break;
                         case "CommandAst":
                             if (CommandRisk(node, root) is { } risk)
                                 findings.Add(risk.Highlights.Length > 0 ? risk : LocateCommand(node, risk));
                             break;
                         case "FileRedirectionAst":
-                            if (!IsNull(node.Argument!) && !LocalWrite(node.Argument!, root))
+                            if (PathRisk(node.Argument!) is { } pathRisk) findings.Add(pathRisk);
+                            else if (IsExternalWrite(node.Argument!, root))
                                 findings.Add(At(Write, node.Operator!, node));
                             break;
                         case "UsingStatementAst" when node.Name == "Namespace":
-                            break;
-                        case "UsingStatementAst":
                         case "FunctionDefinitionAst":
                         case "TypeDefinitionAst":
+                            // The parser also returns the calls inside the definition.
+                            break;
+                        case "UsingStatementAst":
                             findings.Add(At(Execution, node.Text.Split(' ', '\t', '\r', '\n')[0], node));
                             break;
                         case "VariableExpressionAst":
                             string name = node.Name!;
                             if (name.Equals("HOME", StringComparison.OrdinalIgnoreCase))
                                 findings.Add(At(Home, node.Text, node));
-                            else if (node.Splatted || (name.Contains(':') && !node.IsVariable &&
-                                (!name.StartsWith("env:", StringComparison.OrdinalIgnoreCase) ||
-                                 Regex.IsMatch(name, "(?i)secret|password|passwd|token|api.?key|credential|private.?key"))))
-                                findings.Add(At(node.Splatted ? Dynamic : SensitiveData, node.Text, node));
+                            else if (name.StartsWith("env:", StringComparison.OrdinalIgnoreCase) &&
+                                Regex.IsMatch(name, "(?i)secret|password|passwd|token|api.?key|credential|private.?key"))
+                                findings.Add(At(SensitiveData, node.Text, node));
+                            break;
+                        case "AssignmentStatementAst":
+                            methods.TrackAssignment(node);
                             break;
                         case "InvokeMemberExpressionAst":
-                            var member = node.Argument!;
-                            if (IsNumericRound(node)) break;
-                            if (node.Static || member.Kind != "StringConstantExpressionAst" ||
-                                member.Name!.ToLowerInvariant() is not ("tostring" or "contains" or "containskey" or "startswith" or "endswith" or
-                                "tolower" or "toupper" or "trim" or "split" or "replace" or "substring" or "indexof"))
-                                findings.Add(At(Execution, member.Text, member));
+                            if (methods.Classify(node) is { } category)
+                                findings.Add(At(category, node.Argument!.Text, node.Argument));
                             break;
                         default:
-                            return [new(Parse, string.Empty)];
+                            return Fallback(command, findings);
                     }
                 }
-                return findings.GroupBy(r => (r.Kind, r.Keyword))
-                    .Select(group => group.First() with { Highlights = group.SelectMany(r => r.Highlights).ToArray() })
-                    .ToArray();
+                return GroupFindings(findings);
             }
             catch (Exception)
             {
-                // Parser or path validation failure must never grant automatic approval.
-                return [new(Parse, string.Empty)];
+                // Preserve confirmed findings even if a later path could not be checked.
+                return Fallback(command, findings);
             }
         }
 
-        private static bool IsNumericRound(PowerShellNode invoke) =>
-            invoke.Static && invoke.Argument is { Kind: "StringConstantExpressionAst", Name: { } method } &&
-            method.Equals("Round", StringComparison.OrdinalIgnoreCase) &&
-            invoke.Name?.ToLowerInvariant() is "math" or "system.math" or "mathf" or "system.mathf" or
-                "decimal" or "system.decimal" or "double" or "system.double" or "single" or "system.single" or "float";
+        private static PowerShellRisk[] Fallback(string command, List<PowerShellRisk> findings)
+        {
+            findings.AddRange(AgentPowerShellFallback.Scan(command));
+            if (findings.Count == 0) findings.Add(new(Parse, string.Empty));
+            return GroupFindings(findings);
+        }
+
+        private static PowerShellRisk[] GroupFindings(List<PowerShellRisk> findings) =>
+            findings.GroupBy(r => r.Kind)
+                .Select(group => new PowerShellRisk(group.Key,
+                    string.Join(", ", group.Select(r => r.Keyword).Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)),
+                    group.SelectMany(r => r.Highlights).Distinct().OrderBy(span => span.Start.Value).ToArray()))
+                .ToArray();
 
         private static PowerShellRisk At(PowerShellRiskKind kind, string keyword, PowerShellNode node)
         {
@@ -125,7 +132,7 @@ namespace TxtAIEditor.Controls
         // arguments, and the same text elsewhere in a string or comment is not a hit.
         private static PowerShellRisk LocateCommand(PowerShellNode call, PowerShellRisk risk)
         {
-            if (call.Operator is "Ampersand" or "Dot")
+            if (risk.Keyword is "&" or ".")
                 return At(risk.Kind, risk.Keyword, call);
 
             var spans = new List<Range>();
@@ -168,20 +175,54 @@ namespace TxtAIEditor.Controls
             if (position < command.Length) yield return (command[position..], false);
         }
 
-        private static bool IsNull(PowerShellNode expression) =>
-            expression.Kind == "VariableExpressionAst" && expression.Name!.Equals("null", StringComparison.OrdinalIgnoreCase);
-
         private static string Value(PowerShellNode element) =>
             element.Kind == "StringConstantExpressionAst" ? element.Name! : element.Text;
 
-        private static bool LocalWrite(PowerShellNode target, string root) =>
-            target.Kind == "StringConstantExpressionAst" &&
-            AgentPowerShellSafety.IsLocalWorkspacePath(root, target.Name!, allowMissing: true);
+        internal static bool IsExternalWrite(PowerShellNode target, string root)
+        {
+            if (target.Kind != "StringConstantExpressionAst") return false;
+            string path = target.Name!;
+            if (path.Length == 0) return false;
+            if (path.StartsWith('~') || (Path.IsPathRooted(path) && !Path.IsPathFullyQualified(path)) ||
+                path.Contains(':') && !Path.IsPathFullyQualified(path)) return true;
+            string fullPath = Path.GetFullPath(path, root);
+            if (!AgentWorkspaceFileResolver.IsInsidePhysicalRoot(root, fullPath)) return true;
+            AgentWorkspaceFileResolver.VerifyPhysicalPath(fullPath);
+            return false;
+        }
+
+        private static bool IsPreviewOrQuery(string name, PowerShellNode[] elements, string[] args)
+        {
+            if (args.Length == 1 && args[0] is "--version" or "--help" or "-?" or "/?" &&
+                name is "pwsh" or "powershell" or "bash" or "sh" or "wsl" or "curl" or "wget" or "ssh" or "reg" or "netsh")
+                return true;
+
+            // Only a real switch on a known ShouldProcess cmdlet counts. A string
+            // containing '-WhatIf' or a switch explicitly set to false is not a preview.
+            if (name is "remove-item" or "rm" or "ri" or "del" or "clear-content" or "clear-item" or
+                "move-item" or "copy-item" or "rename-item" or "set-content" or "new-item" or "stop-process" &&
+                elements.Any(e => e.Kind == "CommandParameterAst" &&
+                    string.Equals(e.Name, "WhatIf", StringComparison.OrdinalIgnoreCase) &&
+                    (e.Argument == null || e.Argument.Text.Equals("$true", StringComparison.OrdinalIgnoreCase))))
+                return true;
+
+            string first = args.FirstOrDefault()?.ToLowerInvariant() ?? "";
+            return name switch
+            {
+                "reg" => first is "query" or "compare",
+                "sc" => first is "query" or "queryex" or "qc" or "qdescription",
+                "schtasks" => first == "/query",
+                "certutil" => first is "-hashfile" or "-dump" && !elements.Skip(1).Any(e => PathRisk(e) != null),
+                "netsh" => first == "show" || args.ElementAtOrDefault(1)?.ToLowerInvariant() == "show",
+                "bcdedit" => first is "" or "/enum",
+                _ => false
+            };
+        }
 
         private static PowerShellRisk? CommandRisk(PowerShellNode call, string root)
         {
             string? invoked = call.Name;
-            if (string.IsNullOrWhiteSpace(invoked) || call.Operator is "Dot" or "Ampersand")
+            if (string.IsNullOrWhiteSpace(invoked) || call.Operator == "Dot")
                 return new(Dynamic, call.Operator switch
                 {
                     "Ampersand" => "&",
@@ -191,29 +232,41 @@ namespace TxtAIEditor.Controls
             string keyword = Path.GetFileName(invoked);
             string name = keyword.ToLowerInvariant();
             if (name.EndsWith(".exe", StringComparison.Ordinal)) name = name[..^4];
-            if (CommandKind(name) is { } kind) return new(kind, keyword);
-            if (Regex.IsMatch(name, @"\.(?:ps1|psm1|bat|cmd|vbs|js|wsf|sh|py)$")) return new(Execution, keyword);
-            if (invoked.StartsWith(@"\\", StringComparison.Ordinal) || invoked.StartsWith("//", StringComparison.Ordinal))
-                return new(Network, keyword);
-
             var elements = call.Elements.Skip(1).ToArray();
             string[] args = elements.Select(Value).ToArray();
-            if (name == "git") return DangerousGit(args, elements);
+            if (invoked.StartsWith(@"\\", StringComparison.Ordinal) || invoked.StartsWith("//", StringComparison.Ordinal))
+                return new(Network, keyword);
+            if (IsPreviewOrQuery(name, elements, args)) return null;
+            if (name == "add-type" && invoked.Equals("Add-Type", StringComparison.OrdinalIgnoreCase) &&
+                AgentPowerShellMethods.IsFrameworkReference(call)) return null;
+            if (CommandKind(name) is { } kind) return new(kind, keyword);
+            if (Regex.IsMatch(name, @"\.(?:ps1|psm1|bat|cmd|vbs|js|wsf|sh|py)$")) return new(Execution, keyword);
+            if (name == "git") return DangerousGit(args, elements, root);
             if (name == "rg") return DangerousSearch(args, elements);
             if (name is "python" or "python3" or "py" or "node" or "ruby" or "perl" or "php" or "deno" or "bun")
                 return args.Length == 1 && args[0] is "--version" or "-v" or "-V" or "--help" ? null : new(Execution, keyword);
             if (name is "npm" or "yarn" or "pnpm" or "cargo" or "dotnet" or "nuget")
-                return args.FirstOrDefault(arg => arg is "publish" or "push" or "upload" or "login" or "deploy") is { } action
-                    ? new(Network, keyword + " " + action) : null;
-            if (name == "new-object" && args.Any(a => Regex.IsMatch(a, @"(?i)^(?:system\.)?(?:net\.|io\.|diagnostics\.process)|^-comobject$")))
+            {
+                string? action = args.FirstOrDefault();
+                if (name == "dotnet" && action == "nuget") action = args.ElementAtOrDefault(1);
+                if (action is "push" or "upload" or "login" or "deploy" || name != "dotnet" && action == "publish")
+                    return new(Network, keyword + " " + action);
+            }
+            if (name == "new-object" && args.Any(a => Regex.IsMatch(a, @"(?i)^-comobject$|^(?:system\.)?(?:net\.sockets\.|io\.(?:streamwriter|filestream))")))
                 return new(Execution, keyword);
             if (name is "write-output" or "write-host" or "echo" or "write-verbose" or "write-warning") return null;
 
-            bool copy = name is "copy-item" or "copy" or "cp" or "cpi";
+            bool move = name is "move-item" or "mv" or "mi" or "move";
+            if ((move || name is "rename-item" or "ren" or "rni") &&
+                elements.Any(e => e.Kind == "CommandParameterAst" && e.Name?.Equals("Force", StringComparison.OrdinalIgnoreCase) == true))
+                return new(Delete, keyword + " -Force");
+            if (name == "robocopy" && args.Any(a => a.ToLowerInvariant() is "/mir" or "/purge" or "/mov" or "/move"))
+                return new(Delete, keyword);
+            bool copy = name is "copy-item" or "copy" or "cp" or "cpi" or "robocopy";
             bool rename = name is "rename-item" or "ren" or "rni";
             bool write = name is "set-content" or "add-content" or "ac" or "out-file" or
                 "new-item" or "ni" or "set-item" or "si" or "set-itemproperty" or "sp" or "new-itemproperty" or
-                "tee-object" or "tee" or "compress-archive" or "expand-archive" || copy || rename ||
+                "tee-object" or "tee" or "compress-archive" or "expand-archive" || copy || move || rename ||
                 name.StartsWith("export-", StringComparison.Ordinal);
             bool search = name is "select-string" or "sls";
             bool patternSeen = false;
@@ -229,9 +282,9 @@ namespace TxtAIEditor.Controls
                         bool destination = key is "destination" or "destinationpath" or "newname";
                         PowerShellNode? target = parameter.Argument ?? (++i < elements.Length ? elements[i] : null);
                         bool writesHere = destination || key == "outfile" || (write && !copy);
-                        if (target == null) return new(Dynamic, parameter.Text);
+                        if (target == null) continue;
                         if (PathRisk(target) is { } targetRisk) return targetRisk;
-                        if (writesHere && !LocalWrite(target, root)) return new(Write, keyword + " -" + parameter.Name!);
+                        if (writesHere && IsExternalWrite(target, root)) return new(Write, keyword + " -" + parameter.Name!);
                         if (destination) destinationSeen = true;
                         else pathSeen = true;
                     }
@@ -239,8 +292,8 @@ namespace TxtAIEditor.Controls
                     {
                         if (key == "pattern") patternSeen = true;
                         PowerShellNode? value = parameter.Argument ?? (++i < elements.Length ? elements[i] : null);
-                        if (key == "name" && write && (value == null || !LocalWrite(value, root))) return new(Write, keyword + " -Name");
-                        if (key == "itemtype" && (value == null || Value(value).ToLowerInvariant() is not ("file" or "directory")))
+                        if (key == "name" && write && value != null && IsExternalWrite(value, root)) return new(Write, keyword + " -Name");
+                        if (key == "itemtype" && value != null && Value(value).ToLowerInvariant() is "symboliclink" or "junction" or "hardlink")
                             return new(Write, keyword + " -ItemType");
                     }
                     continue;
@@ -254,45 +307,88 @@ namespace TxtAIEditor.Controls
                 if (!write || !pathSeen)
                 {
                     if (PathRisk(elements[i]) is { } pathRisk) return pathRisk;
-                    if (write && !copy && !LocalWrite(elements[i], root)) return new(Write, keyword);
+                    if (write && !copy && IsExternalWrite(elements[i], root)) return new(Write, keyword);
                     pathSeen = true;
                 }
-                else if (copy || rename || name is "compress-archive" or "expand-archive")
+                else if (!destinationSeen && (copy || move || rename || name is "compress-archive" or "expand-archive"))
                 {
-                    if (destinationSeen || !LocalWrite(elements[i], root)) return new(Write, keyword);
+                    if (PathRisk(elements[i]) is { } destinationRisk) return destinationRisk;
+                    if (IsExternalWrite(elements[i], root)) return new(Write, keyword);
                     destinationSeen = true;
                 }
             }
-            return write && !pathSeen ? new(Write, keyword) : null;
+            return null;
         }
 
-        private static PowerShellRisk? PathRisk(PowerShellNode element)
+        // Broader name patterns still exclude ambiguous files from Safe. Only likely
+        // credentials and private stores require mandatory confirmation here.
+        private static readonly string[] ProtectedNames =
+        [
+            ".env", ".env.*", "*.env", ".ssh", ".aws", ".azure", ".kube", ".gnupg", ".npmrc", ".netrc",
+            ".pypirc", ".git-credentials", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "*.pem", "*.key",
+            "*.pfx", "*.p12", "*.ppk", "*.kdbx", "*.keystore", "*.jks", "passwd", "shadow", "credentials",
+            "secrets", "appsettings*.json", "web.config", "nuget.config", "auth.json"
+        ];
+
+        private static bool ProtectedName(string part)
+        {
+            if (part.ToLowerInvariant() is ".env.example" or ".env.sample" or ".env.template") return false;
+            if (ProtectedNames.Any(glob => FileSystemName.MatchesSimpleExpression(glob, part))) return true;
+            return Regex.IsMatch(part, @"(?i)(?:secret|credential|password|passwd|token|private[-_]?key|api[-_]?key).*\.(?:json|txt|xml|config|ya?ml|toml|ini|csv|db|dat)$");
+        }
+
+        internal static PowerShellRisk? PathRisk(PowerShellNode element)
         {
             string path = Value(element);
             if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
                 return At(Network, path[..2], element);
             string? matched = path.Split(['/', '\\', ':', ','], StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault(part => AgentPowerShellSafety.SensitiveNames.Any(glob => FileSystemName.MatchesSimpleExpression(glob, part)));
+                .FirstOrDefault(ProtectedName);
             return matched == null ? null : At(SensitiveData, matched, element);
         }
 
-        private static PowerShellRisk? DangerousGit(string[] args, PowerShellNode[] elements)
+        private static PowerShellRisk? DangerousGit(string[] args, PowerShellNode[] elements, string root)
         {
             int index = 0;
-            while (index < args.Length && args[index] is "--no-pager" or "--no-optional-locks" or "--literal-pathspecs") index++;
+            while (index < args.Length)
+            {
+                if (args[index] is "--no-pager" or "--no-optional-locks" or "--literal-pathspecs" or "-P") index++;
+                else if (args[index] == "-C" && index + 1 < args.Length)
+                {
+                    if (PathRisk(elements[index + 1]) is { } pathRisk) return pathRisk;
+                    index += 2;
+                }
+                else break;
+            }
             if (index == args.Length) return null;
             string verb = args[index++];
             string keyword = "git " + verb.Split('=')[0];
             var options = args.Skip(index).TakeWhile(a => a != "--").ToArray();
+            if (verb is "--version" or "--help" or "-v" or "-h") return null;
             if (verb.StartsWith('-') || verb.StartsWith('$')) return new(Dynamic, keyword);
-            if (verb == "remote") return options.Any(a => a is not ("-v" or "--verbose")) ? new(Git, keyword) : null;
+            string? subcommand = options.FirstOrDefault(a => !a.StartsWith('-'));
+            if (verb == "remote" && subcommand is null or "get-url") return null;
+            if (verb == "remote") return new(Git, keyword);
+            if (verb == "submodule" && subcommand is null or "status" or "summary") return null;
+            if (verb == "worktree" && subcommand == "list") return null;
             if (verb is "push" or "pull" or "fetch" or "clone" or "send-email" or "submodule")
             {
                 string? force = options.FirstOrDefault(a => a is "-f" or "--force" or "--force-with-lease");
                 return new(Network, force == null ? keyword : keyword + " " + force);
             }
-            if (verb is "rm" or "mv" or "restore" or "checkout" or "switch" or "rebase" or "revert" or "merge" or
-                "cherry-pick" or "gc" or "prune" or "filter-branch" or "update-ref" or "worktree") return new(Git, keyword);
+            bool forced = options.Any(a => a is "-f" or "--force" or "--discard-changes");
+            if (verb == "switch" && !forced && !options.Contains("-C")) return null;
+            if (verb == "checkout" && !forced && !args.Contains("--") && !options.Contains("-B") &&
+                !options.Any(a => a is "." or "--ours" or "--theirs" or "-p" or "--patch") &&
+                options.Count(a => !a.StartsWith('-')) <= 1 &&
+                (subcommand == null || options.Contains("-b") ||
+                 (index == 1 && Regex.IsMatch(subcommand, @"^[a-zA-Z0-9_-]+$") &&
+                  !Path.Exists(Path.Combine(root, subcommand))))) return null;
+            if (verb == "restore" && options.Any(a => a is "-S" or "--staged") &&
+                !options.Any(a => a is "-W" or "--worktree" or "-SW" or "-WS")) return null;
+            if (verb == "rm" && options.Any(a => a is "--cached" or "-n" or "--dry-run")) return null;
+            if (verb is "rm" or "restore" or "checkout" or "switch" or "rebase" or "revert" or "merge" or
+                "cherry-pick" or "prune" or "filter-branch" or "update-ref" or "worktree") return new(Git, keyword);
             if (verb == "clean")
             {
                 if (options.Any(a => a == "--dry-run" || Regex.IsMatch(a, @"^-[fdxXqi]*n[fdxXqi]*$"))) return null;
@@ -301,10 +397,12 @@ namespace TxtAIEditor.Controls
             if (verb == "reset")
                 return options.FirstOrDefault(a => a is "--hard" or "--merge" or "--keep") is { } reset
                     ? new(Git, keyword + " " + reset) : null;
-            if (verb == "stash") return options.Any(a => a is "list" or "show") ? null : new(Git, keyword);
+            if (verb == "stash") return subcommand is "drop" or "clear" or "pop" ? new(Git, keyword) : null;
             if (verb is "branch" or "tag" && options.FirstOrDefault(a => a is "-d" or "-D" or "-f" or "--delete" or "--force") is { } flag)
                 return new(Git, keyword + " " + flag);
-            if (verb == "config") return options.Any(a => a is "--get" or "--list" or "-l" or "get" or "list") ? null : new(Git, keyword);
+            if (verb == "config" && !options.Any(a => a is "--get" or "--list" or "--get-all" or "--get-regexp" or "-l" or "get" or "list") &&
+                (options.Count(a => !a.StartsWith('-')) > 1 || options.Any(a => a is "--unset" or "--unset-all" or "--remove-section" or "--edit")))
+                return new(Git, keyword);
             for (int i = index; i < args.Length; i++)
             {
                 string arg = args[i];
