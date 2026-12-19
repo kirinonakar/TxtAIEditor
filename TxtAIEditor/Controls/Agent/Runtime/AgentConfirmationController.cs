@@ -250,7 +250,7 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        public async Task<bool> ConfirmPowerShellAsync(string command, string workspaceRoot, CancellationToken toolToken)
+        public async Task<PowerShellApproval> ConfirmPowerShellAsync(string command, string workspaceRoot, CancellationToken toolToken)
         {
             var context = _activeRunContextProvider();
             AgentToolLeaseSuspension? leaseSuspension = AgentToolLeaseSuspension.Current;
@@ -261,9 +261,9 @@ namespace TxtAIEditor.Controls
             var settings = _settingsService.CurrentSettings;
             bool isDangerous = AgentToolHelpers.IsDangerousPowerShellCommand(command);
             if (!isDangerous && settings.LlmAgentAutoApproveSafePowerShell &&
-                AgentPowerShellSafety.IsClearlySafePowerShell(command, workspaceRoot))
+                AgentPowerShellSafety.TryApprove(command, workspaceRoot, out var native))
             {
-                return true;
+                return new(true, native);
             }
 
             string? reviewText = null;
@@ -289,7 +289,7 @@ namespace TxtAIEditor.Controls
                 if (verdict == "SAFE" && _settingsService.CurrentSettings.LlmAgentAutoApprovePowerShell)
                 {
                     _appendActivity(_getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨"), context);
-                    return true;
+                    return new(true);
                 }
 
                 reviewText = verdict != null && verdict.StartsWith("REVIEW ", StringComparison.Ordinal)
@@ -299,7 +299,7 @@ namespace TxtAIEditor.Controls
 
             _appendActivity(_getString("AgentActivityPowerShellConfirmationPending", "PowerShell 실행 승인 대기 중"), context);
 
-            return await _runOnUIThreadAsync(async () =>
+            bool confirmed = await _runOnUIThreadAsync(async () =>
             {
                 string headerText = _getString("AgentPowerShellConfirmHeader", "PowerShell 실행 확인");
                 string summaryText = string.Format(
@@ -323,6 +323,7 @@ namespace TxtAIEditor.Controls
 
                 return approved;
             });
+            return new(confirmed);
         }
 
         public async Task ReviewPowerShellAsync(string command)

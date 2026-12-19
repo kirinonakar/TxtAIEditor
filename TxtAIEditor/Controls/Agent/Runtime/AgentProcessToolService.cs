@@ -23,14 +23,14 @@ namespace TxtAIEditor.Controls
 
         private readonly AgentWorkspaceFileResolver _workspace;
         private readonly Func<string, int, CancellationToken, Task<string>> _searchTextFallbackAsync;
-        private readonly Func<string, string, CancellationToken, Task<bool>> _confirmPowerShellAsync;
+        private readonly Func<string, string, CancellationToken, Task<PowerShellApproval>> _confirmPowerShellAsync;
         private readonly Action<string>? _reportActivity;
         private readonly Func<string, string, string> _getString;
 
         public AgentProcessToolService(
             AgentWorkspaceFileResolver workspace,
             Func<string, int, CancellationToken, Task<string>> searchTextFallbackAsync,
-            Func<string, string, CancellationToken, Task<bool>> confirmPowerShellAsync,
+            Func<string, string, CancellationToken, Task<PowerShellApproval>> confirmPowerShellAsync,
             Action<string>? reportActivity = null,
             Func<string, string, string>? getString = null)
         {
@@ -188,12 +188,20 @@ namespace TxtAIEditor.Controls
             command = NormalizePowerShellTextWriteSafety(command);
 
             string workspaceRoot = _workspace.ResolveWorkspaceRoot();
-            if (!await _confirmPowerShellAsync(command, workspaceRoot, cancellationToken))
+            PowerShellApproval approval = await _confirmPowerShellAsync(command, workspaceRoot, cancellationToken);
+            if (!approval.Approved)
             {
                 return "run_powershell cancelled by user.";
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            if (approval.Native is { } native)
+            {
+                return await RunProcessAsync(native.Executable, string.Empty, workspaceRoot,
+                    timeoutMs <= 0 ? DefaultPowerShellTimeoutMs : timeoutMs, cancellationToken,
+                    argumentList: native.Arguments, safeGit: native.IsGit);
+            }
+
             var profile = TerminalShellProfile.Resolve("PowerShell");
             string shellPath = profile.ExecutablePath;
             string encodedCommand = BuildEncodedPowerShellCommand(shellPath, "$env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'; " + command);
@@ -406,7 +414,8 @@ namespace TxtAIEditor.Controls
             IReadOnlyDictionary<string, string>? environmentVariables = null,
             IReadOnlyList<string>? argumentList = null,
             RgCommandPlan? rgPlan = null,
-            string? searchPath = null)
+            string? searchPath = null,
+            bool safeGit = false)
         {
             using var process = new Process();
             using SafeFileHandle job = CreateJobObjectW(IntPtr.Zero, null);
@@ -440,6 +449,7 @@ namespace TxtAIEditor.Controls
                 }
             }
 
+            if (safeGit) AgentSafeNativeCommand.ConfigureGitEnvironment(startInfo);
             process.StartInfo = startInfo;
 
             AgentWorkspaceFileResolver.VerifyPinnedWorkspace(workingDirectory);
