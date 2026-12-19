@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -88,21 +89,41 @@ namespace TxtAIEditor.Controls
             _powerShellCopyButton.Visibility = Visibility.Collapsed;
             _powerShellReviewButton.Visibility = Visibility.Collapsed;
             _powerShellReviewColumn.Width = new GridLength(0);
-            _powerShellConfirmCommand.Text = string.Empty;
+            PowerShellCommand = string.Empty;
+            _powerShellConfirmCommand.Inlines.Clear();
             _powerShellCommandPanel.Visibility = Visibility.Collapsed;
             ResetPowerShellReview();
             _diffConfirmPanel.Visibility = Visibility.Visible;
             UpdateHostVisibility();
         }
 
-        public void ShowPowerShellConfirm(string header, string description, string command, bool isDangerous)
+        public void ShowPowerShellConfirm(string header, string description, string command,
+            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons)
         {
+            Brush warning = GetAgentBrush("AgentPowerShellConfirmDangerForeground", Microsoft.UI.Colors.Red);
             _diffConfirmHeader.Text = header;
-            _diffConfirmDescription.Text = description;
-            _powerShellConfirmCommand.Text = command;
-            _powerShellConfirmCommand.Foreground = isDangerous
-                ? GetAgentBrush("AgentPowerShellConfirmDangerForeground", Microsoft.UI.Colors.Red)
-                : GetAgentBrush("AgentOutputForeground", Microsoft.UI.Colors.Black);
+            var lines = _diffConfirmDescription.Inlines;
+            lines.Clear();
+            foreach (var (reason, risk) in reasons)
+            {
+                string keyword = risk.Keyword;
+                lines.Add(new Run { Text = reason });
+                if (!string.IsNullOrWhiteSpace(keyword))
+                {
+                    lines.Add(new Run { Text = "  " });
+                    lines.Add(new Bold { Inlines = { new Run { Text = keyword, Foreground = warning } } });
+                }
+                lines.Add(new LineBreak());
+            }
+            lines.Add(new Run { Text = description });
+            PowerShellCommand = command;
+            _powerShellConfirmCommand.Inlines.Clear();
+            foreach (var (text, highlight) in AgentPowerShellRisk.CommandParts(command, reasons.Select(r => r.Risk)))
+            {
+                var run = new Run { Text = text };
+                if (highlight) run.Foreground = warning;
+                _powerShellConfirmCommand.Inlines.Add(run);
+            }
             _powerShellCopyButton.Visibility = Visibility.Visible;
             _powerShellReviewButton.Visibility = Visibility.Visible;
             _powerShellReviewColumn.Width = new GridLength(1, GridUnitType.Star);
@@ -112,7 +133,7 @@ namespace TxtAIEditor.Controls
             UpdateHostVisibility();
         }
 
-        public string PowerShellCommand => _powerShellConfirmCommand.Text;
+        public string PowerShellCommand { get; private set; } = string.Empty;
 
         public void ShowPowerShellReview(string? text, bool busy)
         {

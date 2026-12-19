@@ -129,7 +129,7 @@ namespace TxtAIEditor.Core.Services
                 IsChecked = settings.LlmAgentAutoApproveExternalReads
             };
             _agentAutoApproveSafePowerShellCheck = new CheckBox { Content = getString("SettingsLlmAgentAutoApproveSafePowerShell", "Safe PowerShell 명령 자동 승인"), IsChecked = settings.LlmAgentAutoApproveSafePowerShell };
-            _agentAutoApprovePowerShellCheck = new CheckBox { Content = getString("SettingsLlmAgentAutoApprovePowerShell", "고위험 PowerShell 명령 외 AI 자동 승인"), IsChecked = settings.LlmAgentAutoApprovePowerShell };
+            _agentAutoApprovePowerShellCheck = new CheckBox { Content = getString("SettingsLlmAgentAutoApprovePowerShell", "고위험 PowerShell 명령 외 AI 검토 후 승인"), IsChecked = settings.LlmAgentAutoApprovePowerShell };
             _agentAutoApprovePlanningCheck = new CheckBox { Content = getString("SettingsLlmAgentAutoApprovePlanning", "계획 실행 자동 승인"), IsChecked = settings.LlmAgentAutoApprovePlanning };
             _sourceLangCombo = CreateSourceLanguageCombo(settings, getString);
             _targetLangCombo = CreateTargetLanguageCombo(settings, getString);

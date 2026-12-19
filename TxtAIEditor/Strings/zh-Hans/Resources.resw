@@ -2869,6 +2869,42 @@
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
     <value>本会话内允许</value>
   </data>
+  <data name="AgentPowerShellRiskHeader" xml:space="preserve">
+    <value>确认执行高风险 PowerShell 命令</value>
+  </data>
+  <data name="AgentPowerShellRiskDelete" xml:space="preserve">
+    <value>可能删除、移动或覆盖数据</value>
+  </data>
+  <data name="AgentPowerShellRiskDisk" xml:space="preserve">
+    <value>可能更改磁盘或启动设置</value>
+  </data>
+  <data name="AgentPowerShellRiskNetwork" xml:space="preserve">
+    <value>可能连接网络或对外传输数据</value>
+  </data>
+  <data name="AgentPowerShellRiskExecution" xml:space="preserve">
+    <value>可能执行脚本或外部代码</value>
+  </data>
+  <data name="AgentPowerShellRiskSystemChange" xml:space="preserve">
+    <value>可能更改系统设置、权限或进程</value>
+  </data>
+  <data name="AgentPowerShellRiskHome" xml:space="preserve">
+    <value>引用用户主目录变量</value>
+  </data>
+  <data name="AgentPowerShellRiskSensitiveData" xml:space="preserve">
+    <value>可能访问凭据或敏感数据</value>
+  </data>
+  <data name="AgentPowerShellRiskWrite" xml:space="preserve">
+    <value>写入目标在工作区外或无法确认其安全性</value>
+  </data>
+  <data name="AgentPowerShellRiskGit" xml:space="preserve">
+    <value>可能丢失更改或改变 Git 仓库状态</value>
+  </data>
+  <data name="AgentPowerShellRiskDynamic" xml:space="preserve">
+    <value>无法确认要执行的命令或参数</value>
+  </data>
+  <data name="AgentPowerShellRiskParse" xml:space="preserve">
+    <value>无法验证命令语法或路径，需要手动批准。</value>
+  </data>
   <data name="AgentPowerShellConfirmHeader" xml:space="preserve">
     <value>PowerShell 执行确认</value>
   </data>
@@ -2932,7 +2968,7 @@
     <value>自动批准安全的 PowerShell 命令</value>
   </data>
   <data name="SettingsLlmAgentAutoApprovePowerShell" xml:space="preserve">
-    <value>使用 AI 自动批准高风险命令以外的 PowerShell 命令</value>
+    <value>经 AI 审核后批准高风险命令以外的 PowerShell 命令</value>
   </data>
   <data name="AgentPowerShellSafetyPending" xml:space="preserve">
     <value>AI 正在检查 PowerShell 命令的安全性</value>

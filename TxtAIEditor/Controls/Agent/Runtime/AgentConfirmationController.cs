@@ -259,7 +259,8 @@ namespace TxtAIEditor.Controls
             CancellationToken cancellationToken = lifetime.Token;
             cancellationToken.ThrowIfCancellationRequested();
             var settings = _settingsService.CurrentSettings;
-            bool isDangerous = AgentToolHelpers.IsDangerousPowerShellCommand(command);
+            PowerShellRisk[] risks = AgentPowerShellRisk.FindRisks(command, workspaceRoot);
+            bool isDangerous = risks.Length != 0;
             if (!isDangerous && settings.LlmAgentAutoApproveSafePowerShell &&
                 AgentPowerShellSafety.TryApprove(command, workspaceRoot, out var native))
             {
@@ -301,7 +302,24 @@ namespace TxtAIEditor.Controls
 
             bool confirmed = await _runOnUIThreadAsync(async () =>
             {
-                string headerText = _getString("AgentPowerShellConfirmHeader", "PowerShell 실행 확인");
+                string headerText = isDangerous
+                    ? _getString("AgentPowerShellRiskHeader", "고위험 PowerShell 명령 실행 확인")
+                    : _getString("AgentPowerShellConfirmHeader", "PowerShell 실행 확인");
+                var reasons = Array.ConvertAll(risks, risk =>
+                    (Reason: _getString("AgentPowerShellRisk" + risk.Kind, risk.Kind switch
+                    {
+                        PowerShellRiskKind.Delete => "데이터 삭제·이동 또는 덮어쓰기 위험",
+                        PowerShellRiskKind.Disk => "디스크 또는 부팅 설정 변경 가능",
+                        PowerShellRiskKind.Network => "네트워크 연결 또는 외부 데이터 전송 가능",
+                        PowerShellRiskKind.Execution => "스크립트나 외부 코드 실행 가능",
+                        PowerShellRiskKind.SystemChange => "시스템 설정·권한 또는 프로세스 변경 가능",
+                        PowerShellRiskKind.SensitiveData => "인증 정보 또는 민감한 데이터에 접근 가능",
+                        PowerShellRiskKind.Home => "사용자 홈 디렉터리 변수 참조",
+                        PowerShellRiskKind.Write => "쓰기 대상이 작업 공간 밖이거나 안전성을 확인할 수 없음",
+                        PowerShellRiskKind.Git => "Git 변경 사항이 사라지거나 저장소 상태가 바뀔 수 있음",
+                        PowerShellRiskKind.Dynamic => "실행할 명령이나 인수를 확정할 수 없음",
+                        _ => "명령 구문 또는 경로를 확인할 수 없어 직접 승인이 필요합니다."
+                    }), Risk: risk));
                 string summaryText = string.Format(
                     _getString("AgentPowerShellConfirmSummaryFormat", "아래 명령을 실행하시겠습니까?\n\n{0}"),
                     string.Empty).TrimEnd();
@@ -309,7 +327,7 @@ namespace TxtAIEditor.Controls
                 bool approved = await WaitForApprovalAsync(
                     () =>
                     {
-                        _agentPane.ShowPowerShellConfirm(headerText, summaryText, command, isDangerous);
+                        _agentPane.ShowPowerShellConfirm(headerText, summaryText, command, reasons);
                         if (reviewText != null)
                         {
                             _agentPane.ShowPowerShellReview(reviewText, false);

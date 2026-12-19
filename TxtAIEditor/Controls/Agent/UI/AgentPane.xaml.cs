@@ -1084,9 +1084,10 @@ private Style? _accentRunButtonStyle;
             _reviewController.ShowDiffConfirm(header, description);
         }
 
-        public void ShowPowerShellConfirm(string header, string description, string command, bool isDangerous)
+        internal void ShowPowerShellConfirm(string header, string description, string command,
+            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons)
         {
-            _reviewController.ShowPowerShellConfirm(header, description, command, isDangerous);
+            _reviewController.ShowPowerShellConfirm(header, description, command, reasons);
         }
 
         internal void ShowPowerShellReview(string? text, bool busy)

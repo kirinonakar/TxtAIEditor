@@ -110,6 +110,9 @@ namespace TxtAIEditor.Controls
                         break;
                     case "-filter" when list && IsFileFilter(value):
                         break;
+                    case "-encoding" when (read || search) && value.ToUpperInvariant() is
+                        "UTF8" or "UTF8BOM" or "UTF8NOBOM" or "UNICODE" or "ASCII" or "UTF32" or "BIGENDIANUNICODE":
+                        break;
                     case "-algorithm" when hash && value.ToUpperInvariant() is "SHA256" or "SHA384" or "SHA512" or "SHA1" or "MD5":
                         break;
                     case "-totalcount" or "-first" or "-tail" when read && uint.TryParse(value, out _):

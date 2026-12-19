@@ -2869,6 +2869,42 @@
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
     <value>このセッション中は許可</value>
   </data>
+  <data name="AgentPowerShellRiskHeader" xml:space="preserve">
+    <value>高リスクのPowerShellコマンドの実行確認</value>
+  </data>
+  <data name="AgentPowerShellRiskDelete" xml:space="preserve">
+    <value>データの削除・移動・上書きのおそれ</value>
+  </data>
+  <data name="AgentPowerShellRiskDisk" xml:space="preserve">
+    <value>ディスクや起動設定が変更される可能性</value>
+  </data>
+  <data name="AgentPowerShellRiskNetwork" xml:space="preserve">
+    <value>ネットワーク接続または外部へのデータ転送の可能性</value>
+  </data>
+  <data name="AgentPowerShellRiskExecution" xml:space="preserve">
+    <value>スクリプトや外部コードを実行する可能性</value>
+  </data>
+  <data name="AgentPowerShellRiskSystemChange" xml:space="preserve">
+    <value>システム設定・権限・プロセスの変更の可能性</value>
+  </data>
+  <data name="AgentPowerShellRiskHome" xml:space="preserve">
+    <value>ユーザーのホームディレクトリ変数を参照</value>
+  </data>
+  <data name="AgentPowerShellRiskSensitiveData" xml:space="preserve">
+    <value>認証情報や機密データへのアクセスの可能性</value>
+  </data>
+  <data name="AgentPowerShellRiskWrite" xml:space="preserve">
+    <value>書き込み先が作業領域外か、安全性を確認できません</value>
+  </data>
+  <data name="AgentPowerShellRiskGit" xml:space="preserve">
+    <value>Gitの変更が失われるかリポジトリの状態が変わる可能性</value>
+  </data>
+  <data name="AgentPowerShellRiskDynamic" xml:space="preserve">
+    <value>実行するコマンドや引数を確認できません</value>
+  </data>
+  <data name="AgentPowerShellRiskParse" xml:space="preserve">
+    <value>構文またはパスを確認できないため、手動承認が必要です。</value>
+  </data>
   <data name="AgentPowerShellConfirmHeader" xml:space="preserve">
     <value>PowerShell 実行の確認</value>
   </data>
@@ -2932,7 +2968,7 @@
     <value>安全なPowerShellコマンドを自動承認する</value>
   </data>
   <data name="SettingsLlmAgentAutoApprovePowerShell" xml:space="preserve">
-    <value>高リスクのPowerShellコマンド以外をAIで自動承認する</value>
+    <value>高リスクのPowerShellコマンド以外をAIのレビュー後に承認する</value>
   </data>
   <data name="AgentPowerShellSafetyPending" xml:space="preserve">
     <value>AIがPowerShellコマンドの安全性を確認中</value>

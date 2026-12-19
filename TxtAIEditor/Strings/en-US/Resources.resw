@@ -2869,6 +2869,42 @@ Plan: {0}</value>
   <data name="AgentExternalReadAllowSession" xml:space="preserve">
     <value>Allow for this session</value>
   </data>
+  <data name="AgentPowerShellRiskHeader" xml:space="preserve">
+    <value>Review high-risk PowerShell command</value>
+  </data>
+  <data name="AgentPowerShellRiskDelete" xml:space="preserve">
+    <value>Data may be deleted, moved, or overwritten</value>
+  </data>
+  <data name="AgentPowerShellRiskDisk" xml:space="preserve">
+    <value>Disk or boot settings may change</value>
+  </data>
+  <data name="AgentPowerShellRiskNetwork" xml:space="preserve">
+    <value>May connect to a network or transfer data</value>
+  </data>
+  <data name="AgentPowerShellRiskExecution" xml:space="preserve">
+    <value>May run scripts or external code</value>
+  </data>
+  <data name="AgentPowerShellRiskSystemChange" xml:space="preserve">
+    <value>May change system settings, permissions, or processes</value>
+  </data>
+  <data name="AgentPowerShellRiskHome" xml:space="preserve">
+    <value>References the user's home directory variable</value>
+  </data>
+  <data name="AgentPowerShellRiskSensitiveData" xml:space="preserve">
+    <value>May access credentials or sensitive data</value>
+  </data>
+  <data name="AgentPowerShellRiskWrite" xml:space="preserve">
+    <value>Write target is outside the workspace or could not be verified</value>
+  </data>
+  <data name="AgentPowerShellRiskGit" xml:space="preserve">
+    <value>May discard changes or alter the Git repository</value>
+  </data>
+  <data name="AgentPowerShellRiskDynamic" xml:space="preserve">
+    <value>Cannot verify the command or its arguments</value>
+  </data>
+  <data name="AgentPowerShellRiskParse" xml:space="preserve">
+    <value>Manual approval is required because the syntax or path could not be verified.</value>
+  </data>
   <data name="AgentPowerShellConfirmHeader" xml:space="preserve">
     <value>PowerShell Execution Confirmation</value>
   </data>
@@ -2932,7 +2968,7 @@ Plan: {0}</value>
     <value>Auto-approve safe PowerShell commands</value>
   </data>
   <data name="SettingsLlmAgentAutoApprovePowerShell" xml:space="preserve">
-    <value>Use AI to auto-approve PowerShell commands except high-risk ones</value>
+    <value>Approve PowerShell commands after AI review, except high-risk commands</value>
   </data>
   <data name="AgentPowerShellSafetyPending" xml:space="preserve">
     <value>AI is reviewing the PowerShell command</value>
