@@ -156,7 +156,7 @@ namespace TxtAIEditor.Controls
         }
 
         public Func<AgentFileEditPreview, Task<bool>>? ConfirmFileEditAsync { get; set; }
-        public Func<string, Task<bool>>? ConfirmPowerShellAsync { get; set; }
+        public Func<string, string, CancellationToken, Task<bool>>? ConfirmPowerShellAsync { get; set; }
         public Func<string, Task>? FileModifiedAsync { get; set; }
         public Func<AgentFileEditPreview, Task>? FileEditCommittedAsync { get; set; }
         public Func<string, string?>? FileDisplayPathProvider { get; set; }
@@ -352,9 +352,9 @@ namespace TxtAIEditor.Controls
             return await ConfirmFileEditAsync(preview);
         }
 
-        private async Task<bool> ConfirmPowerShellCommandAsync(string command)
+        private async Task<bool> ConfirmPowerShellCommandAsync(string command, string workspaceRoot, CancellationToken cancellationToken)
         {
-            return ConfirmPowerShellAsync != null && await ConfirmPowerShellAsync(command);
+            return ConfirmPowerShellAsync != null && await ConfirmPowerShellAsync(command, workspaceRoot, cancellationToken);
         }
 
         private async Task NotifyFileModifiedAsync(string fullPath)

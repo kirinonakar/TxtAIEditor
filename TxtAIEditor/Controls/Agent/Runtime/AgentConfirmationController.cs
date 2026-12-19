@@ -250,18 +250,51 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        public async Task<bool> ConfirmPowerShellAsync(string command)
+        public async Task<bool> ConfirmPowerShellAsync(string command, string workspaceRoot, CancellationToken toolToken)
         {
             var context = _activeRunContextProvider();
             AgentToolLeaseSuspension? leaseSuspension = AgentToolLeaseSuspension.Current;
-            CancellationToken cancellationToken = context?.Cancellation?.Token ?? CancellationToken.None;
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(
+                toolToken, context?.Cancellation?.Token ?? CancellationToken.None);
+            CancellationToken cancellationToken = lifetime.Token;
             cancellationToken.ThrowIfCancellationRequested();
             var settings = _settingsService.CurrentSettings;
-            if (settings.LlmAgentAutoApprovePowerShell &&
-                !AgentToolHelpers.IsDangerousPowerShellCommand(command))
+            bool isDangerous = AgentToolHelpers.IsDangerousPowerShellCommand(command);
+            if (!isDangerous && settings.LlmAgentAutoApproveSafePowerShell &&
+                AgentPowerShellSafety.IsClearlySafePowerShell(command, workspaceRoot))
             {
-                _appendActivity(_getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨"), context);
                 return true;
+            }
+
+            string? reviewText = null;
+            if (!isDangerous && settings.LlmAgentAutoApprovePowerShell)
+            {
+                _appendActivity(_getString("AgentPowerShellSafetyPending", "PowerShell 명령 AI 안전 검토 중"), context);
+                string? verdict = null;
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(60));
+                try
+                {
+                    string response = await _llmService.ReviewPowerShellSafetyAsync(
+                        context?.LlmSettings ?? settings, command, workspaceRoot, timeout.Token).WaitAsync(timeout.Token);
+                    timeout.Token.ThrowIfCancellationRequested();
+                    verdict = response.Trim();
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // A timeout or provider failure requires explicit user approval.
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (verdict == "SAFE" && _settingsService.CurrentSettings.LlmAgentAutoApprovePowerShell)
+                {
+                    _appendActivity(_getString("AgentActivityPowerShellApproved", "PowerShell 실행 승인됨"), context);
+                    return true;
+                }
+
+                reviewText = verdict != null && verdict.StartsWith("REVIEW ", StringComparison.Ordinal)
+                    ? verdict["REVIEW ".Length..].Trim()
+                    : _getString("AgentPowerShellSafetyUnconfirmed", "AI가 명령의 안전성을 확인하지 못했습니다. 직접 검토해 주세요.");
             }
 
             _appendActivity(_getString("AgentActivityPowerShellConfirmationPending", "PowerShell 실행 승인 대기 중"), context);
@@ -269,13 +302,19 @@ namespace TxtAIEditor.Controls
             return await _runOnUIThreadAsync(async () =>
             {
                 string headerText = _getString("AgentPowerShellConfirmHeader", "PowerShell 실행 확인");
-                bool isDangerous = AgentToolHelpers.IsDangerousPowerShellCommand(command);
                 string summaryText = string.Format(
                     _getString("AgentPowerShellConfirmSummaryFormat", "아래 명령을 실행하시겠습니까?\n\n{0}"),
                     string.Empty).TrimEnd();
 
                 bool approved = await WaitForApprovalAsync(
-                    () => _agentPane.ShowPowerShellConfirm(headerText, summaryText, command, isDangerous), context?.SessionId, cancellationToken,
+                    () =>
+                    {
+                        _agentPane.ShowPowerShellConfirm(headerText, summaryText, command, isDangerous);
+                        if (reviewText != null)
+                        {
+                            _agentPane.ShowPowerShellReview(reviewText, false);
+                        }
+                    }, context?.SessionId, cancellationToken,
                     leaseSuspension: leaseSuspension);
 
                 _appendActivity(approved

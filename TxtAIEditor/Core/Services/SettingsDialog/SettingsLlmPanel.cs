@@ -39,6 +39,7 @@ namespace TxtAIEditor.Core.Services
         private readonly CheckBox _disableTemperatureCheck;
         private readonly CheckBox _agentAutoApproveGitEditsCheck;
         private readonly CheckBox _agentAutoApproveExternalReadsCheck;
+        private readonly CheckBox _agentAutoApproveSafePowerShellCheck;
         private readonly CheckBox _agentAutoApprovePowerShellCheck;
         private readonly CheckBox _agentAutoApprovePlanningCheck;
         private readonly ComboBox _sourceLangCombo;
@@ -127,7 +128,8 @@ namespace TxtAIEditor.Core.Services
                 Content = getString("SettingsLlmAgentAutoApproveExternalReads", "워크스페이스 외부 파일 읽기 자동 승인"),
                 IsChecked = settings.LlmAgentAutoApproveExternalReads
             };
-            _agentAutoApprovePowerShellCheck = new CheckBox { Content = getString("SettingsLlmAgentAutoApprovePowerShell", "고위험 PowerShell 명령 외 자동 승인"), IsChecked = settings.LlmAgentAutoApprovePowerShell };
+            _agentAutoApproveSafePowerShellCheck = new CheckBox { Content = getString("SettingsLlmAgentAutoApproveSafePowerShell", "Safe PowerShell 명령 자동 승인"), IsChecked = settings.LlmAgentAutoApproveSafePowerShell };
+            _agentAutoApprovePowerShellCheck = new CheckBox { Content = getString("SettingsLlmAgentAutoApprovePowerShell", "고위험 PowerShell 명령 외 AI 자동 승인"), IsChecked = settings.LlmAgentAutoApprovePowerShell };
             _agentAutoApprovePlanningCheck = new CheckBox { Content = getString("SettingsLlmAgentAutoApprovePlanning", "계획 실행 자동 승인"), IsChecked = settings.LlmAgentAutoApprovePlanning };
             _sourceLangCombo = CreateSourceLanguageCombo(settings, getString);
             _targetLangCombo = CreateTargetLanguageCombo(settings, getString);
@@ -290,6 +292,7 @@ namespace TxtAIEditor.Core.Services
             settings.LlmDisableTemperature = _disableTemperatureCheck.IsChecked == true;
             settings.LlmAgentAutoApproveGitEdits = _agentAutoApproveGitEditsCheck.IsChecked == true;
             settings.LlmAgentAutoApproveExternalReads = _agentAutoApproveExternalReadsCheck.IsChecked == true;
+            settings.LlmAgentAutoApproveSafePowerShell = _agentAutoApproveSafePowerShellCheck.IsChecked == true;
             settings.LlmAgentAutoApprovePowerShell = _agentAutoApprovePowerShellCheck.IsChecked == true;
             settings.LlmAgentAutoApprovePlanning = _agentAutoApprovePlanningCheck.IsChecked == true;
             settings.LlmMaxToolCalls = (int)Math.Clamp(_maxToolCallsSlider.Value, 50, 1000);
@@ -529,6 +532,7 @@ namespace TxtAIEditor.Core.Services
             var autoApprovePanel = new StackPanel { Spacing = 4 };
             autoApprovePanel.Children.Add(_agentAutoApproveGitEditsCheck);
             autoApprovePanel.Children.Add(_agentAutoApproveExternalReadsCheck);
+            autoApprovePanel.Children.Add(_agentAutoApproveSafePowerShellCheck);
             autoApprovePanel.Children.Add(_agentAutoApprovePowerShellCheck);
             autoApprovePanel.Children.Add(_agentAutoApprovePlanningCheck);
 

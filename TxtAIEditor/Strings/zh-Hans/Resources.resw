@@ -2928,8 +2928,17 @@
   <data name="SettingsLlmAgentAutoApproveExternalReads" xml:space="preserve">
     <value>自动批准读取工作区外的文件</value>
   </data>
+  <data name="SettingsLlmAgentAutoApproveSafePowerShell" xml:space="preserve">
+    <value>自动批准安全的 PowerShell 命令</value>
+  </data>
   <data name="SettingsLlmAgentAutoApprovePowerShell" xml:space="preserve">
-    <value>自动批准高风险命令以外的 PowerShell 命令</value>
+    <value>使用 AI 自动批准高风险命令以外的 PowerShell 命令</value>
+  </data>
+  <data name="AgentPowerShellSafetyPending" xml:space="preserve">
+    <value>AI 正在检查 PowerShell 命令的安全性</value>
+  </data>
+  <data name="AgentPowerShellSafetyUnconfirmed" xml:space="preserve">
+    <value>AI 无法确认此命令是否安全。请手动检查。</value>
   </data>
   <data name="SettingsLlmAgentAutoApprovePlanning" xml:space="preserve">
     <value>自动批准计划执行</value>

@@ -2928,8 +2928,17 @@
   <data name="SettingsLlmAgentAutoApproveExternalReads" xml:space="preserve">
     <value>ワークスペース外のファイルの読み取りを自動承認する</value>
   </data>
+  <data name="SettingsLlmAgentAutoApproveSafePowerShell" xml:space="preserve">
+    <value>安全なPowerShellコマンドを自動承認する</value>
+  </data>
   <data name="SettingsLlmAgentAutoApprovePowerShell" xml:space="preserve">
-    <value>高リスクのPowerShellコマンド以外を自動承認する</value>
+    <value>高リスクのPowerShellコマンド以外をAIで自動承認する</value>
+  </data>
+  <data name="AgentPowerShellSafetyPending" xml:space="preserve">
+    <value>AIがPowerShellコマンドの安全性を確認中</value>
+  </data>
+  <data name="AgentPowerShellSafetyUnconfirmed" xml:space="preserve">
+    <value>AIがコマンドの安全性を確認できませんでした。手動で確認してください。</value>
   </data>
   <data name="SettingsLlmAgentAutoApprovePlanning" xml:space="preserve">
     <value>計画実行を自動承認する (Planningモード)</value>

@@ -2928,8 +2928,17 @@ Plan: {0}</value>
   <data name="SettingsLlmAgentAutoApproveExternalReads" xml:space="preserve">
     <value>Auto-approve reading files outside the workspace</value>
   </data>
+  <data name="SettingsLlmAgentAutoApproveSafePowerShell" xml:space="preserve">
+    <value>Auto-approve safe PowerShell commands</value>
+  </data>
   <data name="SettingsLlmAgentAutoApprovePowerShell" xml:space="preserve">
-    <value>Auto-approve PowerShell except high-risk commands</value>
+    <value>Use AI to auto-approve PowerShell commands except high-risk ones</value>
+  </data>
+  <data name="AgentPowerShellSafetyPending" xml:space="preserve">
+    <value>AI is reviewing the PowerShell command</value>
+  </data>
+  <data name="AgentPowerShellSafetyUnconfirmed" xml:space="preserve">
+    <value>AI could not confirm that this command is safe. Please review it manually.</value>
   </data>
   <data name="SettingsLlmAgentAutoApprovePlanning" xml:space="preserve">
     <value>Auto-approve plan execution (Planning mode)</value>

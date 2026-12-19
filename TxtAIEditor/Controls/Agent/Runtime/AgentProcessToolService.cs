@@ -23,14 +23,14 @@ namespace TxtAIEditor.Controls
 
         private readonly AgentWorkspaceFileResolver _workspace;
         private readonly Func<string, int, CancellationToken, Task<string>> _searchTextFallbackAsync;
-        private readonly Func<string, Task<bool>> _confirmPowerShellAsync;
+        private readonly Func<string, string, CancellationToken, Task<bool>> _confirmPowerShellAsync;
         private readonly Action<string>? _reportActivity;
         private readonly Func<string, string, string> _getString;
 
         public AgentProcessToolService(
             AgentWorkspaceFileResolver workspace,
             Func<string, int, CancellationToken, Task<string>> searchTextFallbackAsync,
-            Func<string, Task<bool>> confirmPowerShellAsync,
+            Func<string, string, CancellationToken, Task<bool>> confirmPowerShellAsync,
             Action<string>? reportActivity = null,
             Func<string, string, string>? getString = null)
         {
@@ -187,12 +187,13 @@ namespace TxtAIEditor.Controls
 
             command = NormalizePowerShellTextWriteSafety(command);
 
-            bool isDangerous = AgentToolHelpers.IsDangerousPowerShellCommand(command);
-            if ((isDangerous || !IsClearlySafePowerShell(command)) && !await _confirmPowerShellAsync(command))
+            string workspaceRoot = _workspace.ResolveWorkspaceRoot();
+            if (!await _confirmPowerShellAsync(command, workspaceRoot, cancellationToken))
             {
                 return "run_powershell cancelled by user.";
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             var profile = TerminalShellProfile.Resolve("PowerShell");
             string shellPath = profile.ExecutablePath;
             string encodedCommand = BuildEncodedPowerShellCommand(shellPath, "$env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'; " + command);
@@ -206,7 +207,7 @@ namespace TxtAIEditor.Controls
             return await RunProcessAsync(
                 shellPath,
                 $"-NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand {encodedCommand}",
-                _workspace.ResolveWorkspaceRoot(),
+                workspaceRoot,
                 timeoutMs <= 0 ? DefaultPowerShellTimeoutMs : timeoutMs,
                 cancellationToken,
                 Encoding.UTF8,
@@ -706,69 +707,6 @@ namespace TxtAIEditor.Controls
             return Convert.ToBase64String(Encoding.Unicode.GetBytes(utf8Command));
         }
 
-
-        private static bool IsClearlySafePowerShell(string command)
-        {
-            if (string.IsNullOrWhiteSpace(command))
-            {
-                return false;
-            }
-
-            string normalized = command.Trim().ToLowerInvariant();
-
-            string[] riskyOperators = { ";", "&&", "||", "|", ">", ">>", "$(", "@(", "&", "\n", "\r", "`" };
-            if (riskyOperators.Any(op => normalized.Contains(op, StringComparison.Ordinal)))
-            {
-                return false;
-            }
-
-            string[] safePrefixes =
-            {
-                "get-childitem",
-                "gci",
-                "dir",
-                "ls",
-                "get-content",
-                "gc",
-                "select-string",
-                "test-path",
-                "get-item",
-                "get-command",
-                "where.exe",
-                "git status",
-                "git diff",
-                "git log",
-                "dotnet --info"
-            };
-
-            bool startsWithSafePrefix = safePrefixes.Any(prefix =>
-            {
-                if (normalized == prefix) return true;
-                if (normalized.StartsWith(prefix + " ", StringComparison.Ordinal)) return true;
-                return false;
-            });
-
-            if (!startsWithSafePrefix)
-            {
-                return false;
-            }
-
-            string[] risky =
-            {
-                "set-content", "add-content", "out-file",
-                "new-item", "remove-item", "move-item", "rename-item", "copy-item",
-                "invoke-expression", "iex", "invoke-webrequest", "iwr", "curl",
-                "start-process", "cmd ", "cmd.exe", "powershell", "pwsh",
-                "reg ", "schtasks", "icacls", "takeown"
-            };
-
-            if (risky.Any(x => normalized.Contains(x, StringComparison.Ordinal)))
-            {
-                return false;
-            }
-
-            return true;
-        }
 
         private static string BuildPowerShell7RedirectPrelude(string shellPath)
         {
