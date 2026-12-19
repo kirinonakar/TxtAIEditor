@@ -89,6 +89,8 @@ namespace TxtAIEditor.Controls
                                 findings.Add(At(variable.Splatted ? Dynamic : SensitiveData, variable.Extent.Text, variable));
                             break;
                         case InvokeMemberExpressionAst invoke:
+                            // Nested arguments are still examined independently by FindAll.
+                            if (IsNumericRound(invoke)) break;
                             // Unknown method calls may perform IO or execute code. Keep common string operations reviewable.
                             if (invoke.Static || invoke.Member is not StringConstantExpressionAst member ||
                                 member.Value.ToLowerInvariant() is not ("tostring" or "contains" or "startswith" or "endswith" or
@@ -107,6 +109,13 @@ namespace TxtAIEditor.Controls
                 return [new(Parse, string.Empty)];
             }
         }
+
+        private static bool IsNumericRound(InvokeMemberExpressionAst invoke) =>
+            invoke.Static && invoke.Expression is TypeExpressionAst type &&
+            invoke.Member is StringConstantExpressionAst method &&
+            method.Value.Equals("Round", StringComparison.OrdinalIgnoreCase) &&
+            type.TypeName.FullName.ToLowerInvariant() is "math" or "system.math" or "mathf" or "system.mathf" or
+                "decimal" or "system.decimal" or "double" or "system.double" or "single" or "system.single" or "float";
 
         private static PowerShellRisk At(PowerShellRiskKind kind, string keyword, Ast node)
         {
