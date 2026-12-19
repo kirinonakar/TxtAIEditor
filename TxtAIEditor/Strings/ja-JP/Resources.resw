@@ -4132,6 +4132,33 @@
   <data name="ReplaceCompletedTitle" xml:space="preserve">
     <value>置換完了</value>
   </data>
+  <data name="ReplaceSearchAgain" xml:space="preserve">
+    <value>検索条件または対象が変更されました。再検索してから置換してください。</value>
+  </data>
+  <data name="ReplaceProgressFormat" xml:space="preserve">
+    <value>置換中 {0}/{1}</value>
+  </data>
+  <data name="ReplaceSummaryFormat" xml:space="preserve">
+    <value>保存 {0} · スキップ {1} · 失敗 {2} · 未処理 {3} · 再読み込み失敗 {4}</value>
+  </data>
+  <data name="ReplaceTabSkipped" xml:space="preserve">
+    <value>未保存の変更があるか、タブを安全に更新できません。</value>
+  </data>
+  <data name="ReplaceReloadFailed" xml:space="preserve">
+    <value>保存しましたが、タブを更新できませんでした。</value>
+  </data>
+  <data name="ReplaceEncodingConflict" xml:space="preserve">
+    <value>元の文字コードを保持できません。</value>
+  </data>
+  <data name="PresetStorageError" xml:space="preserve">
+    <value>プリセットの読み込みまたは保存エラー</value>
+  </data>
+  <data name="PresetRecoveryTitle" xml:space="preserve">
+    <value>プリセットの復元</value>
+  </data>
+  <data name="PresetRecoveryMessage" xml:space="preserve">
+    <value>以前の正常なデータを読み込みました。次回の保存時に復元した一覧を使用します。</value>
+  </data>
   <data name="ReplaceCompletedMessage" xml:space="preserve">
     <value>すべての一致項目の置換が完了しました。</value>
   </data>

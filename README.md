@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://dotnet.microsoft.com/download/dotnet/11.0"><img src="https://img.shields.io/badge/.NET-11.0-blueviolet.svg?style=flat-square" alt="Target Framework" /></a>
   <a href="https://learn.microsoft.com/en-us/windows/apps/winui/winui3/"><img src="https://img.shields.io/badge/WinUI-3-blue.svg?style=flat-square" alt="UI Framework" /></a>
-  <a href="https://github.com/microsoft/WindowsAppSDK"><img src="https://img.shields.io/badge/Windows%20App%20SDK-2.4.0-orange.svg?style=flat-square" alt="SDK Version" /></a>
+  <a href="https://github.com/microsoft/WindowsAppSDK"><img src="https://img.shields.io/badge/Windows%20App%20SDK-2.7.2-orange.svg?style=flat-square" alt="SDK Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="License" /></a>
 </p>
 
@@ -239,6 +239,11 @@ To build and run TxtAIEditor locally, make sure you have:
     Open the `TxtAIEditor.slnx` (or `TxtAIEditor.csproj`) inside Visual Studio.
 3.  **Restore & Build:**
     Visual Studio will automatically restore NuGet packages (such as `Microsoft.WindowsAppSDK.WinUI`).
+    For a command-line build from the repository root, run the following in PowerShell. Skip restore if `TxtAIEditor\obj\project.assets.json` already exists and dependencies are current.
+    ```powershell
+    dotnet restore TxtAIEditor\TxtAIEditor.csproj
+    dotnet build TxtAIEditor\TxtAIEditor.csproj --no-restore -p:Platform=x64
+    ```
 4.  **Run:**
     Set the startup project to `TxtAIEditor` and press `F5` to build and run in unpackaged mode.
 

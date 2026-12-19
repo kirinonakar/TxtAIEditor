@@ -4174,6 +4174,33 @@ Plan: {0}</value>
   <data name="ReplaceCompletedTitle" xml:space="preserve">
     <value>Replace Complete</value>
   </data>
+  <data name="ReplaceSearchAgain" xml:space="preserve">
+    <value>The search settings or target changed. Search again before replacing.</value>
+  </data>
+  <data name="ReplaceProgressFormat" xml:space="preserve">
+    <value>Replacing {0}/{1}</value>
+  </data>
+  <data name="ReplaceSummaryFormat" xml:space="preserve">
+    <value>Saved {0} · Skipped {1} · Failed {2} · Pending {3} · Reload failures {4}</value>
+  </data>
+  <data name="ReplaceTabSkipped" xml:space="preserve">
+    <value>Unsaved edits or a tab that cannot be safely refreshed.</value>
+  </data>
+  <data name="ReplaceReloadFailed" xml:space="preserve">
+    <value>Saved but could not refresh the tab.</value>
+  </data>
+  <data name="ReplaceEncodingConflict" xml:space="preserve">
+    <value>Cannot preserve the original encoding.</value>
+  </data>
+  <data name="PresetStorageError" xml:space="preserve">
+    <value>Error reading or saving presets</value>
+  </data>
+  <data name="PresetRecoveryTitle" xml:space="preserve">
+    <value>Preset recovery</value>
+  </data>
+  <data name="PresetRecoveryMessage" xml:space="preserve">
+    <value>Loaded the previous valid copy. The next save will use the recovered list.</value>
+  </data>
   <data name="ReplaceCompletedMessage" xml:space="preserve">
     <value>All matching items have been replaced.</value>
   </data>

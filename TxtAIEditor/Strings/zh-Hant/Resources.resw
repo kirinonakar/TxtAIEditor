@@ -4132,6 +4132,33 @@
   <data name="ReplaceCompletedTitle" xml:space="preserve">
     <value>更換完成</value>
   </data>
+  <data name="ReplaceSearchAgain" xml:space="preserve">
+    <value>搜尋條件或目標已變更。請先重新搜尋再取代。</value>
+  </data>
+  <data name="ReplaceProgressFormat" xml:space="preserve">
+    <value>正在取代 {0}/{1}</value>
+  </data>
+  <data name="ReplaceSummaryFormat" xml:space="preserve">
+    <value>已儲存 {0} · 已略過 {1} · 失敗 {2} · 未處理 {3} · 重新載入失敗 {4}</value>
+  </data>
+  <data name="ReplaceTabSkipped" xml:space="preserve">
+    <value>有未儲存的變更或無法安全重新整理分頁。</value>
+  </data>
+  <data name="ReplaceReloadFailed" xml:space="preserve">
+    <value>已儲存，但無法重新整理分頁。</value>
+  </data>
+  <data name="ReplaceEncodingConflict" xml:space="preserve">
+    <value>無法保留原始編碼。</value>
+  </data>
+  <data name="PresetStorageError" xml:space="preserve">
+    <value>讀取或儲存預設時發生錯誤</value>
+  </data>
+  <data name="PresetRecoveryTitle" xml:space="preserve">
+    <value>預設復原</value>
+  </data>
+  <data name="PresetRecoveryMessage" xml:space="preserve">
+    <value>已載入上一個有效副本。下次儲存時將使用復原的清單。</value>
+  </data>
   <data name="ReplaceCompletedMessage" xml:space="preserve">
     <value>所有符合的項目都已被替換。</value>
   </data>

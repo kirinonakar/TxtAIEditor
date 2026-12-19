@@ -34,6 +34,6 @@ namespace TxtAIEditor.Core.Interfaces
             Action<IReadOnlyList<SearchResultItem>> publishResults,
             CancellationToken cancellationToken = default);
         string ReplaceSearchMatches(string original, string query, string replace, FileSearchOptions options);
-        Task ReplaceInLargeFileAsync(string filePath, IEnumerable<SearchResultItem> results, string query, string replace, FileSearchOptions options);
+        Task ReplaceInFileAsync(string filePath, IEnumerable<SearchResultItem> results, string query, string replace, FileSearchOptions options);
     }
 }

@@ -6,6 +6,7 @@ using System.IO.Enumeration;
 using System.IO.MemoryMappedFiles;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -48,10 +49,7 @@ namespace TxtAIEditor.Core.Services
             ".zst", ".br", ".lz4", ".ace", ".arj"
         };
 
-        private static readonly HashSet<string> AutoDetectedSearchFileExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".txt", ".htm", ".html"
-        };
+
 
         private readonly IFileService _fileService;
         private readonly DocumentTextExtractionService _documentTextExtractionService;
@@ -235,14 +233,7 @@ namespace TxtAIEditor.Core.Services
                 FileShare.ReadWrite,
                 bufferSize: 4096,
                 options: FileOptions.SequentialScan);
-            Encoding encoding = Encoding.UTF8;
-            if (ShouldAutoDetectSearchEncoding(file))
-            {
-                using var sampleReader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
-                byte[] sample = sampleReader.ReadBytes((int)Math.Min(stream.Length, EncodingSampleSize));
-                encoding = TextEncodingService.GetTextEncoding(sample, "Auto");
-                stream.Position = 0;
-            }
+            Encoding encoding = DetectSearchEncoding(stream);
 
             using var reader = new StreamReader(
                 stream,
@@ -370,44 +361,92 @@ namespace TxtAIEditor.Core.Services
             return original.Replace(query, replace, comparison);
         }
 
-        public async Task ReplaceInLargeFileAsync(string filePath, IEnumerable<SearchResultItem> results, string query, string replace, FileSearchOptions options)
+        public Task ReplaceInFileAsync(string filePath, IEnumerable<SearchResultItem> results, string query, string replace, FileSearchOptions options)
         {
-            string tempPath = Path.Combine(Path.GetDirectoryName(filePath) ?? Path.GetTempPath(), $"._{Path.GetFileName(filePath)}.tmp");
-            string backupPath = filePath + ".bak";
-            var targetLines = results.Select(r => r.LineNumber).Distinct().ToHashSet();
-
-            try
+            var targets = results.DistinctBy(item => item.LineNumber).ToDictionary(item => item.LineNumber);
+            var regex = options.IsRegex || options.WholeWord ? BuildSearchRegex(query, options) : null;
+            return Task.Run(async () =>
             {
-                using (var reader = new StreamReader(filePath))
-                using (var writer = new StreamWriter(tempPath, false, Encoding.UTF8))
+                using var source = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                    65536, FileOptions.SequentialScan);
+                byte[] hash = SHA256.HashData(source);
+                source.Position = 0;
+                Encoding encoding = DetectSearchEncoding(source);
+                encoding.DecoderFallback = DecoderFallback.ExceptionFallback;
+                encoding.EncoderFallback = EncoderFallback.ExceptionFallback;
+                source.Position = encoding.Preamble.Length;
+                await AtomicFileWriter.WriteAsync(filePath, hash, output =>
                 {
-                    string? line;
-                    int lineNum = 1;
-                    while ((line = await reader.ReadLineAsync()) != null)
+                    using var reader = new StreamReader(source, encoding, false, 65536, leaveOpen: true);
+                    using var writer = new StreamWriter(output, encoding, 65536, leaveOpen: true);
+                    // Reject lossy legacy code page mappings, even on lines outside the results.
+                    using var digest = SHA256.Create();
+                    using var sink = new CryptoStream(Stream.Null, digest, CryptoStreamMode.Write);
+                    using (var original = new StreamWriter(sink, encoding, 65536, leaveOpen: true))
                     {
-                        string output = targetLines.Contains(lineNum)
-                            ? ReplaceSearchMatches(line, query, replace, options)
-                            : line;
-                        await writer.WriteLineAsync(output);
-                        lineNum++;
+                        RewriteLines(reader, writer, original, targets, query, replace, options, regex);
                     }
-                }
+                    sink.FlushFinalBlock();
+                    if (!hash.AsSpan().SequenceEqual(digest.Hash))
+                        throw new InvalidDataException(LocalizedServiceMessages.Get("ReplaceEncodingConflict", "Cannot preserve the original encoding."));
+                    return Task.CompletedTask;
+                }, CancellationToken.None);
+            });
+        }
 
-                File.Replace(tempPath, filePath, backupPath);
-                if (File.Exists(backupPath))
-                {
-                    File.Delete(backupPath);
-                }
-            }
-            catch (Exception ex)
+        private static void RewriteLines(TextReader reader, TextWriter writer, TextWriter original,
+            Dictionary<int, SearchResultItem> targets, string query, string replacement, FileSearchOptions options, Regex? regex)
+        {
+            var buffer = new char[SearchReadBufferSize];
+            var line = new StringBuilder();
+            int number = 1;
+            bool afterCr = false;
+            var comparison = options.MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            static IOException Conflict() => new(LocalizedServiceMessages.Get("FileSaveChanged", "File changed. Search again."));
+
+            void EndLine()
             {
-                if (File.Exists(tempPath))
+                if (targets.Remove(number, out var item))
                 {
-                    File.Delete(tempPath);
+                    string text = line.ToString();
+                    line.Clear();
+                    Match? match = regex?.Match(text);
+                    int index = match?.Index ?? text.IndexOf(query, comparison);
+                    if (index < 0 || index != item.IndexOfMatch || match is { Success: false } ||
+                        (match?.Length ?? query.Length) != item.MatchLength ||
+                        CreateSearchPreview(text, index, text.Length, 0) != item.LineContent)
+                        throw Conflict();
+                    writer.Write(regex != null ? regex.Replace(text, replacement) : text.Replace(query, replacement, comparison));
                 }
-
-                throw new IOException(string.Format(LocalizedServiceMessages.Get("LargeReplaceErrorFormat", "Replace in large file failed: {0}"), ex.Message), ex);
+                number++;
             }
+
+            int count;
+            while ((count = reader.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                original.Write(buffer, 0, count);
+                var rest = buffer.AsSpan(0, count);
+                while (!rest.IsEmpty)
+                {
+                    if (afterCr && rest[0] == '\n')
+                    {
+                        writer.Write('\n');
+                        rest = rest[1..];
+                    }
+                    afterCr = false;
+                    int end = rest.IndexOfAny('\r', '\n');
+                    var part = end < 0 ? rest : rest[..end];
+                    if (targets.ContainsKey(number)) line.Append(part);
+                    else writer.Write(part);
+                    if (end < 0) break;
+                    EndLine();
+                    writer.Write(rest[end]);
+                    afterCr = rest[end] == '\r';
+                    rest = rest[(end + 1)..];
+                }
+            }
+            if (line.Length > 0) EndLine();
+            if (targets.Count != 0) throw Conflict();
         }
 
         private static IEnumerable<string> EnumerateSearchFiles(string searchRoot, bool includeHiddenFiles, CancellationToken cancellationToken)
@@ -473,10 +512,22 @@ namespace TxtAIEditor.Core.Services
             return SkippedFileExtensions.Contains(ext);
         }
 
-        private static bool ShouldAutoDetectSearchEncoding(string filePath)
+        private static Encoding DetectSearchEncoding(FileStream stream)
         {
-            string ext = Path.GetExtension(filePath);
-            return AutoDetectedSearchFileExtensions.Contains(ext);
+            using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+            byte[] sample = reader.ReadBytes((int)Math.Min(stream.Length, EncodingSampleSize));
+            stream.Position = 0;
+            Encoding detected = sample.AsSpan().StartsWith(Encoding.UTF32.GetPreamble()) ? Encoding.UTF32 :
+                sample.AsSpan().StartsWith(new byte[] { 0, 0, 254, 255 }) ? new UTF32Encoding(true, true) :
+                TextEncodingService.GetTextEncoding(sample, "Auto");
+            bool bom = sample.AsSpan().StartsWith(detected.Preamble) && !detected.Preamble.IsEmpty;
+            return (Encoding)(detected.CodePage switch
+            {
+                65001 => new UTF8Encoding(bom),
+                1200 or 1201 => new UnicodeEncoding(detected.CodePage == 1201, bom),
+                12000 or 12001 => new UTF32Encoding(detected.CodePage == 12001, bom),
+                _ => detected
+            }).Clone();
         }
 
         private static bool IsSearchReadException(Exception ex)

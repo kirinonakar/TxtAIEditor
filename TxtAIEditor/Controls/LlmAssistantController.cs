@@ -59,7 +59,9 @@ namespace TxtAIEditor.Controls
             public string FilePath { get; set; } = string.Empty;
         }
 
-        private readonly string _presetsFilePath;
+        private readonly PresetStore<PresetItem> _presetStore;
+        private readonly System.Threading.SemaphoreSlim _presetEdits = new(1, 1);
+        private Task<bool>? _presetLoad;
         private List<PresetItem> _presets = new();
 
         public LlmAssistantController(
@@ -103,7 +105,8 @@ namespace TxtAIEditor.Controls
 
             string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string settingsDir = Path.Combine(userProfile, ".TxtAIEditor");
-            _presetsFilePath = Path.Combine(settingsDir, "presets.json");
+            _presetStore = new(Path.Combine(settingsDir, "presets.json"),
+                item => !string.IsNullOrWhiteSpace(item.Name) && item.Content != null);
             QueueDeferredPresetLoad();
         }
 
@@ -1124,43 +1127,53 @@ private Style? _accentRunButtonStyle;
             _rightSidebar.UpdateTranslateLanguage(settings.ResolveTargetLanguage());
         }
 
-        private async Task LoadPresetsAsync()
+        private Task LoadPresetsAsync() => _presetLoad ??= LoadPresetDataAsync();
+
+        private async Task<bool> LoadPresetDataAsync()
         {
             try
             {
-                if (File.Exists(_presetsFilePath))
-                {
-                    string json = await File.ReadAllTextAsync(_presetsFilePath);
-                    var loaded = System.Text.Json.JsonSerializer.Deserialize<List<PresetItem>>(json);
-                    if (loaded != null)
-                    {
-                        _presets = loaded;
-                    }
-                }
+                var result = await _presetStore.LoadAsync();
+                _presets = result.Items;
+                UpdatePresetsUI();
+                if (result.Recovered)
+                    _showError(_getString("PresetRecoveryTitle", "Preset recovery"), _getString("PresetRecoveryMessage", "Loaded previous presets."));
+                return true;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Failed to load presets: {ex.Message}");
+                _showError(_getString("PresetStorageError", "Preset error"), ex.Message);
+                return false;
             }
-            UpdatePresetsUI();
         }
 
-        private async Task SavePresetsAsync()
+        private async Task RunPresetEditAsync(Func<List<PresetItem>, Task> edit)
         {
+            await _presetEdits.WaitAsync();
             try
             {
-                string? dir = Path.GetDirectoryName(_presetsFilePath);
-                if (dir != null && !Directory.Exists(dir))
+                if (!await (_presetLoad ??= LoadPresetDataAsync()))
                 {
-                    Directory.CreateDirectory(dir);
+                    _presetLoad = null;
+                    return;
                 }
-                string json = System.Text.Json.JsonSerializer.Serialize(_presets, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-                await File.WriteAllTextAsync(_presetsFilePath, json);
+                var draft = _presets.Select(p => new PresetItem
+                {
+                    Name = p.Name, Content = p.Content, Title = p.Title, FilePath = p.FilePath
+                }).ToList();
+                await edit(draft);
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Failed to save presets: {ex.Message}");
+                _showError(_getString("PresetStorageError", "Preset error"), ex.Message);
             }
+            finally { _presetEdits.Release(); }
+        }
+
+        private async Task SavePresetsAsync(List<PresetItem> draft)
+        {
+            await _presetStore.SaveAsync(draft);
+            _presets = draft;
             UpdatePresetsUI();
         }
 
@@ -1213,7 +1226,10 @@ private Style? _accentRunButtonStyle;
             }
         }
 
-        private async void OnImportPresetsClick()
+        private async void OnImportPresetsClick() =>
+            await RunPresetEditAsync(OnImportPresetsClickCore);
+
+        private async Task OnImportPresetsClickCore(List<PresetItem> draft)
         {
             var picker = new FileOpenPicker
             {
@@ -1242,7 +1258,7 @@ private Style? _accentRunButtonStyle;
                 {
                     string name = item.Name.Trim();
                     string content = PresetTextBox.NormalizePresetContent(item.Content);
-                    var existing = _presets.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    var existing = draft.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
                     if (existing != null)
                     {
                         existing.Name = name;
@@ -1252,7 +1268,7 @@ private Style? _accentRunButtonStyle;
                     }
                     else
                     {
-                        _presets.Add(new PresetItem
+                        draft.Add(new PresetItem
                         {
                             Name = name,
                             Title = string.IsNullOrWhiteSpace(item.Title) ? name : item.Title.Trim(),
@@ -1262,7 +1278,7 @@ private Style? _accentRunButtonStyle;
                     }
                 }
 
-                await SavePresetsAsync();
+                await SavePresetsAsync(draft);
             }
             catch (Exception ex)
             {
@@ -1272,7 +1288,10 @@ private Style? _accentRunButtonStyle;
             }
         }
 
-        private async void OnAddPresetClick()
+        private async void OnAddPresetClick() =>
+            await RunPresetEditAsync(OnAddPresetClickCore);
+
+        private async Task OnAddPresetClickCore(List<PresetItem> draft)
         {
             var nameBox = new TextBox
             {
@@ -1319,7 +1338,7 @@ private Style? _accentRunButtonStyle;
                 return;
             }
 
-            var existing = _presets.FirstOrDefault(p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
+            var existing = draft.FirstOrDefault(p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
             if (existing != null)
             {
                 _beforeDialog?.Invoke();
@@ -1339,7 +1358,7 @@ private Style? _accentRunButtonStyle;
                 {
                     return;
                 }
-                _presets.Remove(existing);
+                draft.Remove(existing);
             }
 
             var newPreset = new PresetItem
@@ -1349,8 +1368,8 @@ private Style? _accentRunButtonStyle;
                 Content = contentBox.Text.Replace("\r\n", "\n").Replace("\r", "\n"),
                 FilePath = string.Empty
             };
-            _presets.Add(newPreset);
-            await SavePresetsAsync();
+            draft.Add(newPreset);
+            await SavePresetsAsync(draft);
         }
 
         private void OnPresetSelected(string presetName)
@@ -1413,18 +1432,24 @@ private Style? _accentRunButtonStyle;
             RebuildInstructionTabsUI();
         }
 
-        private async void OnPresetDeleted(string presetName)
+        private async void OnPresetDeleted(string presetName) =>
+            await RunPresetEditAsync(draft => OnPresetDeletedCore(draft, presetName));
+
+        private async Task OnPresetDeletedCore(List<PresetItem> draft, string presetName)
         {
-            var preset = _presets.FirstOrDefault(p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
+            var preset = draft.FirstOrDefault(p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
             if (preset == null) return;
 
-            _presets.Remove(preset);
-            await SavePresetsAsync();
+            draft.Remove(preset);
+            await SavePresetsAsync(draft);
         }
 
-        private async void OnPresetEdited(string presetName)
+        private async void OnPresetEdited(string presetName) =>
+            await RunPresetEditAsync(draft => OnPresetEditedCore(draft, presetName));
+
+        private async Task OnPresetEditedCore(List<PresetItem> draft, string presetName)
         {
-            var preset = _presets.FirstOrDefault(p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
+            var preset = draft.FirstOrDefault(p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
             if (preset == null) return;
 
             var nameBox = new TextBox
@@ -1475,7 +1500,7 @@ private Style? _accentRunButtonStyle;
 
             if (!newName.Equals(presetName, StringComparison.OrdinalIgnoreCase))
             {
-                var existing = _presets.FirstOrDefault(p => p.Name.Equals(newName, StringComparison.OrdinalIgnoreCase));
+                var existing = draft.FirstOrDefault(p => p.Name.Equals(newName, StringComparison.OrdinalIgnoreCase));
                 if (existing != null)
                 {
                     _beforeDialog?.Invoke();
@@ -1495,13 +1520,13 @@ private Style? _accentRunButtonStyle;
                     {
                         return;
                     }
-                    _presets.Remove(existing);
+                    draft.Remove(existing);
                 }
             }
 
             preset.Name = newName;
             preset.Content = contentBox.Text.Replace("\r\n", "\n").Replace("\r", "\n");
-            await SavePresetsAsync();
+            await SavePresetsAsync(draft);
         }
 
         private TextBox CreatePresetContentBox(string text = "")

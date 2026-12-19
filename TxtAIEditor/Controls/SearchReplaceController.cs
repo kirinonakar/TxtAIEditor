@@ -42,11 +42,13 @@ namespace TxtAIEditor.Controls
         private readonly SearchReplaceTabSyncController? _tabSyncController;
         private OpenedTab? _searchedTab;
         private string _lastSearchQuery = string.Empty;
+        private FileSearchOptions? _lastOptions;
         private CancellationTokenSource? _searchCancellationTokenSource;
         private SearchResultDispatcher<SearchResultItem>? _resultDispatcher;
         private int _searchVersion;
         private bool _resultLimitReached;
         private bool _folderSearchCompleted;
+        private bool _replacing;
         private readonly Dictionary<string, SearchResultGroup> _resultGroups = new(StringComparer.OrdinalIgnoreCase);
         public event Func<string, Task>? FileModified;
 
@@ -102,6 +104,7 @@ namespace TxtAIEditor.Controls
 
         public async Task SearchAllFilesAsync()
         {
+            if (_replacing) return;
             string query = _searchQueryInput.Text;
             if (string.IsNullOrWhiteSpace(query))
             {
@@ -136,6 +139,7 @@ namespace TxtAIEditor.Controls
             CancelActiveSearch();
 
             _lastSearchQuery = query;
+            _lastOptions = GetSearchOptions();
             _resultLimitReached = false;
             _folderSearchCompleted = false;
             _viewModel.SearchResults.Clear();
@@ -167,7 +171,7 @@ namespace TxtAIEditor.Controls
                     ? await _tabSyncController!.SearchOpenedFileAsync(
                         searchTab,
                         query,
-                        GetSearchOptions(),
+                        _lastOptions,
                         _fileSearchService,
                         resultDispatcher.Publish,
                         cancellationToken)
@@ -175,7 +179,7 @@ namespace TxtAIEditor.Controls
                     searchRoot,
                     query,
                     _largeFileThresholdBytesProvider(),
-                    GetSearchOptions(),
+                    _lastOptions,
                     resultDispatcher.Publish,
                     cancellationToken);
                 await resultDispatcher.CompleteAsync();
@@ -239,6 +243,19 @@ namespace TxtAIEditor.Controls
 
         public async Task ReplaceAllAsync()
         {
+            if (_replacing) return;
+            _replacing = true;
+            try { await ReplaceAllCoreAsync(); }
+            finally
+            {
+                _replacing = false;
+                SetSearchHeaderText(_searchCancellationTokenSource != null);
+            }
+        }
+
+        private async Task ReplaceAllCoreAsync()
+        {
+            int version = _searchVersion;
             if (_searchCancellationTokenSource != null || _resultLimitReached)
             {
                 return;
@@ -262,17 +279,7 @@ namespace TxtAIEditor.Controls
             }
 
             var options = GetSearchOptions();
-            try
-            {
-                _fileSearchService.BuildSearchRegex(query, options);
-            }
-            catch (ArgumentException ex)
-            {
-                _showError(
-                    _getString("ReplaceFailedTitle", "바꾸기 실패"),
-                    string.Format(_getString("SearchInvalidRegexMessageFormat", "정규식이 올바르지 않습니다.\n{0}"), ex.Message));
-                return;
-            }
+            if (!MatchesLastSearch(query, options)) return;
 
             _beforeDialog?.Invoke();
             var dialog = new ContentDialog
@@ -284,9 +291,10 @@ namespace TxtAIEditor.Controls
                 XamlRoot = _xamlRootProvider()
             };
 
-            var result = await dialog.ShowAsync();
-            _afterDialog?.Invoke();
-            if (result != ContentDialogResult.Primary)
+            ContentDialogResult result;
+            try { result = await dialog.ShowAsync(); }
+            finally { _afterDialog?.Invoke(); }
+            if (result != ContentDialogResult.Primary || version != _searchVersion)
             {
                 return;
             }
@@ -297,6 +305,7 @@ namespace TxtAIEditor.Controls
                 {
                     await _tabSyncController!.ReplaceOpenedFileAsync(
                         searchedTab, editableResults, query, replace, options, _fileSearchService);
+                    _replacing = false;
                     await SearchAllFilesAsync();
                 }
                 catch (Exception ex)
@@ -308,57 +317,74 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
-            long thresholdBytes = _largeFileThresholdBytesProvider();
-            var grouped = editableResults.GroupBy(r => r.Path).ToList();
-            foreach (var group in grouped)
+            var groups = editableResults.GroupBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToList();
+            var succeeded = new HashSet<SearchResultItem>();
+            var details = new List<string>();
+            int saved = 0, skipped = 0, failed = 0, warnings = 0;
+            _searchProgressIndicator.Visibility = Visibility.Visible;
+            foreach (var group in groups)
             {
-                string filePath = group.Key;
+                if (version != _searchVersion) break;
+                _searchHeaderLabel.Text = string.Format(_getString("ReplaceProgressFormat", "{0}/{1}"),
+                    saved + skipped + failed + 1, groups.Count);
                 try
                 {
-                    var info = new FileInfo(filePath);
-                    if (info.Length > thresholdBytes)
+                    if (!await CanReplaceFileAsync(group.Key))
                     {
-                        await _fileSearchService.ReplaceInLargeFileAsync(filePath, group.ToList(), query, replace, options);
+                        skipped++;
+                        details.Add($"{group.Key} — {_getString("ReplaceTabSkipped", "Unsaved changes")}");
+                        continue;
                     }
-                    else
-                    {
-                        var lines = File.ReadAllLines(filePath).ToList();
-                        foreach (int lineNumber in group.Select(r => r.LineNumber).Distinct())
-                        {
-                            int index = lineNumber - 1;
-                            if (index >= 0 && index < lines.Count)
-                            {
-                                lines[index] = _fileSearchService.ReplaceSearchMatches(lines[index], query, replace, options);
-                            }
-                        }
-
-                        await File.WriteAllLinesAsync(filePath, lines);
-                    }
-
-                    if (FileModified != null)
-                    {
-                        await FileModified.Invoke(filePath);
-                    }
+                    if (version != _searchVersion) break;
+                    await _fileSearchService.ReplaceInFileAsync(group.Key, group, query, replace, options);
+                    saved++;
+                    succeeded.UnionWith(group);
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"Failed replace in {filePath}: {ex.Message}");
+                    failed++;
+                    details.Add($"{group.Key} — {ex.Message}");
+                    continue;
+                }
+
+                try
+                {
+                    if (FileModified != null) await FileModified.Invoke(group.Key);
+                }
+                catch (Exception ex)
+                {
+                    warnings++;
+                    details.Add($"{group.Key} — {_getString("ReplaceReloadFailed", "Saved, reload failed")} {ex.Message}");
                 }
             }
 
-            foreach (SearchResultItem replacedItem in editableResults)
+            if (version == _searchVersion)
             {
-                _viewModel.SearchResults.Remove(replacedItem);
+                for (int i = _viewModel.SearchResults.Count - 1; i >= 0; i--)
+                    if (succeeded.Contains(_viewModel.SearchResults[i])) _viewModel.SearchResults.RemoveAt(i);
+                UpdateGroupedResults();
             }
-
-            UpdateGroupedResults();
-            _showError(
-                _getString("ReplaceCompletedTitle", "바꾸기 완료"),
-                _getString("ReplaceCompletedMessage", "모든 매칭 항목의 바꾸기 처리가 완료되었습니다."));
-            await _refreshGitStatusAsync();
+            int remaining = groups.Count - saved - skipped - failed;
+            string summary = string.Format(_getString("ReplaceSummaryFormat", "{0}/{1}/{2}/{3}/{4}"),
+                saved, skipped, failed, remaining, warnings);
+            _showError(_getString("ReplaceCompletedTitle", "바꾸기 완료"),
+                string.Join(Environment.NewLine, details.Take(10).Prepend(summary)));
+            if (saved > 0) await _refreshGitStatusAsync();
         }
 
+        private Task<bool> CanReplaceFileAsync(string path) =>
+            _tabSyncController?.CanReloadAsync(path) ??
+            Task.FromResult(!_viewModel.Tabs.Any(t => t.IsDirty && string.Equals(t.FilePath, path, StringComparison.OrdinalIgnoreCase)));
+
         public async Task ReplaceOneAsync(SearchResultItem item)
+        {
+            if (_replacing || _searchCancellationTokenSource != null) return;
+            _replacing = true;
+            try { await ReplaceOneCoreAsync(item); }
+            finally { _replacing = false; }
+        }
+
+        private async Task ReplaceOneCoreAsync(SearchResultItem item)
         {
             if (item == null)
             {
@@ -381,19 +407,8 @@ namespace TxtAIEditor.Controls
             }
 
             var options = GetSearchOptions();
-            try
-            {
-                _fileSearchService.BuildSearchRegex(query, options);
-            }
-            catch (ArgumentException ex)
-            {
-                _showError(
-                    _getString("ReplaceFailedTitle", "바꾸기 실패"),
-                    string.Format(_getString("SearchInvalidRegexMessageFormat", "정규식이 올바르지 않습니다.\n{0}"), ex.Message));
-                return;
-            }
+            if (!MatchesLastSearch(query, options) || !_viewModel.SearchResults.Contains(item)) return;
 
-            long thresholdBytes = _largeFileThresholdBytesProvider();
             string filePath = item.Path;
             try
             {
@@ -401,33 +416,27 @@ namespace TxtAIEditor.Controls
                 {
                     await _tabSyncController!.ReplaceOpenedFileAsync(
                         _searchedTab, new[] { item }, query, replace, options, _fileSearchService);
+                    _replacing = false;
                     await SearchAllFilesAsync();
                     return;
                 }
 
-                var info = new FileInfo(filePath);
-                if (info.Length > thresholdBytes)
+                if (!await CanReplaceFileAsync(filePath))
                 {
-                    await _fileSearchService.ReplaceInLargeFileAsync(filePath, new[] { item }, query, replace, options);
+                    _showError(_getString("ReplaceFailedTitle", "바꾸기 실패"), _getString("ReplaceTabSkipped", "Unsaved changes"));
+                    return;
                 }
-                else
-                {
-                    var lines = File.ReadAllLines(filePath).ToList();
-                    int index = item.LineNumber - 1;
-                    if (index >= 0 && index < lines.Count)
-                    {
-                        lines[index] = _fileSearchService.ReplaceSearchMatches(lines[index], query, replace, options);
-                    }
-                    await File.WriteAllLinesAsync(filePath, lines);
-                }
-
-                if (FileModified != null)
-                {
-                    await FileModified.Invoke(filePath);
-                }
-
+                await _fileSearchService.ReplaceInFileAsync(filePath, new[] { item }, query, replace, options);
                 _viewModel.SearchResults.Remove(item);
                 UpdateGroupedResults();
+                try
+                {
+                    if (FileModified != null) await FileModified.Invoke(filePath);
+                }
+                catch (Exception ex)
+                {
+                    _showError(_getString("ReplaceReloadFailed", "Saved, reload failed"), ex.Message);
+                }
                 await _refreshGitStatusAsync();
             }
             catch (Exception ex)
@@ -460,6 +469,18 @@ namespace TxtAIEditor.Controls
         public async Task HandleSearchQueryEnterAsync()
         {
             await SearchAllFilesAsync();
+        }
+
+        private bool MatchesLastSearch(string query, FileSearchOptions options)
+        {
+            if (_lastSearchQuery == query && _lastOptions != null &&
+                _lastOptions.MatchCase == options.MatchCase && _lastOptions.IsRegex == options.IsRegex &&
+                _lastOptions.WholeWord == options.WholeWord && _lastOptions.IncludeHiddenFiles == options.IncludeHiddenFiles &&
+                _searchOpenedFileOnlyProvider() == (_searchedTab != null) &&
+                (_searchedTab == null || _activeTabProvider() == _searchedTab)) return true;
+
+            _showError(_getString("ReplaceFailedTitle", "바꾸기 실패"), _getString("ReplaceSearchAgain", "Search again before replacing."));
+            return false;
         }
 
         private FileSearchOptions GetSearchOptions()

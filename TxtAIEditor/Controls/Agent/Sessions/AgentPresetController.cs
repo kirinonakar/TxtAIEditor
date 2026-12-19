@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Storage.Pickers;
+using TxtAIEditor.Core.Services;
 
 namespace TxtAIEditor.Controls
 {
@@ -27,8 +28,10 @@ namespace TxtAIEditor.Controls
         private readonly Action _contextChanged;
         private readonly Action? _beforeDialog;
         private readonly Action? _afterDialog;
-        private readonly string _presetsFilePath;
-        private readonly List<AgentPreset> _presets = new();
+        private readonly PresetStore<AgentPreset> _presetStore;
+        private readonly System.Threading.SemaphoreSlim _presetEdits = new(1, 1);
+        private Task<bool>? _presetLoad;
+        private List<AgentPreset> _presets = new();
         private readonly AgentSessionSelectionContext _selections;
         private HashSet<string> _selectedPresetNames => _selections.Current.Presets;
 
@@ -53,30 +56,51 @@ namespace TxtAIEditor.Controls
 
             string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string settingsDir = Path.Combine(userProfile, ".TxtAIEditor");
-            _presetsFilePath = Path.Combine(settingsDir, "agent-presets.json");
+            _presetStore = new(Path.Combine(settingsDir, "agent-presets.json"),
+                item => !string.IsNullOrWhiteSpace(item.Name) && item.Content != null);
         }
 
-        public async Task LoadAsync()
+        public Task LoadAsync() => _presetLoad ??= LoadPresetDataAsync();
+
+        private async Task<bool> LoadPresetDataAsync()
         {
             try
             {
-                if (File.Exists(_presetsFilePath))
-                {
-                    string json = await File.ReadAllTextAsync(_presetsFilePath);
-                    var loaded = JsonSerializer.Deserialize<List<AgentPreset>>(json);
-                    if (loaded != null)
-                    {
-                        _presets.Clear();
-                        _presets.AddRange(loaded.Where(p => !string.IsNullOrWhiteSpace(p.Name)));
-                    }
-                }
+                var result = await _presetStore.LoadAsync();
+                _presets = result.Items;
+                UpdateUI();
+                if (result.Recovered)
+                    _showError(_getString("PresetRecoveryTitle", "Preset recovery"), _getString("PresetRecoveryMessage", "Loaded previous presets."));
+                return true;
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Failed to load agent presets: {ex.Message}");
+                _showError(_getString("PresetStorageError", "Preset error"), ex.Message);
+                return false;
             }
+        }
 
-            UpdateUI();
+        private async Task RunPresetEditAsync(Func<List<AgentPreset>, Task> edit)
+        {
+            await _presetEdits.WaitAsync();
+            try
+            {
+                if (!await (_presetLoad ??= LoadPresetDataAsync()))
+                {
+                    _presetLoad = null;
+                    return;
+                }
+                var draft = _presets.Select(p => new AgentPreset
+                {
+                    Name = p.Name, Content = p.Content
+                }).ToList();
+                await edit(draft);
+            }
+            catch (Exception ex)
+            {
+                _showError(_getString("PresetStorageError", "Preset error"), ex.Message);
+            }
+            finally { _presetEdits.Release(); }
         }
 
         public string BuildInstructionDisplay(string userInstruction)
@@ -141,7 +165,10 @@ namespace TxtAIEditor.Controls
             return string.Join(", ", GetSelectedPresets().Select(p => p.Name));
         }
 
-        public async Task AddPresetAsync()
+        public Task AddPresetAsync() =>
+            RunPresetEditAsync(AddPresetAsyncCore);
+
+        private async Task AddPresetAsyncCore(List<AgentPreset> draft)
         {
             var nameBox = CreateNameBox();
             var contentBox = CreateContentBox();
@@ -171,7 +198,7 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
-            var existing = FindPreset(presetName);
+            var existing = draft.FirstOrDefault(p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
             if (existing != null && !await ConfirmOverwriteAsync())
             {
                 return;
@@ -179,15 +206,15 @@ namespace TxtAIEditor.Controls
 
             if (existing != null)
             {
-                _presets.Remove(existing);
+                draft.Remove(existing);
             }
 
-            _presets.Add(new AgentPreset
+            draft.Add(new AgentPreset
             {
                 Name = presetName,
                 Content = PresetTextBox.NormalizePresetContent(contentBox.Text)
             });
-            await SaveAsync();
+            await SavePresetsAsync(draft);
         }
 
         public async Task ExportPresetsAsync()
@@ -219,7 +246,10 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        public async Task ImportPresetsAsync()
+        public Task ImportPresetsAsync() =>
+            RunPresetEditAsync(ImportPresetsAsyncCore);
+
+        private async Task ImportPresetsAsyncCore(List<AgentPreset> draft)
         {
             var picker = new FileOpenPicker
             {
@@ -248,20 +278,15 @@ namespace TxtAIEditor.Controls
                 {
                     string name = item.Name.Trim();
                     string content = PresetTextBox.NormalizePresetContent(item.Content);
-                    var existing = FindPreset(name);
+                    var existing = draft.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
                     if (existing != null)
                     {
-                        bool wasSelected = _selectedPresetNames.Remove(existing.Name);
                         existing.Name = name;
                         existing.Content = content;
-                        if (wasSelected)
-                        {
-                            _selectedPresetNames.Add(existing.Name);
-                        }
                     }
                     else
                     {
-                        _presets.Add(new AgentPreset
+                        draft.Add(new AgentPreset
                         {
                             Name = name,
                             Content = content
@@ -269,7 +294,7 @@ namespace TxtAIEditor.Controls
                     }
                 }
 
-                await SaveAsync();
+                await SavePresetsAsync(draft);
             }
             catch (Exception ex)
             {
@@ -279,9 +304,12 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        public async Task EditPresetAsync(string presetName)
+        public Task EditPresetAsync(string presetName) =>
+            RunPresetEditAsync(draft => EditPresetAsyncCore(draft, presetName));
+
+        private async Task EditPresetAsyncCore(List<AgentPreset> draft, string presetName)
         {
-            var preset = FindPreset(presetName);
+            var preset = draft.FirstOrDefault(p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
             if (preset == null)
             {
                 return;
@@ -315,9 +343,10 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
+            string? overwritten = null;
             if (!newName.Equals(presetName, StringComparison.OrdinalIgnoreCase))
             {
-                var existing = FindPreset(newName);
+                var existing = draft.FirstOrDefault(p => p.Name.Equals(newName, StringComparison.OrdinalIgnoreCase));
                 if (existing != null)
                 {
                     if (!await ConfirmOverwriteAsync())
@@ -325,33 +354,35 @@ namespace TxtAIEditor.Controls
                         return;
                     }
 
-                    _presets.Remove(existing);
-                    _selectedPresetNames.Remove(existing.Name);
+                    draft.Remove(existing);
+                    overwritten = existing.Name;
                 }
             }
 
-            bool wasSelected = _selectedPresetNames.Remove(preset.Name);
+            var selected = _selectedPresetNames;
             preset.Name = newName;
             preset.Content = PresetTextBox.NormalizePresetContent(contentBox.Text);
-            if (wasSelected)
+            await SavePresetsAsync(draft, () =>
             {
-                _selectedPresetNames.Add(preset.Name);
-            }
-
-            await SaveAsync();
+                if (overwritten != null) selected.Remove(overwritten);
+                if (selected.Remove(presetName)) selected.Add(newName);
+            });
         }
 
-        public async Task DeletePresetAsync(string presetName)
+        public Task DeletePresetAsync(string presetName) =>
+            RunPresetEditAsync(draft => DeletePresetAsyncCore(draft, presetName));
+
+        private async Task DeletePresetAsyncCore(List<AgentPreset> draft, string presetName)
         {
-            var preset = FindPreset(presetName);
+            var preset = draft.FirstOrDefault(p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
             if (preset == null)
             {
                 return;
             }
 
-            _presets.Remove(preset);
-            _selectedPresetNames.Remove(preset.Name);
-            await SaveAsync();
+            draft.Remove(preset);
+            var selected = _selectedPresetNames;
+            await SavePresetsAsync(draft, () => selected.Remove(preset.Name));
         }
 
         public void TogglePreset(string presetName)
@@ -417,24 +448,11 @@ namespace TxtAIEditor.Controls
             return _presets.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         }
 
-        private async Task SaveAsync()
+        private async Task SavePresetsAsync(List<AgentPreset> draft, Action? updateSelection = null)
         {
-            try
-            {
-                string? dir = Path.GetDirectoryName(_presetsFilePath);
-                if (dir != null && !Directory.Exists(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
-
-                string json = JsonSerializer.Serialize(_presets, new JsonSerializerOptions { WriteIndented = true });
-                await File.WriteAllTextAsync(_presetsFilePath, json);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Failed to save agent presets: {ex.Message}");
-            }
-
+            await _presetStore.SaveAsync(draft);
+            _presets = draft;
+            updateSelection?.Invoke();
             UpdateUI();
         }
 
