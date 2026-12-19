@@ -106,7 +106,7 @@ function setTooltip(element, text) {
     if (value) element.dataset.tooltip = value;
     else delete element.dataset.tooltip;
     if (element !== hoverTipTarget) return;
-    if (value) hoverTip.textContent = value;
+    if (value) showHoverTip(element, hoverTipPointerX, hoverTipPointerY);
     else hideHoverTip();
 }
 
@@ -128,8 +128,21 @@ function positionHoverTip(x, y) {
     hoverTip.style.top = `${top}px`;
 }
 
-function showHoverTip(target, x, y) {
+function hoverTipText(target) {
     const text = target?.dataset.tooltip;
+    // Measure on hover because the chat pane can resize after the model is set.
+    if (target === llmModelField && llmModelValue) {
+        return llmModelValue.scrollWidth > llmModelValue.clientWidth ? text : '';
+    }
+    if (target === llmOptionsToggle && llmCollapsed && llmOptionsSummary
+        && llmOptionsSummary.scrollWidth > llmOptionsSummary.clientWidth) {
+        return [llmOptionsSummary.textContent, text].filter(Boolean).join('\n');
+    }
+    return text;
+}
+
+function showHoverTip(target, x, y) {
+    const text = hoverTipText(target);
     if (!text) {
         hideHoverTip();
         return;
@@ -1353,6 +1366,7 @@ function llmThinkingSummary(value) {
 function syncLlmValues() {
     if (llmProviderValue) llmProviderValue.textContent = llmState.provider;
     if (llmModelValue) llmModelValue.textContent = llmState.model;
+    setTooltip(llmModelField, llmState.model);
     if (llmThinkingValue) llmThinkingValue.textContent = llmThinkingDisplay(llmState.thinking);
     if (llmOptionsSummary) {
         const parts = [llmState.provider, llmState.model].filter(Boolean).join(' · ');
@@ -1439,7 +1453,12 @@ function renderLlmMenu() {
         const label = document.createElement('span');
         label.className = 'composer-menu-label';
         label.textContent = entry.label || entry.value;
-        label.title = entry.value;
+        if (llmMenuKind === 'model') {
+            const name = label.textContent;
+            setTooltip(item, entry.value && entry.value !== name ? name + '\n' + entry.value : name);
+        } else {
+            label.title = entry.value;
+        }
         item.append(check, label);
         item.addEventListener('click', () => {
             const kind = llmMenuKind;

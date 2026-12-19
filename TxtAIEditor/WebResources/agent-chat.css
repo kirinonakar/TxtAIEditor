@@ -1102,7 +1102,7 @@ body.turn-panel-collapsed .turn-panel-actions { display: flex; }
     white-space: pre-line;
     box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
     pointer-events: none;
-    z-index: 20;
+    z-index: 40; /* Above the composer and model menus (32). */
 }
 
 .hover-tip[hidden] { display: none; }
