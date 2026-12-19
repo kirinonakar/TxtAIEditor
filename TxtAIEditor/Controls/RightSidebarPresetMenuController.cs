@@ -51,8 +51,8 @@ namespace TxtAIEditor.Controls
 
         public void AddPreset()
         {
-            _onAddPresetClick?.Invoke();
             _presetFlyout.Hide();
+            _onAddPresetClick?.Invoke();
         }
 
         public void ExportPresets()
@@ -109,8 +109,8 @@ namespace TxtAIEditor.Controls
                 };
                 editButton.Click += (_, _) =>
                 {
-                    _onPresetEdited?.Invoke(currentName);
                     _presetFlyout.Hide();
+                    _onPresetEdited?.Invoke(currentName);
                 };
                 Grid.SetColumn(editButton, 1);
                 rowGrid.Children.Add(editButton);

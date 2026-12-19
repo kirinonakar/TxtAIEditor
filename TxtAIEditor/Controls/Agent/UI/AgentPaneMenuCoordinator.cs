@@ -457,8 +457,8 @@ namespace TxtAIEditor.Controls
                 ToolTipService.SetToolTip(editBtn, getString("AgentPresetEditText", "수정"));
                 editBtn.Click += (_, _) =>
                 {
-                    _callbacks.AgentPresetEdited?.Invoke(currentName);
                     _agentPresetFlyout.Hide();
+                    _callbacks.AgentPresetEdited?.Invoke(currentName);
                 };
                 Grid.SetColumn(editBtn, 1);
                 rowGrid.Children.Add(editBtn);

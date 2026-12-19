@@ -505,11 +505,6 @@ namespace TxtAIEditor.Controls
             contentBox.Text = PresetTextBox.NormalizeTextBoxLineEndings(text);
             ScrollViewer.SetVerticalScrollMode(contentBox, ScrollMode.Enabled);
             ScrollViewer.SetVerticalScrollBarVisibility(contentBox, ScrollBarVisibility.Auto);
-            contentBox.Paste += async (_, e) =>
-            {
-                e.Handled = true;
-                await PresetTextBox.PasteClipboardTextAsync(contentBox, "agent");
-            };
             return contentBox;
         }
 

@@ -772,8 +772,8 @@ private Style? _accentRunButtonStyle;
 
         private void OnAgentAddPresetClickInPanel(object sender, RoutedEventArgs e)
         {
-            AgentPresetAddRequested?.Invoke(sender, e);
             AgentPresetFlyout.Hide();
+            AgentPresetAddRequested?.Invoke(sender, e);
         }
 
         private void OnAgentExportPresetClickInPanel(object sender, RoutedEventArgs e)
