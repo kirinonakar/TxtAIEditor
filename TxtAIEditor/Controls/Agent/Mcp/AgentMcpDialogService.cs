@@ -371,7 +371,7 @@ namespace TxtAIEditor.Controls
             };
             var voiceInputLiveToggle = new ToggleSwitch
             {
-                Header = _getString("AgentMcpBrowserUseVoiceInputLiveLabel", "Voice Input Live - 무음 2초 후 자동 전송"),
+                Header = _getString("AgentMcpBrowserUseVoiceInputLiveLabel", "Voice Input Live - 무음 1초 후 자동 전송"),
                 IsOn = initial.VoiceInputLive
             };
             var uiaDirectToggle = new ToggleSwitch
@@ -401,7 +401,7 @@ namespace TxtAIEditor.Controls
                 "Agent가 다른 프로그램 창을 선택하거나 실행해 캡처·클릭·키 입력으로 조작합니다.")));
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseVoiceInputLiveInfo",
-                "Computer Use가 켜져 있을 때 말을 멈추고 2초가 지나면 자동으로 전송합니다. 전송 후에도 음성 입력은 계속 켜지며, 마이크 버튼으로 직접 끌 수 있습니다.")));
+                "Computer Use가 켜져 있을 때 말을 멈추고 1초가 지나면 자동으로 전송합니다. 전송 후에도 음성 입력은 계속 켜지며, 마이크 버튼으로 직접 끌 수 있습니다.")));
 
             var dialog = new ContentDialog
             {

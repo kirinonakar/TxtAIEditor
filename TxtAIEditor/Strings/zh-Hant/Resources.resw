@@ -2756,7 +2756,7 @@
     <value>正在聆聽。再按一下麥克風即可停止。</value>
   </data>
   <data name="AgentChatVoiceListeningLive" xml:space="preserve">
-    <value>正在聆聽。靜音 2 秒後自動傳送。再按一下麥克風即可停止。</value>
+    <value>正在聆聽。靜音 1 秒後自動傳送。再按一下麥克風即可停止。</value>
   </data>
   <data name="AgentChatVoiceFinishing" xml:space="preserve">
     <value>正在完成語音轉錄…</value>
@@ -3961,7 +3961,7 @@
     <value>Computer Use - 控制其他應用程式</value>
   </data>
   <data name="AgentMcpBrowserUseVoiceInputLiveLabel" xml:space="preserve">
-    <value>Voice Input Live - 靜音 2 秒後自動傳送</value>
+    <value>Voice Input Live - 靜音 1 秒後自動傳送</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
     <value>UIA 背景執行</value>
@@ -3976,7 +3976,7 @@
     <value>讓 Agent 選擇或啟動其他應用程式視窗，並用擷取、點擊與鍵盤工具進行操作。</value>
   </data>
   <data name="AgentMcpBrowserUseVoiceInputLiveInfo" xml:space="preserve">
-    <value>Computer Use 開啟時，停止說話 2 秒後會自動傳送輸入。傳送後語音輸入維持開啟，按下麥克風按鈕即可停止。</value>
+    <value>Computer Use 開啟時，停止說話 1 秒後會自動傳送輸入。傳送後語音輸入維持開啟，按下麥克風按鈕即可停止。</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
     <value>狀態檢查和文字讀取不受輸入權限影響。</value>

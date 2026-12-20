@@ -233,7 +233,7 @@ let voiceLabels = {};
 // Voice Input Live keeps the microphone open and submits each utterance after a short silence.
 let voiceLive = false;
 let voiceLiveTimer = 0;
-const voiceLiveSilenceMs = 2000;
+const voiceLiveSilenceMs = 1000;
 let promptFocusRevision = 0;
 let followOutput = true;
 let theme = '';

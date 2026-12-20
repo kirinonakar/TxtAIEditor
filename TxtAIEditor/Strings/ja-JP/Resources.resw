@@ -2756,7 +2756,7 @@
     <value>聞き取り中です。もう一度マイクを押すと停止します。</value>
   </data>
   <data name="AgentChatVoiceListeningLive" xml:space="preserve">
-    <value>聞き取り中です。2 秒無音で自動送信します。マイクを押すと停止します。</value>
+    <value>聞き取り中です。1 秒無音で自動送信します。マイクを押すと停止します。</value>
   </data>
   <data name="AgentChatVoiceFinishing" xml:space="preserve">
     <value>音声入力を確定中…</value>
@@ -3961,7 +3961,7 @@
     <value>Computer Use - 他のアプリを操作</value>
   </data>
   <data name="AgentMcpBrowserUseVoiceInputLiveLabel" xml:space="preserve">
-    <value>Voice Input Live - 2 秒無音で自動送信</value>
+    <value>Voice Input Live - 1 秒無音で自動送信</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
     <value>UIA バックグラウンド実行</value>
@@ -3976,7 +3976,7 @@
     <value>Agent が他のアプリのウィンドウを選択・起動し、キャプチャ、クリック、キー入力のツールで操作します。</value>
   </data>
   <data name="AgentMcpBrowserUseVoiceInputLiveInfo" xml:space="preserve">
-    <value>Computer Use がオンのとき、発話が 2 秒止まると自動で送信します。送信後も音声入力はオンのまま続き、マイクボタンで停止できます。</value>
+    <value>Computer Use がオンのとき、発話が 1 秒止まると自動で送信します。送信後も音声入力はオンのまま続き、マイクボタンで停止できます。</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
     <value>状態確認とテキスト読み取りは入力許可に関係なく使用できます。</value>

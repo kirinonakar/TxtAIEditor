@@ -434,7 +434,7 @@ namespace TxtAIEditor.Controls
                             voiceStop = _getString("AgentChatVoiceStop", "음성 입력 중지"),
                             voiceConnecting = _getString("AgentChatVoiceConnecting", "Gemini에 연결 중…"),
                             voiceListening = _getString("AgentChatVoiceListening", "듣고 있습니다. 마이크를 다시 누르면 종료됩니다."),
-                            voiceListeningLive = _getString("AgentChatVoiceListeningLive", "듣고 있습니다. 2초 무음이면 자동 전송됩니다. 마이크를 누르면 종료됩니다."),
+                            voiceListeningLive = _getString("AgentChatVoiceListeningLive", "듣고 있습니다. 1초 무음이면 자동 전송됩니다. 마이크를 누르면 종료됩니다."),
                             voiceFinishing = _getString("AgentChatVoiceFinishing", "음성 입력 마무리 중…"),
                             stop = _getString("AgentStopButton", "중단"),
                             clear = _getString("AgentChatClearPrompt", "입력 지우기"),

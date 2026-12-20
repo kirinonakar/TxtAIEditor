@@ -2756,7 +2756,7 @@ Plan: {0}</value>
     <value>Listening. Press the microphone again to stop.</value>
   </data>
   <data name="AgentChatVoiceListeningLive" xml:space="preserve">
-    <value>Listening. Sends automatically after 2 seconds of silence. Press the microphone to stop.</value>
+    <value>Listening. Sends automatically after 1 second of silence. Press the microphone to stop.</value>
   </data>
   <data name="AgentChatVoiceFinishing" xml:space="preserve">
     <value>Finishing transcription…</value>
@@ -4003,7 +4003,7 @@ Plan: {0}</value>
     <value>Computer Use - control other apps</value>
   </data>
   <data name="AgentMcpBrowserUseVoiceInputLiveLabel" xml:space="preserve">
-    <value>Voice Input Live - send after 2 seconds of silence</value>
+    <value>Voice Input Live - send after 1 second of silence</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
     <value>UIA background execution</value>
@@ -4018,7 +4018,7 @@ Plan: {0}</value>
     <value>Lets the Agent select or launch other app windows and control them with the same capture, click, and keyboard tools.</value>
   </data>
   <data name="AgentMcpBrowserUseVoiceInputLiveInfo" xml:space="preserve">
-    <value>While Computer Use is on, the prompt is sent automatically 2 seconds after you stop speaking. Voice input stays on after sending; press the microphone to stop.</value>
+    <value>While Computer Use is on, the prompt is sent automatically 1 second after you stop speaking. Voice input stays on after sending; press the microphone to stop.</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
     <value>Status checks and text reading work regardless of the input permission.</value>
