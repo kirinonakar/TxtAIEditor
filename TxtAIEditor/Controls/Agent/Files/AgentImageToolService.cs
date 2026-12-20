@@ -76,13 +76,11 @@ namespace TxtAIEditor.Controls
                 _workspace.VerifyResolvedPath(fullPath);
                 LlmMessageAttachment attachment = await CreateImageAttachmentAsync(fullPath, mimeType, original);
                 string relativePath = _workspace.RelativePath(fullPath);
-                string attachmentNote = mimeType == "image/avif"
-                    ? " The AVIF image was converted to JPEG for model input."
+                string attachmentNote = attachment.MimeType != mimeType
+                    ? " The image was converted to JPEG for model input."
                     : original
-                    ? " The original image is attached without resizing or re-encoding."
-                    : string.Equals(attachment.MimeType, mimeType, StringComparison.OrdinalIgnoreCase)
-                        ? string.Empty
-                        : " The image was resized and converted to JPEG for model input.";
+                        ? " The original image is attached without resizing or re-encoding."
+                        : string.Empty;
 
                 return new AgentReadImageResult
                 {
@@ -116,11 +114,10 @@ namespace TxtAIEditor.Controls
             string outputMimeType = string.IsNullOrWhiteSpace(mimeType) ? "image/png" : mimeType;
             byte[] bytes;
 
-            bool isAvif = mimeType == "image/avif";
+            bool requiresJpeg = mimeType is "image/avif" or "image/bmp" or "image/tiff";
             bool shouldResize = !original && Math.Max(originalWidth, originalHeight) > MaxReadImageDimension;
-            bool shouldTranscode = isAvif || shouldResize || (!original && (mimeType is "image/bmp" or "image/tiff"));
 
-            if (shouldTranscode)
+            if (requiresJpeg || shouldResize)
             {
                 if (shouldResize)
                 {
@@ -166,7 +163,7 @@ namespace TxtAIEditor.Controls
 
             return new LlmMessageAttachment
             {
-                DisplayName = isAvif ? Path.ChangeExtension(Path.GetFileName(fullPath), ".jpg") : Path.GetFileName(fullPath),
+                DisplayName = requiresJpeg ? Path.ChangeExtension(Path.GetFileName(fullPath), ".jpg") : Path.GetFileName(fullPath),
                 MimeType = outputMimeType,
                 Base64Data = Convert.ToBase64String(bytes),
                 Width = (int)outputWidth,
