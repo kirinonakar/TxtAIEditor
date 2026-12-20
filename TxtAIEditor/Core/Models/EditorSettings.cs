@@ -130,8 +130,8 @@ namespace TxtAIEditor.Core.Models
 
         // Browser Use built-in MCP plugin
         public bool BrowserUseAllowInteraction { get; set; } = true;
-        public bool BrowserUseCaptureEnabled { get; set; } = false;
-        public bool BrowserUseAutoCaptureAfterAction { get; set; } = false;
+        public bool BrowserUseCaptureEnabled { get; set; } = true;
+        public bool BrowserUseAutoCaptureAfterAction { get; set; } = true;
         public bool BrowserUseComputerUseEnabled { get; set; } = true;
         public bool BrowserUseVoiceInputLive { get; set; } = false;
         public bool BrowserUseUiaDirectExecution { get; set; } = true;
