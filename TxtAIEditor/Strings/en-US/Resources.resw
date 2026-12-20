@@ -3999,6 +3999,12 @@ Plan: {0}</value>
   <data name="AgentMcpBrowserUseAutoCaptureAfterActionLabel" xml:space="preserve">
     <value>Auto-capture after actions</value>
   </data>
+  <data name="AgentShellLaunchTitle" xml:space="preserve">
+    <value>Allow Computer Use to launch a shell?</value>
+  </data>
+  <data name="AgentShellLaunchAllow" xml:space="preserve">
+    <value>Allow once</value>
+  </data>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - control other apps</value>
   </data>

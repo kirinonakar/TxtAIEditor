@@ -69,7 +69,8 @@ namespace TxtAIEditor.Controls
             _connections = new AgentMcpConnectionService(runtime, _selections.IsMcpServerInUse, getString);
             _dialogService = new AgentMcpDialogService(agentPane, initializePickerWindow, getString, beforeDialog, afterDialog);
             _comfyUiTool = new AgentMcpComfyUiTool(workspaceRootProvider, () => settingsService.CurrentSettings, fileModifiedAsync);
-            _browserUseTool = new AgentMcpBrowserUseTool(() => settingsService.CurrentSettings, addImageAttachment);
+            _browserUseTool = new AgentMcpBrowserUseTool(() => settingsService.CurrentSettings,
+                _dialogService.ConfirmShellLaunchAsync, addImageAttachment);
             _plugins = new AgentMcpPluginService(
                 _registry, _connections, _credentialStore, selections, _dialogService,
                 initializePickerWindow, showError, getString, SaveAsync, RebuildAliases, UpdateUI,

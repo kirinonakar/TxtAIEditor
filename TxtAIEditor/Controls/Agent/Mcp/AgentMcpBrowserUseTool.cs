@@ -28,6 +28,7 @@ namespace TxtAIEditor.Controls
         };
 
         private readonly Func<EditorSettings> _settingsProvider;
+        private readonly Func<string, string, CancellationToken, Task<bool>> _confirmShellLaunchAsync;
         private readonly AgentBrowserAccessibilityService _accessibility = new();
         private readonly AgentBrowserCaptureService _captureService;
         private readonly AgentWindowsInputService _inputService = new();
@@ -41,9 +42,12 @@ namespace TxtAIEditor.Controls
         private int _snapshotNodeLimit = DefaultAccessibilityNodeLimit;
         private bool _skipAutoCapture;
 
-        public AgentMcpBrowserUseTool(Func<EditorSettings> settingsProvider, Action<LlmMessageAttachment>? addImageAttachment = null)
+        public AgentMcpBrowserUseTool(Func<EditorSettings> settingsProvider,
+            Func<string, string, CancellationToken, Task<bool>> confirmShellLaunchAsync,
+            Action<LlmMessageAttachment>? addImageAttachment = null)
         {
             _settingsProvider = settingsProvider;
+            _confirmShellLaunchAsync = confirmShellLaunchAsync;
             _captureService = new AgentBrowserCaptureService(addImageAttachment);
         }
 
@@ -282,6 +286,17 @@ namespace TxtAIEditor.Controls
 
             string processArguments = AgentToolHelpers.GetFirstStringArgument(arguments, "arguments", "args");
             string resolvedTarget = AgentWindowsApplicationResolver.Resolve(target);
+            if (AgentWindowsApplicationResolver.RequiresShellApproval(target) ||
+                AgentWindowsApplicationResolver.RequiresShellApproval(resolvedTarget))
+            {
+                bool approved = await _confirmShellLaunchAsync(resolvedTarget, processArguments, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!approved)
+                {
+                    throw new InvalidOperationException("Shell launch was declined. Do not retry or use another launch method.");
+                }
+                EnsureComputerUseEnabled();
+            }
             bool background = _settingsProvider().BrowserUseUiaDirectExecution;
             string expectedProcessName = Path.GetFileNameWithoutExtension(resolvedTarget);
             if (background && processArguments.Length == 0 && AgentWindowsApplicationResolver.IsCalculatorAlias(target))

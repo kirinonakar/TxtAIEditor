@@ -3957,6 +3957,12 @@
   <data name="AgentMcpBrowserUseAutoCaptureAfterActionLabel" xml:space="preserve">
     <value>操作后自动截图</value>
   </data>
+  <data name="AgentShellLaunchTitle" xml:space="preserve">
+    <value>允许 Computer Use 启动 Shell 吗？</value>
+  </data>
+  <data name="AgentShellLaunchAllow" xml:space="preserve">
+    <value>仅允许这一次</value>
+  </data>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - 控制其他应用</value>
   </data>

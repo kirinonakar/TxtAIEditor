@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -84,6 +85,36 @@ namespace TxtAIEditor.Controls
             _getString = getString;
             _beforeDialog = beforeDialog;
             _afterDialog = afterDialog;
+        }
+
+        public Task<bool> ConfirmShellLaunchAsync(string target, string arguments, CancellationToken cancellationToken)
+        {
+            var queue = _agentPane.DispatcherQueue;
+            return new AgentUiDispatcher(queue).RunAsync<bool>(async () =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var dialog = new ContentDialog
+                {
+                    Title = _getString("AgentShellLaunchTitle", "Computer Use에서 셸 실행을 허용할까요?"),
+                    Content = new ScrollViewer
+                    {
+                        MaxHeight = 320,
+                        Content = new TextBlock
+                        {
+                            Text = string.IsNullOrEmpty(arguments) ? target : $"{target}\n{arguments}",
+                            TextWrapping = TextWrapping.Wrap,
+                            IsTextSelectionEnabled = true
+                        }
+                    },
+                    PrimaryButtonText = _getString("AgentShellLaunchAllow", "이번만 허용"),
+                    CloseButtonText = _getString("AgentPresetSaveCancelButton", "취소"),
+                    DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = _agentPane.XamlRoot,
+                    RequestedTheme = _agentPane.ActualTheme
+                };
+                using var registration = cancellationToken.Register(() => queue.TryEnqueue(() => dialog.Hide()));
+                return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
+            });
         }
 
         public Task<AgentMcpDialogInput?> ShowAddAsync()

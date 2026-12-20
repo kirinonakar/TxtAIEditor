@@ -33,6 +33,41 @@ namespace TxtAIEditor.Controls
                 IsCalculatorAlias(trimmed) ? executableName : trimmed;
         }
 
+        public static bool RequiresShellApproval(string target)
+        {
+            string path = Environment.ExpandEnvironmentVariables(target.Trim().Trim('"')).TrimEnd(' ', '.');
+            if (Uri.TryCreate(path, UriKind.Absolute, out var uri))
+            {
+                if (!uri.IsFile)
+                {
+                    return uri.Scheme is "ms-terminal" or "wt" or "wsl" or "powershell" or "shell";
+                }
+                path = uri.LocalPath;
+            }
+
+            string name = Path.GetFileName(path).ToLowerInvariant();
+            string extension = Path.GetExtension(name);
+            // Shortcuts can launch a shell under an unrelated display name.
+            if (extension is ".lnk" or ".cmd" or ".bat" or ".ps1" or ".sh" or ".bash")
+            {
+                return true;
+            }
+            if (extension is ".exe" or ".com")
+            {
+                name = Path.GetFileNameWithoutExtension(name);
+            }
+
+            return name is "powershell" or "windows powershell" or "powershell_ise" or "pwsh" or "pwsh-preview"
+                or "cmd" or "command" or "command prompt" or "명령 프롬프트" or "git-bash" or "git bash"
+                or "bash" or "sh" or "zsh" or "fish" or "dash" or "nu" or "wsl" or "wslhost"
+                or "wt" or "windowsterminal" or "windows terminal" or "terminal" or "터미널"
+                or "conhost" or "openconsole" or "mintty" or "msys2" or "cygwin" or "cmder"
+                or "conemu" or "conemu64" or "wezterm" or "alacritty" or "hyper"
+                or "debian" or "kali" or "kali-linux" or "archlinux"
+                || name.StartsWith("ubuntu", StringComparison.Ordinal)
+                || name.StartsWith("opensuse", StringComparison.Ordinal);
+        }
+
         public static bool IsCalculatorAlias(string target) => target.Trim().ToLowerInvariant() is
             "calculator" or "calc" or "calc.exe" or "계산기";
 
