@@ -284,6 +284,17 @@ namespace TxtAIEditor.Controls
         private static PowerShellRisk? CommandRisk(PowerShellNode call, string root)
         {
             string? invoked = call.Name;
+            // A variable can hold an executable path containing spaces. Leave its
+            // resolution to full-script review, while retaining argument and nested AST checks.
+            if (call.Operator == "Ampersand" &&
+                call.Elements is [{ Kind: "VariableExpressionAst", Splatted: false }, ..])
+            {
+                foreach (var argument in call.Elements.Skip(1))
+                {
+                    if (PathRisk(argument) is { } risk) return risk;
+                }
+                return null;
+            }
             if (string.IsNullOrWhiteSpace(invoked) || call.Operator == "Dot")
                 return new(Dynamic, call.Operator switch
                 {
