@@ -11,6 +11,7 @@ namespace TxtAIEditor.Controls
     internal sealed partial class AgentBrowserAccessibilityService
     {
         private const int MaxTextLength = 160;
+        private const int UiaRuntimeIdPropertyId = 30000;
         private const int RpcEChangedMode = unchecked((int)0x80010106);
         private const int UiaValueValuePropertyId = 30045;
         private const int UiaTextPatternId = 10014;
@@ -46,30 +47,19 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        public bool TryResolveRef(string elementRef, IntPtr window, out AccessibilityTarget target)
-        {
-            target = default;
-            try
+        public AccessibilityTarget ResolveRef(string elementRef, IntPtr window) =>
+            WithResolvedElement(elementRef, window, (element, data) =>
             {
-                target = WithResolvedElement(elementRef, window, (element, data) =>
+                if (data.IsOffscreen || data.Bounds.Right - data.Bounds.Left <= 1 ||
+                    data.Bounds.Bottom - data.Bounds.Top <= 1)
                 {
-                    if (data.IsOffscreen || data.Bounds.Right - data.Bounds.Left <= 1 ||
-                        data.Bounds.Bottom - data.Bounds.Top <= 1)
-                    {
-                        throw new InvalidOperationException("The referenced element has no visible clickable bounds.");
-                    }
+                    throw ReferenceError(elementRef, "has no visible clickable bounds");
+                }
 
-                    return new AccessibilityTarget(
-                        data.Bounds.Left + ((data.Bounds.Right - data.Bounds.Left) / 2),
-                        data.Bounds.Top + ((data.Bounds.Bottom - data.Bounds.Top) / 2), data.Name);
-                });
-                return true;
-            }
-            catch (InvalidOperationException)
-            {
-                return false;
-            }
-        }
+                return new AccessibilityTarget(
+                    data.Bounds.Left + ((data.Bounds.Right - data.Bounds.Left) / 2),
+                    data.Bounds.Top + ((data.Bounds.Bottom - data.Bounds.Top) / 2), data.Name);
+            });
 
         public bool TryCollapseTextSelection(IntPtr window)
         {
@@ -421,9 +411,9 @@ namespace TxtAIEditor.Controls
                 ThrowIfFailed(element.GetCurrentIsKeyboardFocusable(out int isKeyboardFocusable));
                 ThrowIfFailed(element.GetCurrentBoundingRectangle(out NativeRect bounds));
                 ThrowIfFailed(element.GetCurrentProcessId(out int processId));
-                string runtimeId = element.GetCurrentPropertyValue(30000, out object runtimeValue) >= 0 &&
+                int[] runtimeId = element.GetCurrentPropertyValue(UiaRuntimeIdPropertyId, out object runtimeValue) >= 0 &&
                     runtimeValue is int[] { Length: > 0 } runtimeIds
-                    ? string.Join(",", runtimeIds) : string.Empty;
+                    ? runtimeIds : [];
 
                 string value = string.Empty;
                 if (element.GetCurrentPropertyValue(UiaValueValuePropertyId, out object propertyValue) >= 0 &&
@@ -498,7 +488,7 @@ namespace TxtAIEditor.Controls
             // Runtime IDs identify live UIA elements. Semantic paths alone can silently
             // retarget a ref when a list or toolbar is rebuilt.
             return window.ToInt64().ToString(CultureInfo.InvariantCulture) + ":" + data.ProcessId + ":" +
-                (data.RuntimeId.Length == 0 ? "unverified:" + semanticPath : data.RuntimeId) + ":" +
+                (data.RuntimeId.Length == 0 ? "unverified:" + semanticPath : string.Join(",", data.RuntimeId)) + ":" +
                 data.Signature;
         }
 
@@ -514,18 +504,12 @@ namespace TxtAIEditor.Controls
             return data.Role + ":" + identityText + "[" + siblingIndex.ToString(CultureInfo.InvariantCulture) + "]";
         }
 
-        private static List<IUIAutomationElement> GetChildren(IUIAutomationTreeWalker walker, IUIAutomationElement parent, bool strict = false)
+        private static List<IUIAutomationElement> GetChildren(IUIAutomationTreeWalker walker, IUIAutomationElement parent)
         {
             var children = new List<IUIAutomationElement>();
             try
             {
-                int firstResult = walker.GetFirstChildElement(parent, out IUIAutomationElement? child);
-                if (strict)
-                {
-                    ThrowIfFailed(firstResult);
-                }
-
-                if (firstResult < 0 || child == null)
+                if (walker.GetFirstChildElement(parent, out IUIAutomationElement? child) < 0)
                 {
                     return children;
                 }
@@ -533,13 +517,7 @@ namespace TxtAIEditor.Controls
                 while (child != null)
                 {
                     children.Add(child);
-                    int nextResult = walker.GetNextSiblingElement(child, out IUIAutomationElement? next);
-                    if (strict)
-                    {
-                        ThrowIfFailed(nextResult);
-                    }
-
-                    if (nextResult < 0)
+                    if (walker.GetNextSiblingElement(child, out IUIAutomationElement? next) < 0)
                     {
                         break;
                     }
@@ -549,15 +527,7 @@ namespace TxtAIEditor.Controls
             }
             catch (COMException)
             {
-                if (strict)
-                {
-                    foreach (IUIAutomationElement child in children)
-                    {
-                        ReleaseComObject(child);
-                    }
-
-                    throw;
-                }
+                // Snapshots can still show the children already discovered.
             }
 
             return children;
@@ -630,7 +600,7 @@ namespace TxtAIEditor.Controls
         private sealed record AccessibilityRef(
             string Identity,
             IntPtr Window,
-            string RuntimeId,
+            int[] RuntimeId,
             int ProcessId,
             int Generation,
             bool IsAmbiguous);
@@ -646,7 +616,7 @@ namespace TxtAIEditor.Controls
             bool IsOffscreen,
             bool IsKeyboardFocusable,
             NativeRect Bounds,
-            string RuntimeId,
+            int[] RuntimeId,
             int ProcessId,
             string Signature);
 
@@ -683,6 +653,26 @@ namespace TxtAIEditor.Controls
             [PreserveSig] int GetFocusedElementBuildCache(IntPtr cacheRequest, out IntPtr element);
             [PreserveSig] int CreateTreeWalker(IntPtr condition, out IntPtr walker);
             [PreserveSig] int GetControlViewWalker([MarshalAs(UnmanagedType.Interface)] out IUIAutomationTreeWalker? walker);
+            [PreserveSig] int GetContentViewWalker(out IntPtr walker);
+            [PreserveSig] int GetRawViewWalker(out IntPtr walker);
+            [PreserveSig] int GetRawViewCondition(out IntPtr condition);
+            [PreserveSig] int GetControlViewCondition(out IntPtr condition);
+            [PreserveSig] int GetContentViewCondition(out IntPtr condition);
+            [PreserveSig] int CreateCacheRequest(out IntPtr request);
+            [PreserveSig] int CreateTrueCondition(out IntPtr condition);
+            [PreserveSig] int CreateFalseCondition(out IntPtr condition);
+            [PreserveSig] int CreatePropertyCondition(int propertyId, [MarshalAs(UnmanagedType.Struct)] object value,
+                out IUIAutomationCondition? condition);
+        }
+
+        [ComImport, Guid("352FFBA8-0973-437C-A61F-F64CAFD81DF9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IUIAutomationCondition { }
+
+        [ComImport, Guid("14314595-B4BC-4055-95F2-58F2E42C9855"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IUIAutomationElementArray
+        {
+            [PreserveSig] int get_Length(out int length);
+            [PreserveSig] int GetElement(int index, out IUIAutomationElement? element);
         }
 
         [ComImport]
@@ -774,7 +764,7 @@ namespace TxtAIEditor.Controls
             [PreserveSig] int SetFocus();
             [PreserveSig] int GetRuntimeId(out IntPtr runtimeId);
             [PreserveSig] int FindFirst(int scope, IntPtr condition, out IntPtr found);
-            [PreserveSig] int FindAll(int scope, IntPtr condition, out IntPtr found);
+            [PreserveSig] int FindAll(int scope, IUIAutomationCondition condition, out IUIAutomationElementArray? found);
             [PreserveSig] int FindFirstBuildCache(int scope, IntPtr condition, IntPtr cacheRequest, out IntPtr found);
             [PreserveSig] int FindAllBuildCache(int scope, IntPtr condition, IntPtr cacheRequest, out IntPtr found);
             [PreserveSig] int BuildUpdatedCache(IntPtr cacheRequest, out IntPtr updatedElement);

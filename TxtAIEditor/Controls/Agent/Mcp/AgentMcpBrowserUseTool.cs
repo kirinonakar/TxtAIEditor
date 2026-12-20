@@ -1018,10 +1018,7 @@ namespace TxtAIEditor.Controls
 
             if (!string.IsNullOrWhiteSpace(elementRef))
             {
-                if (!_accessibility.TryResolveRef(elementRef, browserWindow, out AgentBrowserAccessibilityService.AccessibilityTarget target))
-                {
-                    throw new InvalidOperationException($"Accessibility ref '{elementRef}' is stale or unavailable. Call mcp_browser_use_snapshot and retry with a current ref.");
-                }
+                var target = _accessibility.ResolveRef(elementRef, browserWindow);
 
                 screenX = target.ScreenX;
                 screenY = target.ScreenY;
@@ -1178,18 +1175,15 @@ namespace TxtAIEditor.Controls
             // An explicit ref must target that field even when ValuePattern is absent.
             if (elementRef.Length > 0)
             {
-                if (!_accessibility.TryResolveRef(elementRef, browserWindow, out _))
-                {
-                    throw new InvalidOperationException("The text target ref is stale or unavailable. Request a fresh snapshot.");
-                }
+                _accessibility.ResolveRef(elementRef, browserWindow);
 
                 FocusBrowserWindow(browserWindow);
-                if (GetForegroundWindow() != browserWindow ||
-                    !_accessibility.TryResolveRef(elementRef, browserWindow, out var target))
+                if (GetForegroundWindow() != browserWindow)
                 {
                     throw new InvalidOperationException("The text target could not be activated and revalidated. No text was sent.");
                 }
 
+                var target = _accessibility.ResolveRef(elementRef, browserWindow);
                 _inputService.SetCursorPosition(target.ScreenX, target.ScreenY);
                 _inputService.VerifyCursorPosition(target.ScreenX, target.ScreenY);
                 SendMouseClick("left");
@@ -1336,10 +1330,7 @@ namespace TxtAIEditor.Controls
                         BuildPostActionContext(window);
                 }
 
-                if (!_accessibility.TryResolveRef(elementRef, window, out var target))
-                {
-                    throw new InvalidOperationException("The scroll ref has no usable bounds. Request a fresh snapshot.");
-                }
+                var target = _accessibility.ResolveRef(elementRef, window);
 
                 (screenX, screenY) = (target.ScreenX, target.ScreenY);
             }

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace TxtAIEditor.Controls
@@ -212,10 +211,21 @@ namespace TxtAIEditor.Controls
         private AccessibilityRef GetLiveReference(string elementRef, IntPtr window)
         {
             if (!_elementsByRef.TryGetValue(elementRef, out AccessibilityRef? entry) ||
-                entry.Window != window || entry.Generation != _generation ||
-                entry.IsAmbiguous || entry.RuntimeId.Length == 0)
+                entry.Generation != _generation)
             {
-                throw StaleReference(elementRef);
+                throw ReferenceError(elementRef, "is not in the latest snapshot or search");
+            }
+            if (entry.Window != window)
+            {
+                throw ReferenceError(elementRef, "belongs to a different window");
+            }
+            if (entry.IsAmbiguous)
+            {
+                throw ReferenceError(elementRef, "is ambiguous in the snapshot");
+            }
+            if (entry.RuntimeId.Length == 0)
+            {
+                throw ReferenceError(elementRef, "has no verifiable UIA runtime ID");
             }
 
             return entry;
@@ -238,8 +248,6 @@ namespace TxtAIEditor.Controls
             object? automationObject = null;
             IUIAutomationElement? root = null;
             IUIAutomationElement? match = null;
-            IUIAutomationTreeWalker? walker = null;
-            var stack = new Stack<IUIAutomationElement>();
             try
             {
                 automationObject = Activator.CreateInstance(Type.GetTypeFromCLSID(CUiAutomation8ClassId, true)!)
@@ -247,70 +255,31 @@ namespace TxtAIEditor.Controls
                 DisableAutomaticFocus(automationObject);
                 var automation = (IUIAutomation)automationObject;
                 ThrowIfFailed(automation.ElementFromHandle(window, out root));
-                ThrowIfFailed(automation.GetControlViewWalker(out walker));
-                if (root == null || walker == null)
+                if (root == null)
                 {
-                    throw StaleReference(elementRef);
+                    throw ReferenceError(elementRef, "has no accessible window root");
                 }
 
-                stack.Push(root);
-                root = null;
-                int visited = 0;
-                while (stack.Count > 0)
+                match = FindUniqueElement(automation, root, entry, elementRef);
+                if (!TryReadElement(match, out ElementData current))
                 {
-                    IUIAutomationElement element = stack.Pop();
-                    bool retain = false;
-                    try
-                    {
-                        if (++visited > 3_000 || !TryReadElement(element, out ElementData data))
-                        {
-                            throw StaleReference(elementRef);
-                        }
-
-                        if (data.RuntimeId == entry.RuntimeId && data.ProcessId == entry.ProcessId)
-                        {
-                            if (match != null || BuildIdentity(window, data, string.Empty) != entry.Identity)
-                            {
-                                throw StaleReference(elementRef);
-                            }
-
-                            match = element;
-                            retain = true;
-                        }
-
-                        foreach (IUIAutomationElement child in GetChildren(walker, element, strict: true))
-                        {
-                            stack.Push(child);
-                        }
-                    }
-                    finally
-                    {
-                        if (!retain)
-                        {
-                            ReleaseComObject(element);
-                        }
-                    }
+                    throw ReferenceError(elementRef, "could not be read before dispatch");
                 }
-
-                // Read again immediately before dispatch; cached geometry is never used.
-                if (match == null || !TryReadElement(match, out ElementData current) ||
-                    !current.IsEnabled || BuildIdentity(window, current, string.Empty) != entry.Identity)
+                if (current.ProcessId != entry.ProcessId || BuildIdentity(window, current, string.Empty) != entry.Identity)
                 {
-                    throw StaleReference(elementRef);
+                    throw ReferenceError(elementRef, "changed identity since the snapshot");
+                }
+                if (!current.IsEnabled)
+                {
+                    throw ReferenceError(elementRef, "is disabled");
                 }
 
                 return action(match, current);
             }
             finally
             {
-                while (stack.Count > 0)
-                {
-                    ReleaseComObject(stack.Pop());
-                }
-
                 ReleaseComObject(match);
                 ReleaseComObject(root);
-                ReleaseComObject(walker);
                 ReleaseComObject(automationObject);
                 if (shouldUninitialize)
                 {
@@ -344,8 +313,53 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private static InvalidOperationException StaleReference(string elementRef) => new(
-            $"Accessibility ref '{elementRef}' is stale, ambiguous, disabled, or unverifiable. Request mcp_browser_use_snapshot and use a current ref. No input was sent.");
+        private static IUIAutomationElement FindUniqueElement(IUIAutomation automation, IUIAutomationElement root,
+            AccessibilityRef entry, string elementRef)
+        {
+            // Filter inside UIA. Snapshot traversal limits must never determine whether a ref is valid.
+            const int treeScopeSubtree = 7;
+            IUIAutomationCondition? condition = null;
+            IUIAutomationElementArray? matches = null;
+            try
+            {
+                ThrowIfFailed(automation.CreatePropertyCondition(UiaRuntimeIdPropertyId, entry.RuntimeId, out condition));
+                if (condition == null)
+                {
+                    throw ReferenceError(elementRef, "could not create a runtime ID filter");
+                }
+
+                ThrowIfFailed(root.FindAll(treeScopeSubtree, condition, out matches));
+                if (matches == null)
+                {
+                    throw ReferenceError(elementRef, "returned no UIA result set");
+                }
+
+                ThrowIfFailed(matches.get_Length(out int count));
+                if (count == 0)
+                {
+                    throw ReferenceError(elementRef, "is stale (runtime ID no longer in this window)");
+                }
+                if (count != 1)
+                {
+                    throw ReferenceError(elementRef, $"is ambiguous ({count} runtime ID matches)");
+                }
+
+                ThrowIfFailed(matches.GetElement(0, out IUIAutomationElement? match));
+                return match ?? throw ReferenceError(elementRef, "disappeared during validation");
+            }
+            catch (COMException ex)
+            {
+                throw ReferenceError(elementRef, $"failed UIA lookup (0x{ex.HResult:X8})");
+            }
+            finally
+            {
+                ReleaseComObject(matches);
+                ReleaseComObject(condition);
+            }
+        }
+
+        private static InvalidOperationException ReferenceError(string elementRef, string reason) => new(
+            $"Accessibility ref '{elementRef}' {reason}. Request a fresh snapshot or search. No input was sent to this ref.");
 
         [ComImport, Guid("FB377FBE-8EA6-46D5-9C73-6499642D3059"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IUIAutomationInvokePattern
