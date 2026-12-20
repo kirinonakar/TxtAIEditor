@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
 namespace TxtAIEditor.Controls
 {
@@ -22,7 +23,8 @@ namespace TxtAIEditor.Controls
         private int _nextRef = 1;
         private int _generation;
 
-        public string CaptureSnapshot(IntPtr window, int requestedMaxNodes)
+        public string CaptureSnapshot(IntPtr window, int requestedMaxNodes, string? query = null,
+            string role = "", CancellationToken cancellationToken = default)
         {
             int initializationResult = CoInitializeEx(IntPtr.Zero, 0);
             bool shouldUninitialize = initializationResult >= 0;
@@ -33,7 +35,7 @@ namespace TxtAIEditor.Controls
 
             try
             {
-                return CaptureSnapshotCore(window, requestedMaxNodes);
+                return CaptureSnapshotCore(window, requestedMaxNodes, query, role, cancellationToken);
             }
             finally
             {
@@ -257,11 +259,17 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private string CaptureSnapshotCore(IntPtr window, int requestedMaxNodes)
+        private string CaptureSnapshotCore(IntPtr window, int requestedMaxNodes, string? query,
+            string role, CancellationToken cancellationToken)
         {
             // Even a failed snapshot invalidates earlier references.
             _elementsByRef.Clear();
-            int maxNodes = Math.Clamp(requestedMaxNodes, 20, 500);
+            bool searching = query != null;
+            if (query != null)
+            {
+                query = NormalizeText(query, truncate: false);
+            }
+            int maxNodes = searching ? Math.Clamp(requestedMaxNodes, 1, 50) : Math.Clamp(requestedMaxNodes, 20, 500);
             object automationObject = Activator.CreateInstance(Type.GetTypeFromCLSID(CUiAutomationClassId, throwOnError: true)!)
                 ?? throw new InvalidOperationException("Windows UI Automation could not be initialized.");
             var automation = (IUIAutomation)automationObject;
@@ -292,22 +300,20 @@ namespace TxtAIEditor.Controls
                         SnapshotWorkItem item = stack.Pop();
                         try
                         {
+                            cancellationToken.ThrowIfCancellationRequested();
                             if (++visited > 3_000)
                             {
                                 truncated = true;
                                 break;
                             }
 
-                            if (!TryReadElement(item.Element, out ElementData data))
+                            if (!TryReadElement(item.Element, out ElementData data, searching))
                             {
                                 continue;
                             }
 
-                            string identity = BuildIdentity(window, data, item.SemanticPath);
-                            string elementRef = GetOrCreateRef(identity);
-
                             int childDepth = item.OutputDepth;
-                            if (ShouldInclude(data))
+                            if (ShouldInclude(data) && (query == null || MatchesSearch(data, query, role)))
                             {
                                 if (lines.Count >= maxNodes)
                                 {
@@ -315,10 +321,12 @@ namespace TxtAIEditor.Controls
                                     break;
                                 }
 
+                                string identity = BuildIdentity(window, data, item.SemanticPath);
+                                string elementRef = GetOrCreateRef(identity);
                                 bool ambiguous = _elementsByRef.ContainsKey(elementRef);
                                 _elementsByRef[elementRef] = new AccessibilityRef(
                                     identity, window, data.RuntimeId, data.ProcessId, _generation, ambiguous);
-                                lines.Add(FormatLine(elementRef, data, item.OutputDepth));
+                                lines.Add(FormatLine(elementRef, data, searching ? 0 : item.OutputDepth));
                                 childDepth++;
                             }
 
@@ -350,10 +358,11 @@ namespace TxtAIEditor.Controls
                 var builder = new StringBuilder();
                 builder.AppendLine("MCP tool result: Browser Use accessibility snapshot.");
                 builder.AppendLine("Use ref with mcp_browser_use_click, mcp_browser_use_drag, or mcp_browser_use_type_text. Only refs from the latest snapshot are accepted; each action revalidates the live element. Stale, disabled, unverifiable, or ambiguous refs are rejected.");
-                builder.AppendLine("accessibility_tree:");
+                builder.AppendLine(searching ? "matching_elements:" : "accessibility_tree:");
                 if (lines.Count == 0)
                 {
-                    builder.AppendLine("[No readable accessibility nodes. Request includeScreenshot=true for visual inspection.]");
+                    builder.AppendLine(searching ? "[No matching visible elements in scanned nodes.]" :
+                        "[No readable accessibility nodes. Request includeScreenshot=true for visual inspection.]");
                 }
                 else
                 {
@@ -365,7 +374,9 @@ namespace TxtAIEditor.Controls
 
                 if (truncated)
                 {
-                    builder.AppendLine($"[truncated after {lines.Count.ToString(CultureInfo.InvariantCulture)} nodes]");
+                    builder.AppendLine(visited > 3_000 ? "[Scan stopped at 3000 nodes. Results may be incomplete.]" :
+                        searching ? "[More matches available. Narrow the query or specify role.]" :
+                        $"[truncated after {lines.Count.ToString(CultureInfo.InvariantCulture)} nodes. Use mcp_browser_use_search_elements to find a label.]");
                 }
 
                 return builder.ToString().TrimEnd();
@@ -390,7 +401,12 @@ namespace TxtAIEditor.Controls
             return elementRef;
         }
 
-        private static bool TryReadElement(IUIAutomationElement element, out ElementData data)
+        private static bool MatchesSearch(ElementData data, string query, string role) =>
+            (role.Length == 0 || data.Role.Equals(role, StringComparison.OrdinalIgnoreCase)) &&
+            (data.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+             data.Value.Contains(query, StringComparison.OrdinalIgnoreCase));
+
+        private static bool TryReadElement(IUIAutomationElement element, out ElementData data, bool fullText = false)
         {
             data = default;
             try
@@ -413,12 +429,12 @@ namespace TxtAIEditor.Controls
                 if (element.GetCurrentPropertyValue(UiaValueValuePropertyId, out object propertyValue) >= 0 &&
                     propertyValue is string stringValue)
                 {
-                    value = NormalizeText(stringValue);
+                    value = NormalizeText(stringValue, truncate: !fullText);
                 }
 
                 data = new ElementData(
                     MapControlType(controlType),
-                    NormalizeText(name),
+                    NormalizeText(name, truncate: !fullText),
                     NormalizeText(automationId),
                     value,
                     isEnabled != 0,
@@ -547,7 +563,7 @@ namespace TxtAIEditor.Controls
             return children;
         }
 
-        private static string NormalizeText(string? value)
+        private static string NormalizeText(string? value, bool truncate = true)
         {
             if (string.IsNullOrWhiteSpace(value))
             {
@@ -555,12 +571,15 @@ namespace TxtAIEditor.Controls
             }
 
             string normalized = string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            return normalized.Length > MaxTextLength ? normalized[..MaxTextLength] + "…" : normalized;
+            return truncate ? LimitText(normalized) : normalized;
         }
+
+        private static string LimitText(string text) =>
+            text.Length > MaxTextLength ? text[..MaxTextLength] + "…" : text;
 
         private static string EscapeText(string value)
         {
-            return value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            return LimitText(value).Replace("\\", "\\\\", StringComparison.Ordinal)
                 .Replace("\"", "\\\"", StringComparison.Ordinal)
                 .Replace("\r", " ", StringComparison.Ordinal)
                 .Replace("\n", " ", StringComparison.Ordinal);

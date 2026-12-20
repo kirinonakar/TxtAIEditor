@@ -87,6 +87,7 @@ namespace TxtAIEditor.Controls
                     "open_url" => await OpenUrlAsync(arguments, cancellationToken),
                     "status" => await GetStatusAsync(cancellationToken),
                     "snapshot" => await SnapshotAsync(arguments, cancellationToken),
+                    "search_elements" => await SearchElementsAsync(arguments, cancellationToken),
                     "capture" => await CaptureAsync(cancellationToken),
                     "capture_target" => await CaptureTargetAsync(arguments, cancellationToken),
                     "read_page" => await ReadPageAsync(arguments, cancellationToken),
@@ -469,6 +470,20 @@ namespace TxtAIEditor.Controls
                 $"controlled_window_dimensions: {_lastCapture.WindowWidth}x{_lastCapture.WindowHeight}\n" +
                 $"capture_mode: {(background ? "window" : "foreground")}\n" +
                 "next_action: Verify screenshot clicks with mcp_browser_use_capture_target.";
+        }
+
+        private async Task<string> SearchElementsAsync(JsonElement arguments, CancellationToken cancellationToken)
+        {
+            string query = AgentToolHelpers.GetFirstStringArgument(arguments, "query").Trim();
+            if (query.Length == 0)
+            {
+                throw new InvalidOperationException("search_elements requires a non-empty query.");
+            }
+
+            string role = AgentToolHelpers.GetFirstStringArgument(arguments, "role").Trim();
+            int limit = AgentToolHelpers.GetIntArgument(arguments, "maxResults", 20);
+            IntPtr window = await EnsureBrowserWindowAsync(cancellationToken);
+            return await Task.Run(() => _accessibility.CaptureSnapshot(window, limit, query, role, cancellationToken), cancellationToken);
         }
 
         private async Task<string> SnapshotAsync(JsonElement arguments, CancellationToken cancellationToken)

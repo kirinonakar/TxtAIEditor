@@ -14,7 +14,7 @@ namespace TxtAIEditor.Controls
 {
     internal sealed partial class AgentBrowserCaptureService
     {
-        private const int MaxCaptureDimension = 1024;
+        private const int MaxCaptureDimension = 2048;
         private const uint Srccopy = 0x00CC0020;
         private const uint CaptureBlt = 0x40000000;
         private const uint DibRgbColors = 0;
@@ -66,18 +66,19 @@ namespace TxtAIEditor.Controls
                 pixels = CaptureWindowPixels(rect, windowWidth, windowHeight, imageWidth, imageHeight);
             }
 
-            byte[] paddedPixels = new byte[MaxCaptureDimension * MaxCaptureDimension * 4];
+            int side = Math.Max(imageWidth, imageHeight);
+            byte[] paddedPixels = new byte[side * side * 4];
             for (int i = 3; i < paddedPixels.Length; i += 4)
             {
                 paddedPixels[i] = 255;
             }
 
-            int offsetX = (MaxCaptureDimension - imageWidth) / 2;
-            int offsetY = (MaxCaptureDimension - imageHeight) / 2;
+            int offsetX = (side - imageWidth) / 2;
+            int offsetY = (side - imageHeight) / 2;
             for (int y = 0; y < imageHeight; y++)
             {
                 int sourceOffset = y * imageWidth * 4;
-                int destinationOffset = ((y + offsetY) * MaxCaptureDimension + offsetX) * 4;
+                int destinationOffset = ((y + offsetY) * side + offsetX) * 4;
                 Array.Copy(pixels, sourceOffset, paddedPixels, destinationOffset, imageWidth * 4);
             }
 
@@ -88,9 +89,9 @@ namespace TxtAIEditor.Controls
                 string captureDirectory = Path.Combine(Path.GetTempPath(), "TxtAIEditor", "BrowserUse");
                 Directory.CreateDirectory(captureDirectory);
                 imagePath = Path.Combine(captureDirectory, $"browser-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png");
-                await SavePngAsync(imagePath, MaxCaptureDimension, MaxCaptureDimension, paddedPixels, cancellationToken);
+                await SavePngAsync(imagePath, side, side, paddedPixels, cancellationToken);
                 CleanupOldCaptures(captureDirectory);
-                imageAttached = await AttachImageAsync(imagePath, cancellationToken);
+                imageAttached = await AttachImageAsync(imagePath, side, cancellationToken);
             }
 
             return new AgentBrowserCapture
@@ -99,8 +100,8 @@ namespace TxtAIEditor.Controls
                 ImagePath = imagePath,
                 ImageAttached = imageAttached,
                 PixelData = paddedPixels,
-                ImageWidth = MaxCaptureDimension,
-                ImageHeight = MaxCaptureDimension,
+                ImageWidth = side,
+                ImageHeight = side,
                 OriginalImageWidth = imageWidth,
                 OriginalImageHeight = imageHeight,
                 PaddingLeft = offsetX,
@@ -232,7 +233,7 @@ namespace TxtAIEditor.Controls
                 markedPixels,
                 cancellationToken);
             CleanupOldCaptures(captureDirectory);
-            bool attached = await AttachImageAsync(imagePath, cancellationToken);
+            bool attached = await AttachImageAsync(imagePath, capture.ImageWidth, cancellationToken);
             if (!attached)
             {
                 throw new InvalidOperationException("The target marker image was created but could not be attached to the model context.");
@@ -423,7 +424,7 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private async Task<bool> AttachImageAsync(string imagePath, CancellationToken cancellationToken)
+        private async Task<bool> AttachImageAsync(string imagePath, int side, CancellationToken cancellationToken)
         {
             if (_addImageAttachment == null || !File.Exists(imagePath))
             {
@@ -438,9 +439,9 @@ namespace TxtAIEditor.Controls
                     DisplayName = Path.GetFileName(imagePath),
                     MimeType = "image/png",
                     Base64Data = Convert.ToBase64String(bytes),
-                    Width = MaxCaptureDimension,
-                    Height = MaxCaptureDimension,
-                    EstimatedTokens = EstimateImageTokens(MaxCaptureDimension, MaxCaptureDimension)
+                    Width = side,
+                    Height = side,
+                    EstimatedTokens = EstimateImageTokens(side, side)
                 });
                 return true;
             }

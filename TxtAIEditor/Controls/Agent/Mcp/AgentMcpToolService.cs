@@ -80,7 +80,7 @@ namespace TxtAIEditor.Controls
             if (hasBrowserUse)
             {
                 AppendMcpAliasSection(builder, _browserUseTool.ServerName, _browserUseTool.ServerId);
-                builder.AppendLine("Use refs from the latest snapshot or interaction result. Use returned IDs and observed coordinates.");
+                builder.AppendLine("Use refs from the latest snapshot, search or interaction result. For a known label or a truncated tree, try mcp_browser_use_search_elements before estimating coordinates. Use role=hyperlink for links.");
                 if (_settingsService.CurrentSettings.BrowserUseUiaDirectExecution)
                 {
                     builder.AppendLine("For a browser form, use type_text with the writable field ref and replace=true. Pass submitRef when the snapshot already shows a separate submit button or link. Otherwise, fill the field, then click the submit button or matching suggestion in the returned snapshot. If submit_status is requires_click, the text was already written. If submission is unconfirmed, inspect before retrying. Read the page after confirming the results appeared.");
