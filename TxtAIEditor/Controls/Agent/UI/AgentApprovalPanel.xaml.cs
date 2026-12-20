@@ -124,7 +124,7 @@ namespace TxtAIEditor.Controls
         }
 
         internal void ShowPowerShellConfirm(string header, string description, string command,
-            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? folderText)
+            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? folderText, bool allowReview)
         {
             SetExternalFolderButton(folderText);
             Brush warning = GetAgentBrush("AgentPowerShellConfirmDangerForeground", Microsoft.UI.Colors.Red);
@@ -152,8 +152,8 @@ namespace TxtAIEditor.Controls
                 AgentPowerShellConfirmCommand.Inlines.Add(run);
             }
             AgentPowerShellCopyButton.Visibility = Visibility.Visible;
-            AgentPowerShellReviewButton.Visibility = Visibility.Visible;
-            AgentPowerShellReviewColumn.Width = new GridLength(1, GridUnitType.Star);
+            AgentPowerShellReviewButton.Visibility = allowReview ? Visibility.Visible : Visibility.Collapsed;
+            AgentPowerShellReviewColumn.Width = allowReview ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             ResetPowerShellReview();
             AgentPowerShellCommandPanel.Visibility = Visibility.Visible;
             Visibility = Visibility.Visible;

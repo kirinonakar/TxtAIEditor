@@ -4002,8 +4002,8 @@ Plan: {0}</value>
   <data name="AgentShellLaunchTitle" xml:space="preserve">
     <value>Allow Computer Use to launch a shell?</value>
   </data>
-  <data name="AgentShellLaunchAllow" xml:space="preserve">
-    <value>Allow once</value>
+  <data name="AgentShellLaunchDescription" xml:space="preserve">
+    <value>This action may open a shell or run a command. Approval applies only to this action.</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - control other apps</value>

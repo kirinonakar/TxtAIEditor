@@ -4002,8 +4002,8 @@
   <data name="AgentShellLaunchTitle" xml:space="preserve">
     <value>Computer Use에서 셸 실행을 허용할까요?</value>
   </data>
-  <data name="AgentShellLaunchAllow" xml:space="preserve">
-    <value>이번만 허용</value>
+  <data name="AgentShellLaunchDescription" xml:space="preserve">
+    <value>아래 동작으로 셸이 열리거나 명령이 실행될 수 있습니다. 이번 동작만 승인합니다.</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - 다른 프로그램 조작</value>

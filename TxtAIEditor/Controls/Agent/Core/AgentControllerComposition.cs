@@ -147,6 +147,24 @@ namespace TxtAIEditor.Controls
                 sessionSelections,
                 getString,
                 SelectionChanged);
+            void ApplyApprovalPending(bool pending)
+            {
+                AppBadgeNotificationService.UpdateApprovalPending(pending);
+                _ = uiDispatcher.RunAsync(() => agentPane.SetApprovalPending(pending));
+            }
+
+            var confirmationController = new AgentConfirmationController(
+                settingsService,
+                llmService,
+                agentPane,
+                fileTools,
+                isGitRepoProvider,
+                async action => await uiDispatcher.RunAsync(action),
+                callbacks.AppendSessionActivity,
+                getString,
+                callbacks.GetActiveRunContext,
+                ApplyApprovalPending);
+
             var mcpController = new AgentMcpController(
                 agentPane,
                 sessionSelections,
@@ -161,6 +179,7 @@ namespace TxtAIEditor.Controls
                 beforeDialog,
                 afterDialog,
                 skillController,
+                confirmationController.ConfirmShellLaunchAsync,
                 callbacks.AddCurrentRunImageToolAttachment,
                 skillController.GetInstalledSkillOptionsAsync);
             var sessionEditController = new AgentSessionEditController(
@@ -309,23 +328,6 @@ namespace TxtAIEditor.Controls
                 action => uiDispatcher.RunAsync(action),
                 action => uiDispatcher.RunAsync(action));
 
-            void ApplyApprovalPending(bool pending)
-            {
-                AppBadgeNotificationService.UpdateApprovalPending(pending);
-                _ = uiDispatcher.RunAsync(() => agentPane.SetApprovalPending(pending));
-            }
-
-            var confirmationController = new AgentConfirmationController(
-                settingsService,
-                llmService,
-                agentPane,
-                fileTools,
-                isGitRepoProvider,
-                async action => await uiDispatcher.RunAsync(action),
-                callbacks.AppendSessionActivity,
-                getString,
-                callbacks.GetActiveRunContext,
-                ApplyApprovalPending);
             var planController = new AgentPlanController(
                 callbacks.GetActiveRunContext,
                 confirmationController,

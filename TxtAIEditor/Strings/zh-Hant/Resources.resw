@@ -3960,8 +3960,8 @@
   <data name="AgentShellLaunchTitle" xml:space="preserve">
     <value>允許 Computer Use 啟動 Shell 嗎？</value>
   </data>
-  <data name="AgentShellLaunchAllow" xml:space="preserve">
-    <value>僅允許這一次</value>
+  <data name="AgentShellLaunchDescription" xml:space="preserve">
+    <value>此操作可能會開啟 Shell 或執行命令。核准僅適用於本次操作。</value>
   </data>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - 控制其他應用程式</value>

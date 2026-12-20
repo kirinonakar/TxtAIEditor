@@ -81,11 +81,11 @@ namespace TxtAIEditor.Controls
                 CreateAlias("mcp_browser_use_key", "key",
                     settings.BrowserUseUiaDirectExecution
                         ? "Send one unmodified key to an already focused native control in the target window. For web forms, submit with type_text submitRef or click an accessible submit control."
-                        : "Send a key or shortcut. Keys include enter, escape, tab, space, backspace, delete, home, end, pageup, pagedown, up, down, left, right, f5, f6, and f11.",
+                        : "Send a key or shortcut. Keys include enter, escape, tab, space, backspace, delete, home, end, pageup, pagedown, up, down, left, right, f5, f6, f11, f12, and backtick. Computer Use requires approval for Win+R, Win+X, Win+S and shell shortcuts.",
                     settings.BrowserUseUiaDirectExecution ? """
                     {"type":"object","properties":{"key":{"type":"string"}},"required":["key"]}
                     """ : """
-                    {"type":"object","properties":{"key":{"type":"string"},"ctrl":{"type":"boolean","default":false},"alt":{"type":"boolean","default":false},"shift":{"type":"boolean","default":false}},"required":["key"]}
+                    {"type":"object","properties":{"key":{"type":"string"},"ctrl":{"type":"boolean","default":false},"alt":{"type":"boolean","default":false},"shift":{"type":"boolean","default":false},"win":{"type":"boolean","default":false,"description":"Only with R, X or S in Computer Use."}},"required":["key"]}
                     """),
                 CreateAlias("mcp_browser_use_scroll", "scroll", "Scroll the controlled window. In background mode, give the latest ref for a scrollable area or send wheel input at the window center.", """
                 {"type":"object","properties":{"ref":{"type":"string","description":"Optional scroll target from the latest snapshot for background mode."},"deltaY":{"type":"integer","description":"Negative scrolls down, positive scrolls up.","default":-720},"deltaX":{"type":"integer","description":"Horizontal wheel delta.","default":0}}}

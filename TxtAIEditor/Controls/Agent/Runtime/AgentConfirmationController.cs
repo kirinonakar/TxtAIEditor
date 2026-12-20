@@ -234,6 +234,22 @@ namespace TxtAIEditor.Controls
         private string? FolderButtonText(string? folder) => folder == null ? null : string.Format(
             _getString("AgentExternalReadAllowFolderFormat", "현재 세션에서 이 폴더와 하위 폴더 읽기 허용\n{0}"), folder);
 
+        public async Task<bool> ConfirmShellLaunchAsync(string target, string arguments, CancellationToken toolToken)
+        {
+            var context = _activeRunContextProvider();
+            var lease = AgentToolLeaseSuspension.Current;
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(
+                toolToken, context?.Cancellation?.Token ?? CancellationToken.None);
+            string details = string.IsNullOrEmpty(arguments) ? target : $"{target}\n{arguments}";
+            // Computer Use always requires a one-time decision, independent of PowerShell auto-approval.
+            return await _runOnUIThreadAsync(() => WaitForApprovalAsync(
+                () => _agentPane.ShowPowerShellConfirm(
+                    _getString("AgentShellLaunchTitle", "Computer Use에서 셸 실행을 허용할까요?"),
+                    _getString("AgentShellLaunchDescription", "아래 동작으로 셸이 열리거나 명령이 실행될 수 있습니다. 이번 동작만 승인합니다."),
+                    details, [], null, allowReview: false),
+                context?.SessionId, lifetime.Token, leaseSuspension: lease));
+        }
+
         public async Task<PowerShellApproval> ConfirmPowerShellAsync(string command, string workspaceRoot, CancellationToken toolToken)
         {
             var context = _activeRunContextProvider();

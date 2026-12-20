@@ -204,7 +204,7 @@ namespace TxtAIEditor.Controls
 
         public bool TryMapKey(string key, out ushort virtualKey)
         {
-            if (key.Length == 1 && char.IsLetterOrDigit(key[0]))
+            if (key.Length == 1 && char.IsAsciiLetterOrDigit(key[0]))
             {
                 virtualKey = char.ToUpperInvariant(key[0]);
                 return true;
@@ -229,6 +229,8 @@ namespace TxtAIEditor.Controls
                 "f5" => 0x74,
                 "f6" => 0x75,
                 "f11" => 0x7A,
+                "f12" => 0x7B,
+                "`" or "backtick" or "grave" => 0xC0,
                 _ => 0
             };
             return virtualKey != 0;
@@ -270,15 +272,28 @@ namespace TxtAIEditor.Controls
             SendVirtualKeyUp(modifier);
         }
 
-        public void SendKeyWithModifiers(ushort key, bool ctrl, bool alt, bool shift)
+        public static bool RequiresShortcutApproval(ushort key, bool ctrl, bool alt, bool shift, bool win, bool browser)
         {
-            if (ctrl) SendVirtualKeyDown(0x11);
-            if (alt) SendVirtualKeyDown(0x12);
-            if (shift) SendVirtualKeyDown(0x10);
-            SendVirtualKey(key);
-            if (shift) SendVirtualKeyUp(0x10);
-            if (alt) SendVirtualKeyUp(0x12);
-            if (ctrl) SendVirtualKeyUp(0x11);
+            // Windows launchers, registered shortcuts and integrated terminals.
+            return win || (ctrl && alt) || (alt && key is 0x20 or 0x7B) ||
+                (ctrl && key is 0x1B or 0xC0) ||
+                (!browser && ctrl && shift && key is 'T' or 'P' or 'C' or 'N');
+        }
+
+        public void SendKeyWithModifiers(ushort key, bool ctrl, bool alt, bool shift, bool win = false)
+        {
+            var inputs = new List<Input>(10);
+            if (win) inputs.Add(CreateKeyboardInput(0x5B, 0, 1)); // Extended left Windows key
+            if (ctrl) inputs.Add(CreateKeyboardInput(0x11, 0, 0));
+            if (alt) inputs.Add(CreateKeyboardInput(0x12, 0, 0));
+            if (shift) inputs.Add(CreateKeyboardInput(0x10, 0, 0));
+            inputs.Add(CreateKeyboardInput(key, 0, 0));
+            for (int i = inputs.Count - 1; i >= 0; i--)
+            {
+                var keyboard = inputs[i].Union.Keyboard;
+                inputs.Add(CreateKeyboardInput(keyboard.VirtualKey, 0, keyboard.Flags | KeyEventKeyUp));
+            }
+            SendInputs(inputs.ToArray());
         }
 
         public void SendVirtualKey(ushort key)

@@ -1222,6 +1222,11 @@ namespace TxtAIEditor.Controls
 
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            if ((pressEnter || submitRef.Length > 0 || text.Contains('\n') || text.Contains('\r')) &&
+                IsLaunchWindow(browserWindow))
+            {
+                await ConfirmKeyboardLaunchAsync(browserWindow, "type_text + Enter/Submit", text, cancellationToken);
+            }
             if (background && elementRef.Length > 0 && replace)
             {
                 Action? submit = submitRef.Length > 0 ? _accessibility.PrepareSubmitAction(submitRef, browserWindow) : null;
@@ -1380,10 +1385,39 @@ namespace TxtAIEditor.Controls
             }
         }
 
+        private static bool IsLaunchWindow(IntPtr window)
+        {
+            GetWindowThreadProcessId(window, out uint processId);
+            return TryGetProcessName(processId).ToLowerInvariant() is
+                "explorer" or "searchhost" or "searchapp" or "startmenuexperiencehost" or
+                "taskmgr" or "powertoys.powerlauncher" or "powertoys.commandpalette";
+        }
+
+        private async Task ConfirmKeyboardLaunchAsync(IntPtr window, string shortcut, string text, CancellationToken token)
+        {
+            EnsureComputerUseEnabled();
+            GetWindowThreadProcessId(window, out uint processId);
+            string target = $"{shortcut}\n{TryGetProcessName(processId)} — {SanitizeWindowTitle(GetWindowTitle(window))}";
+            bool approved = await _confirmShellLaunchAsync(target, text, token);
+            token.ThrowIfCancellationRequested();
+            if (!approved)
+            {
+                throw new InvalidOperationException("Keyboard launch declined. Do not retry or use another launch method.");
+            }
+            EnsureInteractionAllowed();
+            EnsureComputerUseEnabled();
+            GetWindowThreadProcessId(window, out uint currentId);
+            if (processId == 0 || currentId != processId || !IsWindowVisible(window))
+            {
+                throw new InvalidOperationException("The approved window is no longer available.");
+            }
+        }
+
         private async Task<string> PressKeyAsync(JsonElement arguments, CancellationToken cancellationToken)
         {
             EnsureInteractionAllowed();
-            string key = AgentToolHelpers.GetFirstStringArgument(arguments, "key").Trim();
+            string[] parts = AgentToolHelpers.GetFirstStringArgument(arguments, "key").Split('+', StringSplitOptions.TrimEntries);
+            string key = parts[^1];
             if (!TryMapKey(key, out ushort virtualKey))
             {
                 throw new InvalidOperationException($"Unsupported browser key: {key}");
@@ -1392,13 +1426,38 @@ namespace TxtAIEditor.Controls
             bool ctrl = AgentToolHelpers.GetBoolArgument(arguments, "ctrl", false);
             bool alt = AgentToolHelpers.GetBoolArgument(arguments, "alt", false);
             bool shift = AgentToolHelpers.GetBoolArgument(arguments, "shift", false);
+            bool win = AgentToolHelpers.GetBoolArgument(arguments, "win", false);
+            foreach (string modifier in parts[..^1])
+            {
+                switch (modifier.ToLowerInvariant())
+                {
+                    case "ctrl": case "control": ctrl = true; break;
+                    case "alt": alt = true; break;
+                    case "shift": shift = true; break;
+                    case "win": case "windows": case "meta": win = true; break;
+                    default: throw new InvalidOperationException($"Unsupported key modifier: {modifier}");
+                }
+            }
+            if (win && (ctrl || alt || shift || virtualKey is not ('R' or 'X' or 'S')))
+            {
+                throw new InvalidOperationException("Only Win+R, Win+X and Win+S are supported Windows shortcuts.");
+            }
             bool background = _settingsProvider().BrowserUseUiaDirectExecution;
-            if (background && (ctrl || alt || shift))
+            if (background && (ctrl || alt || shift || win))
             {
                 throw new InvalidOperationException("Background key input supports unmodified keys. Use a UIA ref for the corresponding command.");
             }
 
             IntPtr browserWindow = await EnsureBrowserWindowAsync(cancellationToken);
+            if (AgentWindowsInputService.RequiresShortcutApproval(virtualKey, ctrl, alt, shift, win, _controlledWindowIsBrowser) ||
+                (virtualKey == 0x0D && IsLaunchWindow(browserWindow)) ||
+                (!_controlledWindowIsBrowser && ctrl && virtualKey is 'T' or 'N' &&
+                    AgentWindowsApplicationResolver.RequiresShellApproval(TryGetProcessName(_controlledProcessId))))
+            {
+                string shortcut = (win ? "Win+" : "") + (ctrl ? "Ctrl+" : "") + (alt ? "Alt+" : "") +
+                    (shift ? "Shift+" : "") + (key.Length == 1 ? key.ToUpperInvariant() : key);
+                await ConfirmKeyboardLaunchAsync(browserWindow, shortcut, string.Empty, cancellationToken);
+            }
             if (background)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1407,7 +1466,8 @@ namespace TxtAIEditor.Controls
             }
 
             FocusBrowserWindow(browserWindow);
-            SendKeyWithModifiers(virtualKey, ctrl, alt, shift);
+            cancellationToken.ThrowIfCancellationRequested();
+            _inputService.SendKeyWithModifiers(virtualKey, ctrl, alt, shift, win);
             await Task.Delay(120, cancellationToken);
             return $"MCP tool result: Browser Use pressed {key}." +
                 BuildPostActionContext(browserWindow);

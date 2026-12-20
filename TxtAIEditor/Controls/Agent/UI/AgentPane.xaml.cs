@@ -1075,9 +1075,9 @@ private Style? _accentRunButtonStyle;
         }
 
         internal void ShowPowerShellConfirm(string header, string description, string command,
-            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? folderText)
+            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? folderText, bool allowReview = true)
         {
-            foreach (var panel in _approvalPanels) panel.ShowPowerShellConfirm(header, description, command, reasons, folderText);
+            foreach (var panel in _approvalPanels) panel.ShowPowerShellConfirm(header, description, command, reasons, folderText, allowReview);
             _reviewController.UpdateHostVisibility();
         }
 

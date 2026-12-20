@@ -49,6 +49,7 @@ namespace TxtAIEditor.Controls
             Action? beforeDialog,
             Action? afterDialog,
             AgentSkillController skillController,
+            Func<string, string, CancellationToken, Task<bool>> confirmShellLaunchAsync,
             Action<LlmMessageAttachment>? addImageAttachment = null,
             Func<Task<IReadOnlyList<AgentMcpSkillOption>>>? installedSkillsProvider = null)
         {
@@ -70,7 +71,7 @@ namespace TxtAIEditor.Controls
             _dialogService = new AgentMcpDialogService(agentPane, initializePickerWindow, getString, beforeDialog, afterDialog);
             _comfyUiTool = new AgentMcpComfyUiTool(workspaceRootProvider, () => settingsService.CurrentSettings, fileModifiedAsync);
             _browserUseTool = new AgentMcpBrowserUseTool(() => settingsService.CurrentSettings,
-                _dialogService.ConfirmShellLaunchAsync, addImageAttachment);
+                confirmShellLaunchAsync, addImageAttachment);
             _plugins = new AgentMcpPluginService(
                 _registry, _connections, _credentialStore, selections, _dialogService,
                 initializePickerWindow, showError, getString, SaveAsync, RebuildAliases, UpdateUI,
