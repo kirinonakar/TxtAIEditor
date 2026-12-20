@@ -263,9 +263,22 @@ namespace TxtAIEditor.Controls
             object automationObject = Activator.CreateInstance(Type.GetTypeFromCLSID(CUiAutomationClassId, throwOnError: true)!)
                 ?? throw new InvalidOperationException("Windows UI Automation could not be initialized.");
             var automation = (IUIAutomation)automationObject;
+            try
+            {
+                return ReadSnapshot(automation, window, maxNodes, query, role, cancellationToken);
+            }
+            finally
+            {
+                ReleaseComObject(automationObject);
+            }
+        }
+
+        private string ReadSnapshot(IUIAutomation automation, IntPtr window, int maxNodes, string? query,
+            string role, CancellationToken cancellationToken)
+        {
+            bool searching = query != null;
             IUIAutomationTreeWalker? walker = null;
             IUIAutomationElement? root = null;
-
             try
             {
                 ThrowIfFailed(automation.ElementFromHandle(window, out root));
@@ -291,19 +304,15 @@ namespace TxtAIEditor.Controls
                         try
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            if (++visited > 3_000)
+                            // Only the unfiltered snapshot has a traversal budget.
+                            if (!searching && ++visited > 3_000)
                             {
                                 truncated = true;
                                 break;
                             }
 
-                            if (!TryReadElement(item.Element, out ElementData data, searching))
-                            {
-                                continue;
-                            }
-
                             int childDepth = item.OutputDepth;
-                            if (ShouldInclude(data) && (query == null || MatchesSearch(data, query, role)))
+                            if (TryReadElement(item.Element, out ElementData data, query, role) && ShouldInclude(data))
                             {
                                 if (lines.Count >= maxNodes)
                                 {
@@ -320,11 +329,12 @@ namespace TxtAIEditor.Controls
                                 childDepth++;
                             }
 
-                            List<IUIAutomationElement> children = GetChildren(walker, item.Element);
+                            // A non-matching container can still contain matching descendants.
+                            List<IUIAutomationElement> children = GetChildren(walker, item.Element, cancellationToken);
                             for (int index = children.Count - 1; index >= 0; index--)
                             {
                                 IUIAutomationElement child = children[index];
-                                string segment = BuildSemanticSegment(child, index);
+                                string segment = searching ? index.ToString(CultureInfo.InvariantCulture) : BuildSemanticSegment(child, index);
                                 stack.Push(new SnapshotWorkItem(
                                     child,
                                     childDepth,
@@ -375,7 +385,6 @@ namespace TxtAIEditor.Controls
             {
                 ReleaseComObject(root);
                 ReleaseComObject(walker);
-                ReleaseComObject(automationObject);
             }
         }
 
@@ -391,23 +400,41 @@ namespace TxtAIEditor.Controls
             return elementRef;
         }
 
-        private static bool MatchesSearch(ElementData data, string query, string role) =>
-            (role.Length == 0 || data.Role.Equals(role, StringComparison.OrdinalIgnoreCase)) &&
-            (data.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-             data.Value.Contains(query, StringComparison.OrdinalIgnoreCase));
-
-        private static bool TryReadElement(IUIAutomationElement element, out ElementData data, bool fullText = false)
+        private static bool TryReadElement(IUIAutomationElement element, out ElementData data,
+            string? query = null, string role = "")
         {
             data = default;
             try
             {
                 ThrowIfFailed(element.GetCurrentControlType(out int controlType));
+                string actualRole = MapControlType(controlType);
+                if (role.Length > 0 && !actualRole.Equals(role, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                ThrowIfFailed(element.GetCurrentIsOffscreen(out int isOffscreen));
+                if (query != null && isOffscreen != 0)
+                {
+                    return false;
+                }
                 ThrowIfFailed(element.GetCurrentName(out string name));
-                ThrowIfFailed(element.GetCurrentAutomationId(out string automationId));
                 name ??= string.Empty;
+                string label = NormalizeText(name, truncate: query == null);
+                string value = string.Empty;
+                if (element.GetCurrentPropertyValue(UiaValueValuePropertyId, out object propertyValue) >= 0 &&
+                    propertyValue is string stringValue)
+                {
+                    value = NormalizeText(stringValue, truncate: query == null);
+                }
+                if (query != null && !label.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !value.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                ThrowIfFailed(element.GetCurrentAutomationId(out string automationId));
                 automationId ??= string.Empty;
                 ThrowIfFailed(element.GetCurrentIsEnabled(out int isEnabled));
-                ThrowIfFailed(element.GetCurrentIsOffscreen(out int isOffscreen));
                 ThrowIfFailed(element.GetCurrentIsKeyboardFocusable(out int isKeyboardFocusable));
                 ThrowIfFailed(element.GetCurrentBoundingRectangle(out NativeRect bounds));
                 ThrowIfFailed(element.GetCurrentProcessId(out int processId));
@@ -415,16 +442,9 @@ namespace TxtAIEditor.Controls
                     runtimeValue is int[] { Length: > 0 } runtimeIds
                     ? runtimeIds : [];
 
-                string value = string.Empty;
-                if (element.GetCurrentPropertyValue(UiaValueValuePropertyId, out object propertyValue) >= 0 &&
-                    propertyValue is string stringValue)
-                {
-                    value = NormalizeText(stringValue, truncate: !fullText);
-                }
-
                 data = new ElementData(
-                    MapControlType(controlType),
-                    NormalizeText(name, truncate: !fullText),
+                    actualRole,
+                    label,
                     NormalizeText(automationId),
                     value,
                     isEnabled != 0,
@@ -504,7 +524,8 @@ namespace TxtAIEditor.Controls
             return data.Role + ":" + identityText + "[" + siblingIndex.ToString(CultureInfo.InvariantCulture) + "]";
         }
 
-        private static List<IUIAutomationElement> GetChildren(IUIAutomationTreeWalker walker, IUIAutomationElement parent)
+        private static List<IUIAutomationElement> GetChildren(IUIAutomationTreeWalker walker, IUIAutomationElement parent,
+            CancellationToken cancellationToken = default)
         {
             var children = new List<IUIAutomationElement>();
             try
@@ -517,6 +538,7 @@ namespace TxtAIEditor.Controls
                 while (child != null)
                 {
                     children.Add(child);
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (walker.GetNextSiblingElement(child, out IUIAutomationElement? next) < 0)
                     {
                         break;
@@ -528,6 +550,14 @@ namespace TxtAIEditor.Controls
             catch (COMException)
             {
                 // Snapshots can still show the children already discovered.
+            }
+            catch (OperationCanceledException)
+            {
+                foreach (var pending in children)
+                {
+                    ReleaseComObject(pending);
+                }
+                throw;
             }
 
             return children;

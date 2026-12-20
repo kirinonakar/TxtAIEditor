@@ -36,7 +36,7 @@ namespace TxtAIEditor.Controls
                 CreateAlias("mcp_browser_use_snapshot", "snapshot", "Get the current accessibility tree and element refs. Request a screenshot only for visual context.", """
                 {"type":"object","properties":{"maxNodes":{"type":"integer","minimum":20,"maximum":500,"default":180},"includeScreenshot":{"type":"boolean","default":false}}}
                 """),
-                CreateAlias("mcp_browser_use_search_elements", "search_elements", "Search visible accessibility names and values by case-insensitive substring beyond the snapshot output limit. Optionally filter by exact role (e.g. hyperlink, button, edit). Returns fresh refs and replaces previous refs.", """
+                CreateAlias("mcp_browser_use_search_elements", "search_elements", "Search visible accessibility names and values by case-insensitive substring without a node scan limit. maxResults limits matches returned. Optionally filter by exact role (e.g. hyperlink, button, edit). Returns fresh refs and replaces previous refs.", """
                 {"type":"object","properties":{"query":{"type":"string","minLength":1},"role":{"type":"string"},"maxResults":{"type":"integer","minimum":1,"maximum":50,"default":20}},"required":["query"]}
                 """),
                 CreateAlias("mcp_browser_use_read_page", "read_page", "Read page text and title using UIA in background mode. Foreground mode also reads the URL.", """
