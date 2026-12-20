@@ -14,6 +14,7 @@ namespace TxtAIEditor.Controls
         public required string Kind { get; init; }
         public required int Start { get; init; }
         public required string Text { get; init; }
+        public int Parent { get; init; } = -1;
         public string? Name { get; init; }
         public string? Operator { get; init; }
         public string? Receiver { get; init; }
@@ -87,10 +88,31 @@ namespace TxtAIEditor.Controls
             $kinds = 'CommandAst','FileRedirectionAst','InvokeMemberExpressionAst','VariableExpressionAst',
                      'UsingStatementAst','FunctionDefinitionAst','TypeDefinitionAst','AssignmentStatementAst'
             while ($null -ne ($line = [Console]::ReadLine())) {
+                $tree = $line.StartsWith('tree:')
+                if ($tree) { $line = $line.Substring(5) }
                 $source = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($line))
                 $tokens = $errorsFound = $null
                 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errorsFound)
                 if ($errorsFound.Count) { [Console]::WriteLine('ERROR'); continue }
+                if ($tree) {
+                    if ($null -ne $ast.ScriptRequirements) { [Console]::WriteLine('ERROR'); continue }
+                    $indices = @{}
+                    $nodes = @(foreach ($a in $ast.FindAll({$true}, $true)) {
+                        $kind = $a.GetType().Name
+                        $parent = if ($null -eq $a.Parent) { -1 } else { $indices[$a.Parent] }
+                        $indices[$a] = $indices.Count
+                        $n = @{ Kind = $kind; Parent = $parent; Start = $a.Extent.StartOffset; Text = $a.Extent.Text }
+                        switch ($kind) {
+                            'CommandAst' { $n.Name = $a.GetCommandName(); $n.Operator = $a.InvocationOperator.ToString() }
+                            'CommandParameterAst' { $n.Name = $a.ParameterName }
+                            'StringConstantExpressionAst' { $n.Name = $a.Value }
+                            'VariableExpressionAst' { $n.Name = $a.VariablePath.UserPath; $n.Splatted = $a.Splatted }
+                            'AssignmentStatementAst' { $n.Operator = $a.Operator.ToString() }
+                            'BinaryExpressionAst' { $n.Operator = $a.Operator.ToString() }
+                        }
+                        $n
+                    })
+                } else {
                 $nodes = @(
                     if ($null -ne $ast.ScriptRequirements) {
                         foreach ($t in $tokens) {
@@ -99,6 +121,7 @@ namespace TxtAIEditor.Controls
                     }
                     foreach ($a in $ast.FindAll({param($item) $item.GetType().Name -in $kinds}, $true)) { Node $a }
                 )
+                }
                 $json = ConvertTo-Json -InputObject $nodes -Depth 12 -Compress
                 [Console]::WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)))
             }
@@ -149,10 +172,10 @@ namespace TxtAIEditor.Controls
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         }
 
-        internal static async Task<PowerShellNode[]?> ParseAsync(string command, CancellationToken cancellationToken)
+        internal static async Task<PowerShellNode[]?> ParseAsync(string command, CancellationToken cancellationToken, bool tree = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (InstalledPowerShellParser.TryParse(command, out var nodes)) return nodes;
+            if (InstalledPowerShellParser.TryParse(command, out var nodes, tree)) return nodes;
 
             await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -163,6 +186,7 @@ namespace TxtAIEditor.Controls
                 if (_host is { HasExited: true }) Stop();
                 var host = _host ??= Start();
                 string data = Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
+                if (tree) data = "tree:" + data;
                 await host.StandardInput.WriteLineAsync(data).WaitAsync(timeout.Token).ConfigureAwait(false);
                 string? result = await host.StandardOutput.ReadLineAsync().WaitAsync(timeout.Token).ConfigureAwait(false);
                 if (result == "ERROR") return null;

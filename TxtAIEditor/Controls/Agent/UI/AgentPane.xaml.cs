@@ -70,6 +70,8 @@ namespace TxtAIEditor.Controls
         private readonly AgentPaneMenuCoordinator _menuCoordinator;
         private readonly AgentPaneSessionMenuCoordinator _sessionMenuCoordinator;
         private readonly AgentPaneReviewController _reviewController;
+        private readonly AgentApprovalPanel[] _approvalPanels;
+        internal AgentApprovalPanel ChatApproval { get; } = new();
         private Func<string, string, string>? _getString;
         private string? _installedMcpToReveal;
         private string? _installedSkillToReveal;
@@ -153,19 +155,11 @@ namespace TxtAIEditor.Controls
                     OpenSessionSelected = SelectOpenSession,
                     OpenSessionClosed = id => OpenSessionClosed?.Invoke(this, id)
                 });
+            _approvalPanels = [PaneApproval, ChatApproval];
+            foreach (var panel in _approvalPanels) panel.Connect(this);
             _reviewController = new AgentPaneReviewController(
-                this,
                 AgentReviewPanelsHost,
-                AgentDiffConfirmPanel,
-                AgentDiffConfirmHeader,
-                AgentDiffConfirmDescription,
-                AgentPowerShellCommandPanel,
-                AgentPowerShellConfirmCommand,
-                AgentPowerShellCopyButton,
-                AgentPowerShellReviewButton,
-                AgentPowerShellReviewPanel,
-                AgentPowerShellReviewText,
-                AgentPowerShellReviewColumn,
+                PaneApproval,
                 AgentModifiedFilesPanel,
                 AgentModifiedFilesContent,
                 AgentModifiedFilesList,
@@ -400,17 +394,7 @@ namespace TxtAIEditor.Controls
             ToolTipService.SetToolTip(AgentSelectedPresetScrollRightButton, getString("AgentSelectedChipsScrollRightTooltip", "선택 칩 오른쪽으로 스크롤"));
             ToolTipService.SetToolTip(AgentSelectedPresetClearAllButton, getString("AgentSelectedChipsClearAllTooltip", "모든 선택 칩 삭제"));
 
-            AgentDiffCancelButton.Content = getString("AgentDiffCancelButton", "취소");
-            string powerShellCopyTooltip = getString("AgentPowerShellCopyTooltip", "명령 복사");
-            ToolTipService.SetToolTip(AgentPowerShellCopyButton, powerShellCopyTooltip);
-            AutomationProperties.SetName(AgentPowerShellCopyButton, powerShellCopyTooltip);
-            AgentPowerShellReviewButton.Content = getString("AgentPowerShellReviewButton", "리뷰");
-            if (AgentDiffConfirmPanel.Visibility != Visibility.Visible)
-            {
-                AgentDiffApproveButton.Content = getString("AgentDiffApplyButton", "승인");
-                AgentDiffConfirmHeader.Text = getString("AgentDiffConfirmHeaderDefault", "파일 변경 확인");
-                AgentDiffConfirmDescription.Text = getString("AgentDiffConfirmDescriptionDefault", "파일을 수정하시겠습니까?");
-            }
+            foreach (var panel in _approvalPanels) panel.Localize(getString);
             AgentModifiedFilesHeader.Text = getString("AgentModifiedFilesHeader", "변경됨 (클릭 시 비교)");
             AgentModifiedFilesDescription.Text = getString("AgentModifiedFilesDescription", "수정된 파일 목록입니다. 되돌리려면 우측 아이콘을 클릭하세요.");
             ToolTipService.SetToolTip(AgentModifiedFilesCloseButton, getString("AgentModifiedFilesCloseTooltip", "목록 닫기"));
@@ -903,12 +887,12 @@ private Style? _accentRunButtonStyle;
             RequestRunFromPrompt();
         }
 
-        private void OnDiffApproveClick(object sender, RoutedEventArgs e)
+        internal void OnDiffApproveClick(object sender, RoutedEventArgs e)
         {
             DiffApproved?.Invoke(sender, e);
         }
 
-        private void OnExternalFolderApproveClick(object sender, RoutedEventArgs e)
+        internal void OnExternalFolderApproveClick(object sender, RoutedEventArgs e)
         {
             ExternalFolderApproved?.Invoke(sender, e);
         }
@@ -918,14 +902,14 @@ private Style? _accentRunButtonStyle;
             ModelNameClick?.Invoke(sender, e);
         }
 
-        private void OnDiffCancelClick(object sender, RoutedEventArgs e)
+        internal void OnDiffCancelClick(object sender, RoutedEventArgs e)
         {
             DiffCancelled?.Invoke(sender, e);
         }
 
-        private void OnPowerShellCopyClick(object sender, RoutedEventArgs e)
+        internal void OnPowerShellCopyClick(object sender, RoutedEventArgs e)
         {
-            string command = _reviewController.PowerShellCommand;
+            string command = PaneApproval.PowerShellCommand;
             if (string.IsNullOrEmpty(command))
             {
                 return;
@@ -937,9 +921,9 @@ private Style? _accentRunButtonStyle;
             Clipboard.Flush();
         }
 
-        private void OnPowerShellReviewClick(object sender, RoutedEventArgs e)
+        internal void OnPowerShellReviewClick(object sender, RoutedEventArgs e)
         {
-            string command = _reviewController.PowerShellCommand;
+            string command = PaneApproval.PowerShellCommand;
             if (string.IsNullOrWhiteSpace(command))
             {
                 return;
@@ -1080,41 +1064,32 @@ private Style? _accentRunButtonStyle;
 
         public void ShowDiffConfirm(string header, string description)
         {
-            _reviewController.ShowDiffConfirm(header, description);
+            foreach (var panel in _approvalPanels) panel.ShowDiffConfirm(header, description);
+            _reviewController.UpdateHostVisibility();
         }
 
         internal void ShowExternalReadConfirm(string header, string description, string approveText, string? folderText)
         {
-            AgentDiffApproveButton.Content = approveText;
-            AgentDiffConfirmDescription.IsTextSelectionEnabled = true;
-            SetExternalFolderButton(folderText);
-            _reviewController.ShowDiffConfirm(header, description);
+            foreach (var panel in _approvalPanels) panel.ShowDiffConfirm(header, description, approveText, folderText);
+            _reviewController.UpdateHostVisibility();
         }
 
         internal void ShowPowerShellConfirm(string header, string description, string command,
             IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? folderText)
         {
-            SetExternalFolderButton(folderText);
-            _reviewController.ShowPowerShellConfirm(header, description, command, reasons);
-        }
-
-        private void SetExternalFolderButton(string? text)
-        {
-            AgentExternalFolderText.Text = text ?? string.Empty;
-            AgentExternalFolderButton.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var panel in _approvalPanels) panel.ShowPowerShellConfirm(header, description, command, reasons, folderText);
+            _reviewController.UpdateHostVisibility();
         }
 
         internal void ShowPowerShellReview(string? text, bool busy)
         {
-            _reviewController.ShowPowerShellReview(text, busy);
+            foreach (var panel in _approvalPanels) panel.ShowPowerShellReview(text, busy);
         }
 
         public void HideDiffConfirm()
         {
-            _reviewController.HideDiffConfirm();
-            SetExternalFolderButton(null);
-            AgentDiffApproveButton.Content = _getString?.Invoke("AgentDiffApplyButton", "승인") ?? "승인";
-            AgentDiffConfirmDescription.IsTextSelectionEnabled = false;
+            foreach (var panel in _approvalPanels) panel.HideDiffConfirm();
+            _reviewController.UpdateHostVisibility();
         }
 
         public void UpdateModifiedFiles(IReadOnlyList<AgentFileEditPreview> edits)

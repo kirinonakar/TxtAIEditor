@@ -43,7 +43,7 @@ namespace TxtAIEditor.Controls
 
         // False means the installed API is unavailable. A syntax error is a completed
         // parse with a null result and must still require manual approval.
-        internal static bool TryParse(string command, out PowerShellNode[]? nodes)
+        internal static bool TryParse(string command, out PowerShellNode[]? nodes, bool tree)
         {
             nodes = null;
             if (Volatile.Read(ref _incompatible) != 0) return false;
@@ -53,6 +53,11 @@ namespace TxtAIEditor.Controls
                 object?[] args = [command, null, null];
                 object script = api.ParseInput.Invoke(null, args)!;
                 if (((Array)args[2]!).Length != 0) return true;
+                if (tree)
+                {
+                    if (Read(script, "ScriptRequirements") == null) nodes = ProjectTree(script);
+                    return true;
+                }
                 var result = new List<PowerShellNode>();
                 if (Read(script, "ScriptRequirements") != null)
                 {
@@ -75,6 +80,35 @@ namespace TxtAIEditor.Controls
                 Interlocked.Exchange(ref _incompatible, 1);
                 return false;
             }
+        }
+
+        // Preserve parent links for scope and pipeline analysis, without recursively
+        // serializing nested scripts or duplicating the risk scanner's projections.
+        private static PowerShellNode[] ProjectTree(object script)
+        {
+            var result = new List<PowerShellNode>();
+            var indices = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+            Func<object, bool> all = _ => true;
+            foreach (object ast in (IEnumerable)script.GetType().GetMethod("FindAll")!.Invoke(script, [all, true])!)
+            {
+                var node = ProjectExtent(ast);
+                object? parent = Read(ast, "Parent");
+                indices.Add(ast, result.Count);
+                node = node with { Parent = parent == null ? -1 : indices[parent] };
+                result.Add(node.Kind switch
+                {
+                    "CommandAst" => node with
+                    {
+                        Name = (string?)ast.GetType().GetMethod("GetCommandName")!.Invoke(ast, null),
+                        Operator = Read(ast, "InvocationOperator").ToString()
+                    },
+                    "CommandParameterAst" => node with { Name = (string)Read(ast, "ParameterName") },
+                    "VariableExpressionAst" or "StringConstantExpressionAst" => Project(ast) with { Parent = node.Parent },
+                    "AssignmentStatementAst" or "BinaryExpressionAst" => node with { Operator = Read(ast, "Operator").ToString() },
+                    _ => node
+                });
+            }
+            return result.ToArray();
         }
 
         private static object Read(object source, string property) =>

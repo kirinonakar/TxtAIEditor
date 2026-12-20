@@ -214,7 +214,7 @@ namespace TxtAIEditor.Controls
             return await _runOnUIThreadAsync(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (_agentPane.XamlRoot == null)
+                if (_agentPane.XamlRoot == null && _agentPane.ChatApproval.XamlRoot == null)
                 {
                     return Task.FromResult(false);
                 }
@@ -258,15 +258,19 @@ namespace TxtAIEditor.Controls
             AgentPowerShellListing? listing = null;
             if (risks.Length == 0 && context?.ExternalReads is { } permissions)
             {
-                listing = AgentPowerShellListing.TryCreate(command, workspaceRoot);
-                if (listing != null)
-                    externalRead = new(listing.Folder, listing.Folder, permissions, RememberPath: false);
-                else if (AgentPowerShellSafety.ExternalReadPath(command, workspaceRoot, out var readNative) is { } readPath &&
+                if (AgentPowerShellSafety.ExternalReadPath(command, workspaceRoot, out var readNative) is { } readPath &&
                     AgentExternalReadPermissions.FolderFor(readPath) is { } folder)
                 {
                     externalRead = new(readPath, folder, permissions, RememberPath: false);
                     native = readNative;
                 }
+                else
+                {
+                    listing = await AgentPowerShellListing.TryCreateAsync(command, workspaceRoot, cancellationToken);
+                    if (listing != null)
+                        externalRead = new(listing.Folder, listing.Folder, permissions, RememberPath: false);
+                }
+                cancellationToken.ThrowIfCancellationRequested();
                 if (externalRead?.IsAllowed == true) return new(true, native, externalRead.Path, listing);
             }
 

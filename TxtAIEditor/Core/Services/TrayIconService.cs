@@ -11,6 +11,7 @@ namespace TxtAIEditor.Core.Services
     {
         private const uint TrayIconId = 1;
         private const uint TrayCallbackMessage = 0x8000 + 42;
+        private const uint ShowTrayMenuMessage = 0x8000 + 43;
         private const uint NifMessage = 0x00000001;
         private const uint NifIcon = 0x00000002;
         private const uint NifTip = 0x00000004;
@@ -60,6 +61,7 @@ namespace TxtAIEditor.Core.Services
         private Action? _populateNotesSubmenu;
         private TrayQuickNoteRows? _noteRows;
         private bool _usesVersion4;
+        private Point? _pendingMenuPosition;
         private bool _showingMenu;
         private bool _disposed;
 
@@ -206,6 +208,16 @@ namespace TxtAIEditor.Core.Services
                     Debug.WriteLine($"Failed to restore tray icon: {ex.Message}");
                 }
             }
+            else if (message == ShowTrayMenuMessage)
+            {
+                if (_pendingMenuPosition is Point position)
+                {
+                    _pendingMenuPosition = null;
+                    ShowContextMenu(position);
+                }
+
+                return IntPtr.Zero;
+            }
             else if (message == TrayCallbackMessage)
             {
                 uint notification = unchecked((ushort)lParam.ToInt64());
@@ -230,7 +242,16 @@ namespace TxtAIEditor.Core.Services
                         return IntPtr.Zero;
                     }
 
-                    ShowContextMenu(position);
+                    // Finish the shell callback before entering the modal menu loop.
+                    if (!_disposed && !_showingMenu && !_pendingMenuPosition.HasValue)
+                    {
+                        _pendingMenuPosition = position;
+                        if (!PostMessage(_trayWindowHandle, ShowTrayMenuMessage, IntPtr.Zero, IntPtr.Zero))
+                        {
+                            _pendingMenuPosition = null;
+                            ShowContextMenu(position);
+                        }
+                    }
                 }
 
                 return IntPtr.Zero;
@@ -282,7 +303,10 @@ namespace TxtAIEditor.Core.Services
                 AppendMenu(menu, MfString, OpenMenuCommand, _openText);
                 AppendMenu(menu, MfString, CloseMenuCommand, _closeText);
                 IntPtr previousForegroundWindow = GetForegroundWindow();
-                SetForegroundWindow(_trayWindowHandle);
+                if (!SetForegroundWindow(_trayWindowHandle))
+                {
+                    Debug.WriteLine("Failed to foreground the tray menu window.");
+                }
 
                 uint command;
                 try
@@ -301,6 +325,9 @@ namespace TxtAIEditor.Core.Services
                         return;
                     }
 
+                    // Queue the tray menu workaround before a command can pump more messages.
+                    PostMessage(_trayWindowHandle, WmNull, IntPtr.Zero, IntPtr.Zero);
+
                     // Activate the selected editor while the tray window still owns the foreground.
                     if (command == OpenMenuCommand)
                     {
@@ -318,7 +345,6 @@ namespace TxtAIEditor.Core.Services
                 {
                     if (!_disposed)
                     {
-                        PostMessage(_trayWindowHandle, WmNull, IntPtr.Zero, IntPtr.Zero);
                         if (GetForegroundWindow() == _trayWindowHandle &&
                             previousForegroundWindow != IntPtr.Zero &&
                             previousForegroundWindow != _trayWindowHandle)

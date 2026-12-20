@@ -47,6 +47,8 @@ namespace TxtAIEditor.Controls
         private OpenedTab? _lastDocument;
         private OpenedTab? _tab;
         private TabViewItem? _item;
+        private WebView2? _chatWebView;
+        private ScrollViewer? _approvalHost;
         private CoreWebView2? _readyWebView;
         private GeminiLiveTranscription? _voice;
         private string? _voiceRequestId;
@@ -160,7 +162,7 @@ namespace TxtAIEditor.Controls
                 {
                     if (_tab == tab && _navigation.GetActiveTab() == tab)
                     {
-                        (item.Content as WebView2)?.Focus(FocusState.Programmatic);
+                        _chatWebView?.Focus(FocusState.Programmatic);
                     }
                 });
             }
@@ -195,7 +197,24 @@ namespace TxtAIEditor.Controls
             var tabView = _navigation.GetCurrentActiveTabView();
             var tabHeader = new TabHeaderControl();
             tabHeader.Configure(tab, _getString("EncryptedTabTooltip", "암호화됨"));
-            var item = new TabViewItem { Header = tabHeader, Content = webView, Tag = tab.Id };
+            // Keep approvals native and outside the transcript's WebView message channel.
+            var content = new Grid();
+            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            content.Children.Add(webView);
+            _chatWebView = webView;
+            var approvals = new ScrollViewer
+            {
+                Content = _pane.ChatApproval,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+            content.SizeChanged += (_, args) => approvals.MaxHeight = args.NewSize.Height * 0.7;
+            Grid.SetRow(approvals, 1);
+            content.Children.Add(approvals);
+            _approvalHost = approvals;
+            var item = new TabViewItem { Header = tabHeader, Content = content, Tag = tab.Id };
             item.RightTapped += OnChatTabRightTapped;
             _tab = tab;
             _item = item;
@@ -290,7 +309,7 @@ namespace TxtAIEditor.Controls
 
         private bool HitTestAttachmentDrop(Windows.Foundation.Point point)
         {
-            if (_tab is null || _navigation.GetActiveTab() != _tab || _item?.Content is not WebView2 webView ||
+            if (_tab is null || _navigation.GetActiveTab() != _tab || _chatWebView is not { } webView ||
                 webView.XamlRoot is null || webView.ActualWidth <= 0 || webView.ActualHeight <= 0)
             {
                 return false;
@@ -750,7 +769,7 @@ namespace TxtAIEditor.Controls
 
         private void QueuePromptImeFocusHandoff(OpenedTab tab, CoreWebView2 core, int requestId)
         {
-            if (_pendingPromptImeFocusEntry is not { } focusEntry || _item?.Content is not WebView2 webView)
+            if (_pendingPromptImeFocusEntry is not { } focusEntry || _chatWebView is not { } webView)
             {
                 return;
             }
@@ -1372,6 +1391,9 @@ namespace TxtAIEditor.Controls
             CancelVoice();
             _refreshTimer.Stop();
             _workspace.AgentChatAttachmentDropHitTest = null;
+            if (_approvalHost != null) _approvalHost.Content = null;
+            _approvalHost = null;
+            _chatWebView = null;
             _tab = null;
             _item = null;
             _readyWebView = null;
