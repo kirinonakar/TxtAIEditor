@@ -45,14 +45,15 @@ namespace TxtAIEditor.Controls
             @"^(?:new|set|remove|enable|disable|start|stop|restart|register|unregister|add|update|clear|reset|suspend|resume)-(?:service|netfirewall\w*|netadapter\w*|netip\w*|scheduledtask\w*|mp\w*|localuser|localgroup\w*|psdrive|computer\w*|windowsoptionalfeature|partition|volume)$",
             RegexOptions.CultureInvariant);
 
-        internal static async Task<PowerShellRisk[]> FindRisksAsync(string command, string root, CancellationToken cancellationToken)
+        internal static async Task<PowerShellRisk[]> FindRisksAsync(string command, string root,
+            CancellationToken cancellationToken, bool reviewWorkspaceTmp)
         {
             var nodes = await AgentPowerShellParser.ParseAsync(command, cancellationToken).ConfigureAwait(false);
             var findings = new List<PowerShellRisk>();
             if (nodes == null) return Fallback(command, findings);
             try
             {
-                var methods = new AgentPowerShellMethods(root);
+                var methods = new AgentPowerShellMethods(root, reviewWorkspaceTmp);
                 foreach (var node in nodes)
                 {
                     switch (node.Kind)
@@ -62,7 +63,8 @@ namespace TxtAIEditor.Controls
                                 findings.Add(At(Execution, "#requires", node));
                             break;
                         case "CommandAst":
-                            if (CommandRisk(node, root) is { } risk)
+                            if (CommandRisk(node, root) is { } risk &&
+                                !(reviewWorkspaceTmp && risk.Kind == Delete && IsWorkspaceTmpCleanup(node, root)))
                                 findings.Add(risk.Highlights.Length > 0 ? risk : LocateCommand(node, risk));
                             break;
                         case "FileRedirectionAst":
@@ -177,6 +179,66 @@ namespace TxtAIEditor.Controls
 
         private static string Value(PowerShellNode element) =>
             element.Kind == "StringConstantExpressionAst" ? element.Name! : element.Text;
+
+        // Only relax mandatory confirmation. Deletions remain ineligible for the Safe fast path.
+        private static bool IsWorkspaceTmpCleanup(PowerShellNode call, string root)
+        {
+            if (call.Name?.ToLowerInvariant() is not ("remove-item" or "rm" or "rmdir" or "rmi" or "ri" or
+                "del" or "erase" or "rd" or "clear-content" or "clc" or "clear-item" or "cli")) return false;
+            PowerShellNode? target = null;
+            for (int i = 1; i < call.Elements.Length; i++)
+            {
+                var arg = call.Elements[i];
+                if (arg.Kind == "CommandParameterAst")
+                {
+                    switch (arg.Name?.ToLowerInvariant())
+                    {
+                        case "force" or "recurse" or "confirm":
+                            continue;
+                        case "erroraction":
+                            if (arg.Argument == null) i++;
+                            continue;
+                        case "path" or "literalpath":
+                            if (arg.Argument != null) arg = arg.Argument;
+                            else if (++i < call.Elements.Length) arg = call.Elements[i];
+                            else return false;
+                            break;
+                        default:
+                            return false;
+                    }
+                }
+                if (target != null) return false;
+                target = arg;
+            }
+            return target != null && IsWorkspaceTmp(target, root);
+        }
+
+        internal static bool IsWorkspaceTmp(PowerShellNode target, string root)
+        {
+            string path = Value(target);
+            if (target.Kind != "StringConstantExpressionAst")
+            {
+                var joined = Regex.Match(path,
+                    """(?i)\A\(\s*Join-Path\s+(?:-Path\s+)?(?:\$PWD|\.)\s+(?:-ChildPath\s+)?(?:'([^']+)'|"([^"]+)"|([\w.\\/-]+))\s*\)\z""");
+                if (!joined.Success) return false;
+                path = joined.Groups[1].Value + joined.Groups[2].Value + joined.Groups[3].Value;
+                if (Path.IsPathRooted(path)) return false;
+            }
+            path = path.Replace('/', '\\');
+            if (path.EndsWith(@"\*", StringComparison.Ordinal)) path = path[..^2];
+            if (path.Length == 0 || path.StartsWith('\\') || path.IndexOfAny(['*', '?', '[', ']', '$']) >= 0 ||
+                path.Split('\\').Contains("..") || !Path.IsPathFullyQualified(root)) return false;
+            try
+            {
+                string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path, root));
+                return AgentWorkspaceFileResolver.IsInsidePhysicalRoot(Path.Combine(root, "tmp"), full) &&
+                    AgentPowerShellSafety.IsLocalWorkspacePath(root, full, allowMissing: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                return false;
+            }
+        }
 
         internal static bool IsExternalWrite(PowerShellNode target, string root)
         {

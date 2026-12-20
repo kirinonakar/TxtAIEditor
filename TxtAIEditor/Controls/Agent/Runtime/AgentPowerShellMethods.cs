@@ -7,7 +7,7 @@ namespace TxtAIEditor.Controls
 {
     // A null result only removes mandatory high-risk confirmation. These calls still
     // go through ordinary approval. Nested commands and arguments are separate AST nodes.
-    internal sealed class AgentPowerShellMethods(string root)
+    internal sealed class AgentPowerShellMethods(string root, bool reviewWorkspaceTmp)
     {
         // Follow direct assignments so a network client's GetAsync can be distinguished
         // from a similarly named method on a local collection or cache.
@@ -40,6 +40,9 @@ namespace TxtAIEditor.Controls
 
             // Classify concrete effects, not unfamiliar types or method names. Nested
             // expressions are inspected independently, even for a routine outer call.
+            if (reviewWorkspaceTmp && call.Static && type is "io.file" or "io.directory" &&
+                method == "delete" && call.Elements.Length > 0 && AgentPowerShellRisk.IsWorkspaceTmp(call.Elements[0], root))
+                return null;
             if (method is "delete" or "deletefile" or "deletedirectory" or "deletesubkey" or "deletesubkeytree")
                 return Delete;
             if (method is "invoke" or "invokemember" or "invokecommand" or "invokescript" or "dynamicinvoke" or
