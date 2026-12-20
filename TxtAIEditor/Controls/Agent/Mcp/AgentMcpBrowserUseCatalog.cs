@@ -71,7 +71,7 @@ namespace TxtAIEditor.Controls
                 """),
                 CreateAlias("mcp_browser_use_type_text", "type_text",
                     settings.BrowserUseUiaDirectExecution
-                        ? "Fill a UIA field using its latest ref and replace=true. For web forms, provide submitRef for a visible submit button or suggestion link, or click its latest ref after filling the field."
+                        ? "Fill a UIA field using its latest ref and replace=true. For web forms, provide submitRef for a visible submit button or suggestion link, or click its latest ref after filling the field. Targets without a writable ValuePattern or native Edit control, such as Word document canvases, fall back to foreground keyboard injection."
                         : "Type Unicode into the control identified by ref, or into the focused control when ref is omitted.",
                     settings.BrowserUseUiaDirectExecution ? """
                     {"type":"object","properties":{"text":{"type":"string"},"ref":{"type":"string","description":"The current writable UIA field, required for browser form input."},"replace":{"type":"boolean","default":false,"description":"Set true to replace a UIA field value."},"submitRef":{"type":"string","description":"Optional current ref of a separate visible submit button or link. Requires ref and replace=true."},"pressEnter":{"type":"boolean","default":false,"description":"Requests Enter for native Edit controls. For a UIA field this fills the field and returns submit guidance unless submitRef is provided."}},"required":["text"]}

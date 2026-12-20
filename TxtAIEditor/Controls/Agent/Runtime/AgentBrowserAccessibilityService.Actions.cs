@@ -97,6 +97,26 @@ namespace TxtAIEditor.Controls
                 return handle;
             });
 
+        public (bool Focusable, bool HasFocus) ReadKeyboardFocusState(string elementRef, IntPtr window) =>
+            WithResolvedElement(elementRef, window, (element, data) =>
+            {
+                if (!data.IsKeyboardFocusable)
+                {
+                    return (Focusable: false, HasFocus: false);
+                }
+
+                try
+                {
+                    return element.GetCurrentHasKeyboardFocus(out int hasFocus) >= 0
+                        ? (Focusable: true, HasFocus: hasFocus != 0)
+                        : (Focusable: false, HasFocus: false);
+                }
+                catch (Exception ex) when (ex is COMException or InvalidComObjectException)
+                {
+                    return (Focusable: false, HasFocus: false);
+                }
+            });
+
         public bool TryScrollDirect(string elementRef, IntPtr window, int deltaX, int deltaY)
         {
             return WithResolvedElement(elementRef, window, (element, _) =>

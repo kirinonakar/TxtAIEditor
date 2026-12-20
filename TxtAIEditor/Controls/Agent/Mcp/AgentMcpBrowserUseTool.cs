@@ -673,11 +673,80 @@ namespace TxtAIEditor.Controls
 
             if (background)
             {
-                AgentWindowsBackgroundInput.Click(browserWindow, screenX, screenY, button, clickCount);
-                return await BuildBackgroundInputResultAsync($"queued {button} click at {targetDescription}", browserWindow, 350, cancellationToken);
+                string backgroundFailure = string.Empty;
+                bool canVerifyFocus = elementRef.Length > 0 && button == "left" && clickCount == 1;
+                (bool Focusable, bool HasFocus) focusBefore = default;
+                if (canVerifyFocus)
+                {
+                    focusBefore = TryReadKeyboardFocusState(elementRef, browserWindow);
+                }
+
+                try
+                {
+                    AgentWindowsBackgroundInput.Click(browserWindow, screenX, screenY, button, clickCount);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    backgroundFailure = ex.Message;
+                }
+
+                if (backgroundFailure.Length == 0)
+                {
+                    if (canVerifyFocus && focusBefore.Focusable && !focusBefore.HasFocus)
+                    {
+                        // Posted mouse messages are ignored by some targets, such as Word document canvases.
+                        // A focusable target that did not take keyboard focus counts as an ignored click.
+                        await Task.Delay(200, cancellationToken);
+                        backgroundFailure = TryReadKeyboardFocusState(elementRef, browserWindow).HasFocus
+                            ? string.Empty
+                            : $"the target reported no keyboard focus after the {button} click";
+                    }
+
+                    if (backgroundFailure.Length == 0)
+                    {
+                        return await BuildBackgroundInputResultAsync($"queued {button} click at {targetDescription}", browserWindow, 350, cancellationToken);
+                    }
+                }
+
+                return await ClickForegroundAsync(elementRef, coordinateSpace, button, clickCount, browserWindow, rect,
+                    screenX, screenY, targetDescription, "foreground_pointer_fallback",
+                    $"background input failed ({backgroundFailure}) The window was activated and the pointer click was sent with foreground SendInput.",
+                    cancellationToken);
             }
 
-            ActivatePointerWindow(browserWindow, foreground, _controlledProcessId);
+            return await ClickForegroundAsync(elementRef, coordinateSpace, button, clickCount, browserWindow, rect,
+                screenX, screenY, targetDescription, "foreground", null, cancellationToken);
+        }
+
+        private (bool Focusable, bool HasFocus) TryReadKeyboardFocusState(string elementRef, IntPtr window)
+        {
+            try
+            {
+                return _accessibility.ReadKeyboardFocusState(elementRef, window);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or COMException or InvalidComObjectException)
+            {
+                return (false, false);
+            }
+        }
+
+        private async Task<string> ClickForegroundAsync(
+            string elementRef,
+            string coordinateSpace,
+            string button,
+            int clickCount,
+            IntPtr browserWindow,
+            Rect rect,
+            int screenX,
+            int screenY,
+            string targetDescription,
+            string inputMode,
+            string? note,
+            CancellationToken cancellationToken)
+        {
+            int windowWidth = rect.Right - rect.Left;
+            int windowHeight = rect.Bottom - rect.Top;
+            ActivatePointerWindow(browserWindow, true, _controlledProcessId);
             if (elementRef.Length > 0)
             {
                 // Activating a window can move its controls; resolve again after activation.
@@ -702,9 +771,15 @@ namespace TxtAIEditor.Controls
             }
 
             await Task.Delay(350, cancellationToken);
-            string postActionContext = BuildPostActionContext(browserWindow);
+            var builder = new StringBuilder();
+            builder.Append($"MCP tool result: Browser Use clicked {button} at {targetDescription}, mapped to screen ({screenX}, {screenY}).\ninput_mode: {inputMode}");
+            if (!string.IsNullOrWhiteSpace(note))
+            {
+                builder.Append($"\nnote: {note}");
+            }
 
-            return $"MCP tool result: Browser Use clicked {button} at {targetDescription}, mapped to screen ({screenX}, {screenY}).\ninput_mode: foreground" + postActionContext;
+            builder.Append(BuildPostActionContext(browserWindow));
+            return builder.ToString();
         }
 
         private async Task<string> DragAsync(JsonElement arguments, CancellationToken cancellationToken)
@@ -1160,24 +1235,68 @@ namespace TxtAIEditor.Controls
             {
                 IntPtr target = elementRef.Length > 0
                     ? _accessibility.ResolveNativeHandle(elementRef, browserWindow)
-                    : AgentWindowsBackgroundInput.GetFocusedControl(browserWindow);
-                if (target == IntPtr.Zero)
+                    : TryGetFocusedControl(browserWindow);
+                string backgroundError = target == IntPtr.Zero
+                    ? replace
+                        ? "This field exposes neither writable UIA ValuePattern nor native Edit input."
+                        : "This field has no native Edit control for caret-based typing."
+                    : string.Empty;
+                if (target != IntPtr.Zero)
                 {
-                    throw new InvalidOperationException(replace
-                        ? "This field exposes neither writable UIA ValuePattern nor native Edit input. Inspect the latest snapshot for a writable field ref."
-                        : "This field has no native Edit control for caret-based typing. Use replace=true with its writable UIA ref to set the field value.");
+                    try
+                    {
+                        AgentWindowsBackgroundInput.TypeText(browserWindow, target, text, replace, pressEnter);
+                        return await BuildBackgroundInputResultAsync($"sent {text.Length:N0} text characters to a native Edit control", browserWindow, 150, cancellationToken);
+                    }
+                    catch (InvalidOperationException ex) when (!text.Contains('\0'))
+                    {
+                        // TypeText validates the target before it queues any message,
+                        // so a rejected target has not received input yet.
+                        backgroundError = ex.Message;
+                    }
                 }
 
-                AgentWindowsBackgroundInput.TypeText(browserWindow, target, text, replace, pressEnter);
-                return await BuildBackgroundInputResultAsync($"sent {text.Length:N0} text characters to a native Edit control", browserWindow, 150, cancellationToken);
+                // Word document canvases and similar custom controls expose neither a writable
+                // UIA ValuePattern nor a native Edit control, and they ignore posted window messages.
+                // Activate the window and inject real keyboard input instead of failing the call.
+                return await TypeTextForegroundAsync(text, elementRef, replace, pressEnter, browserWindow,
+                    "foreground_keyboard_fallback",
+                    $"background input was unavailable ({backgroundError}) The target window was activated and text was injected with foreground SendInput.",
+                    cancellationToken);
             }
 
+            return await TypeTextForegroundAsync(text, elementRef, replace, pressEnter, browserWindow,
+                "foreground", null, cancellationToken);
+        }
+
+        private static IntPtr TryGetFocusedControl(IntPtr window)
+        {
+            try
+            {
+                return AgentWindowsBackgroundInput.GetFocusedControl(window);
+            }
+            catch (InvalidOperationException)
+            {
+                return IntPtr.Zero;
+            }
+        }
+
+        private async Task<string> TypeTextForegroundAsync(
+            string text,
+            string elementRef,
+            bool replace,
+            bool pressEnter,
+            IntPtr browserWindow,
+            string inputMode,
+            string? note,
+            CancellationToken cancellationToken)
+        {
             // An explicit ref must target that field even when ValuePattern is absent.
             if (elementRef.Length > 0)
             {
                 _accessibility.ResolveRef(elementRef, browserWindow);
 
-                FocusBrowserWindow(browserWindow);
+                _inputService.FocusWindow(browserWindow);
                 if (GetForegroundWindow() != browserWindow)
                 {
                     throw new InvalidOperationException("The text target could not be activated and revalidated. No text was sent.");
@@ -1190,7 +1309,8 @@ namespace TxtAIEditor.Controls
                 await Task.Delay(80, cancellationToken);
             }
 
-            FocusBrowserWindow(browserWindow);
+            // FocusBrowserWindow rejects background mode, so activate the window directly here.
+            _inputService.FocusWindow(browserWindow);
             if (GetForegroundWindow() != browserWindow)
             {
                 throw new InvalidOperationException("The text target window was not activated. No text was sent.");
@@ -1208,8 +1328,15 @@ namespace TxtAIEditor.Controls
             }
 
             await Task.Delay(150, cancellationToken);
-            return $"MCP tool result: Browser Use typed {text.Length:N0} characters.\ninput_mode: foreground" +
-                BuildPostActionContext(browserWindow);
+            var builder = new StringBuilder();
+            builder.Append($"MCP tool result: Browser Use typed {text.Length:N0} characters.\ninput_mode: {inputMode}");
+            if (!string.IsNullOrWhiteSpace(note))
+            {
+                builder.Append($"\nnote: {note} Inspect the result before retrying.");
+            }
+
+            builder.Append(BuildPostActionContext(browserWindow));
+            return builder.ToString();
         }
 
         private static (bool Dispatched, string Details) CompleteBackgroundTextSubmission(bool valueVerified, bool pressEnter, Action? submit)
