@@ -32,6 +32,58 @@ namespace TxtAIEditor.Controls
             AgentPowerShellReviewButton.Click += owner.OnPowerShellReviewClick;
         }
 
+        // Only the chat instance adopts the composer's palette and rounded controls.
+        internal void ApplyChatAppearance(bool dark, bool custom, uint accent, uint onAccent)
+        {
+            RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+            SolidColorBrush BrushFor(uint rgb, double tint = 0)
+            {
+                byte Channel(int shift)
+                {
+                    double channel = (rgb >> shift) & 255;
+                    return (byte)Math.Round(channel + (((accent >> shift) & 255) - channel) * tint);
+                }
+                return new SolidColorBrush(Windows.UI.Color.FromArgb(255, Channel(16), Channel(8), Channel(0)));
+            }
+
+            var card = dark ? BrushFor(custom ? 0x23272au : 0x262d30u, custom ? .05 : 0) :
+                BrushFor(0xffffff, custom ? .01 : 0);
+            var line = dark ? BrushFor(custom ? 0x363b3eu : 0x3b4a4fu, custom ? .09 : 0) :
+                BrushFor(custom ? 0xdde3e5u : 0xd7e1e3u, custom ? .08 : 0);
+            var code = dark ? BrushFor(custom ? 0x121517u : 0x14191cu, custom ? .03 : 0) :
+                BrushFor(custom ? 0xeef2f3u : 0xedf1f3u, custom ? .03 : 0);
+            var text = BrushFor(dark ? 0xedf3f4u : 0x202628u);
+            ApprovalCard.Background = card;
+            ApprovalCard.BorderBrush = line;
+            ApprovalCard.CornerRadius = new CornerRadius(17);
+            ApprovalCard.Padding = new Thickness(14, 12, 14, 12);
+            AgentDiffConfirmHeader.Foreground = text;
+            AgentDiffConfirmHeader.FontSize = 14;
+            AgentDiffConfirmHeader.TextWrapping = TextWrapping.Wrap;
+            AgentDiffConfirmDescription.Foreground = BrushFor(dark ? 0xaab9bdu : 0x55666bu);
+            AgentDiffConfirmDescription.FontSize = 13;
+            AgentPowerShellConfirmCommand.Foreground = AgentPowerShellReviewText.Foreground = text;
+            AgentPowerShellConfirmCommand.FontSize = AgentPowerShellReviewText.FontSize = 12;
+            foreach (var box in new[] { AgentPowerShellCommandPanel, AgentPowerShellReviewPanel })
+            {
+                box.CornerRadius = new CornerRadius(10);
+                box.Background = code;
+                box.BorderBrush = line;
+                box.Padding = new Thickness(10, 7, 10, 7);
+            }
+            foreach (var button in new[] { AgentDiffApproveButton, AgentPowerShellReviewButton, AgentDiffCancelButton, AgentExternalFolderButton })
+            {
+                button.CornerRadius = new CornerRadius(10);
+                button.FontSize = 13;
+                button.MinHeight = 35;
+                button.Height = double.NaN;
+                button.Background = button == AgentDiffApproveButton ? BrushFor(accent) : code;
+                button.Foreground = button == AgentDiffApproveButton ? BrushFor(onAccent) : text;
+                button.BorderThickness = new Thickness(0);
+            }
+            AgentExternalFolderText.FontSize = 12;
+        }
+
         internal void Localize(Func<string, string, string> getString)
         {
             _approveText = getString("AgentDiffApplyButton", "승인");

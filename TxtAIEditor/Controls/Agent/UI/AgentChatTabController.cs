@@ -48,7 +48,7 @@ namespace TxtAIEditor.Controls
         private OpenedTab? _tab;
         private TabViewItem? _item;
         private WebView2? _chatWebView;
-        private ScrollViewer? _approvalHost;
+        private AgentChatApprovalHost? _approvalHost;
         private CoreWebView2? _readyWebView;
         private GeminiLiveTranscription? _voice;
         private string? _voiceRequestId;
@@ -199,21 +199,13 @@ namespace TxtAIEditor.Controls
             tabHeader.Configure(tab, _getString("EncryptedTabTooltip", "암호화됨"));
             // Keep approvals native and outside the transcript's WebView message channel.
             var content = new Grid();
-            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             content.Children.Add(webView);
             _chatWebView = webView;
-            var approvals = new ScrollViewer
+            _approvalHost = new AgentChatApprovalHost(webView, _pane.ChatApproval, fraction =>
             {
-                Content = _pane.ChatApproval,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-            };
-            content.SizeChanged += (_, args) => approvals.MaxHeight = args.NewSize.Height * 0.7;
-            Grid.SetRow(approvals, 1);
-            content.Children.Add(approvals);
-            _approvalHost = approvals;
+                if (_tab == tab) Post(new { action = "approvalSpace", fraction });
+            });
+            content.Children.Add(_approvalHost.View);
             var item = new TabViewItem { Header = tabHeader, Content = content, Tag = tab.Id };
             item.RightTapped += OnChatTabRightTapped;
             _tab = tab;
@@ -489,6 +481,9 @@ namespace TxtAIEditor.Controls
                         Refresh();
                         _refreshTimer.Start();
                         ApplyDocumentZoom(tab.Id, core);
+                        break;
+                    case "composerLayout":
+                        if (_readyWebView == core) _approvalHost?.Update(message);
                         break;
                     case "voiceStart":
                         if (ReadString(message, "requestId") is { Length: > 0 } voiceId &&
@@ -1391,7 +1386,7 @@ namespace TxtAIEditor.Controls
             CancelVoice();
             _refreshTimer.Stop();
             _workspace.AgentChatAttachmentDropHitTest = null;
-            if (_approvalHost != null) _approvalHost.Content = null;
+            _approvalHost?.Dispose();
             _approvalHost = null;
             _chatWebView = null;
             _tab = null;

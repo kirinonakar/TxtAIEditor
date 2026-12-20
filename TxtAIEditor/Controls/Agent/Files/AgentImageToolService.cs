@@ -76,7 +76,9 @@ namespace TxtAIEditor.Controls
                 _workspace.VerifyResolvedPath(fullPath);
                 LlmMessageAttachment attachment = await CreateImageAttachmentAsync(fullPath, mimeType, original);
                 string relativePath = _workspace.RelativePath(fullPath);
-                string resizedNote = original
+                string attachmentNote = mimeType == "image/avif"
+                    ? " The AVIF image was converted to JPEG for model input."
+                    : original
                     ? " The original image is attached without resizing or re-encoding."
                     : string.Equals(attachment.MimeType, mimeType, StringComparison.OrdinalIgnoreCase)
                         ? string.Empty
@@ -90,7 +92,7 @@ namespace TxtAIEditor.Controls
                         $"mime: {attachment.MimeType}\n" +
                         $"dimensions: {attachment.Width}x{attachment.Height}\n" +
                         $"estimated_tokens: {attachment.EstimatedTokens}\n" +
-                        $"The image is attached to the next model call for visual inspection.{resizedNote}"
+                        $"The image is attached to the next model call for visual inspection.{attachmentNote}"
                 };
             }
             catch (Exception ex)
@@ -114,16 +116,18 @@ namespace TxtAIEditor.Controls
             string outputMimeType = string.IsNullOrWhiteSpace(mimeType) ? "image/png" : mimeType;
             byte[] bytes;
 
-            bool shouldTranscode = !original && (
-                Math.Max(originalWidth, originalHeight) > MaxReadImageDimension ||
-                outputMimeType.Equals("image/bmp", StringComparison.OrdinalIgnoreCase) ||
-                outputMimeType.Equals("image/tiff", StringComparison.OrdinalIgnoreCase));
+            bool isAvif = mimeType == "image/avif";
+            bool shouldResize = !original && Math.Max(originalWidth, originalHeight) > MaxReadImageDimension;
+            bool shouldTranscode = isAvif || shouldResize || (!original && (mimeType is "image/bmp" or "image/tiff"));
 
             if (shouldTranscode)
             {
-                double scale = Math.Min(1.0, MaxReadImageDimension / (double)Math.Max(originalWidth, originalHeight));
-                outputWidth = Math.Max(1, (uint)Math.Round(originalWidth * scale));
-                outputHeight = Math.Max(1, (uint)Math.Round(originalHeight * scale));
+                if (shouldResize)
+                {
+                    double scale = MaxReadImageDimension / (double)Math.Max(originalWidth, originalHeight);
+                    outputWidth = Math.Max(1, (uint)Math.Round(originalWidth * scale));
+                    outputHeight = Math.Max(1, (uint)Math.Round(originalHeight * scale));
+                }
 
                 var transform = new BitmapTransform
                 {
@@ -162,7 +166,7 @@ namespace TxtAIEditor.Controls
 
             return new LlmMessageAttachment
             {
-                DisplayName = Path.GetFileName(fullPath),
+                DisplayName = isAvif ? Path.ChangeExtension(Path.GetFileName(fullPath), ".jpg") : Path.GetFileName(fullPath),
                 MimeType = outputMimeType,
                 Base64Data = Convert.ToBase64String(bytes),
                 Width = (int)outputWidth,

@@ -49,7 +49,7 @@ namespace TxtAIEditor.Core.Services.LLM
                 : "- run_rga(arguments, [timeoutMs]) for specialized document search.");
             builder.AppendLine("""
                 - read_file(path, [startLine], [lineCount]) uses 1-based lines. Read targeted ranges in large files and continue if relevant lines remain.
-                - read_image(path, [original]) accepts up to 25 MiB and proportionally scales down to a 2048 px longest side unless original is true. MCP image attachments retain original bytes and MIME type.
+                - read_image(path, [original]) accepts up to 25 MiB and proportionally scales down to a 2048 px longest side unless original is true. AVIF is always converted to JPEG. MCP image attachments retain original bytes and MIME type.
                 """);
             builder.AppendLine(BuildExtractDocumentToolLine());
             builder.AppendLine("""

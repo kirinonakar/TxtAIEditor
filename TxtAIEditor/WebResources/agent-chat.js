@@ -1932,7 +1932,10 @@ function update(message) {
     const nextAccent = typeof message.accent === 'string' ? message.accent : '';
     const accentChanged = accentColor !== nextAccent;
     if (accentChanged) accentColor = nextAccent;
-    if (accentChanged || appearanceChanged) applyAccent();
+    if (accentChanged || appearanceChanged) {
+        applyAccent();
+        queueApprovalLayout();
+    }
 
     const nextOutput = output.slice(0, message.offset) + message.text;
     if (message.prompts) promptRanges = message.prompts;
@@ -2107,6 +2110,10 @@ window.addEventListener('drop', event => {
 
 host.addEventListener('message', ({ data }) => {
     switch (data.action) {
+        case 'approvalSpace':
+            approvalFraction = Math.max(0, Math.min(1, Number(data.fraction) || 0));
+            reserveApprovalSpace();
+            break;
         case 'voiceListening':
             if (voice && voice.requestId === data.requestId && !voice.finishing) showVoiceStatus(voiceListeningLabel(), true);
             break;
@@ -2324,6 +2331,61 @@ host.postMessage({ action: 'ready' });
 // follow CSS zoom the grid is sized explicitly in layout pixels to avoid clipping.
 let chatZoom = 1;
 
+// The approval controls live in WinUI. Share only the composer's layout and
+// appearance, in viewport fractions so XAML and the page can use different scales.
+let approvalFraction = 0;
+let approvalFrame = 0;
+let lastApprovalLayout = '';
+
+function reserveApprovalSpace() {
+    const space = Math.ceil(approvalFraction * window.innerHeight / chatZoom) + (approvalFraction ? 16 : 0);
+    const value = space + 'px';
+    if (history.style.getPropertyValue('--approval-space') === value) return;
+    history.style.setProperty('--approval-space', value);
+    scrollToEnd();
+}
+
+function queueApprovalLayout() {
+    if (approvalFrame) return;
+    approvalFrame = requestAnimationFrame(() => {
+        approvalFrame = 0;
+        const { innerWidth: vw, innerHeight: vh } = window;
+        if (!vw || !vh) return;
+        const rect = composer.getBoundingClientRect();
+        const column = history.getBoundingClientRect();
+        const fallbackWidth = Math.min(740 * chatZoom, Math.max(0, column.width - 28 * chatZoom));
+        const width = rect.width || fallbackWidth;
+        if (!width) return;
+        const left = rect.width ? rect.left : column.left + (column.width - width) / 2;
+        const top = rect.height ? rect.top : vh - 16 * chatZoom;
+        const root = document.documentElement;
+        const style = getComputedStyle(root);
+        const layout = {
+            action: 'composerLayout', left: left / vw, width: width / vw, top: top / vh,
+            menuOpen: !composerMenu.hidden || !llmMenu.hidden || !slashPalette.hidden,
+            dark: root.dataset.theme === 'dark', custom: root.dataset.accent === 'custom',
+            accent: style.getPropertyValue('--accent').trim(),
+            onAccent: style.getPropertyValue('--on-accent').trim()
+        };
+        const signature = JSON.stringify(layout);
+        if (signature !== lastApprovalLayout) {
+            lastApprovalLayout = signature;
+            host.postMessage(layout);
+        }
+        reserveApprovalSpace();
+    });
+}
+
+const approvalLayoutObserver = new ResizeObserver(queueApprovalLayout);
+approvalLayoutObserver.observe(composer);
+approvalLayoutObserver.observe(history);
+const approvalMenuObserver = new MutationObserver(queueApprovalLayout);
+for (const menu of [composerMenu, llmMenu, slashPalette]) {
+    approvalMenuObserver.observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+}
+window.addEventListener('resize', queueApprovalLayout);
+queueApprovalLayout();
+
 function syncChatZoomSize() {
     if (Math.abs(chatZoom - 1) < 0.001) {
         return;
@@ -2339,6 +2401,7 @@ window.__txtaiApplyDocumentZoom = function (factor) {
     const applied = Math.min(3, Math.max(0.5, next));
     if (Math.abs(applied - chatZoom) < 0.001) return;
     chatZoom = applied;
+    queueApprovalLayout();
     if (Math.abs(applied - 1) < 0.001) {
         document.documentElement.style.removeProperty('zoom');
         document.body.style.removeProperty('width');

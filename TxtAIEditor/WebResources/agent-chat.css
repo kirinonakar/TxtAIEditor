@@ -66,6 +66,7 @@ body {
 
 #history {
     grid-area: 1 / 1;
+    margin-bottom: var(--approval-space, 0px);
     overflow: auto;
     overscroll-behavior: contain;
     overflow-anchor: none;

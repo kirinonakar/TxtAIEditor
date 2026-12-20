@@ -23,7 +23,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Border
+    <Border x:Name="ApprovalCard"
             Background="{ThemeResource ToolbarBackgroundBrush}"
             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
             BorderThickness="1"

@@ -160,7 +160,7 @@ namespace TxtAIEditor.Controls
                         properties = new
                         {
                             path = new { type = "string", description = "Image path. Reads outside the workspace require approval unless the image is attached." },
-                            original = new { type = "boolean", description = "Keep original bytes. Default false." }
+                            original = new { type = "boolean", description = "Keep original bytes except for AVIF, which is always converted to JPEG at original dimensions when true. Default false." }
                         },
                         required = new[] { "path" }
                     }
