@@ -929,7 +929,7 @@ namespace TxtAIEditor.Core.Services
             // Keep the hash for actions, but do not include it in the sidebar display text.
             int safeMaxCount = Math.Max(1, maxCount);
             int safeSkipCount = Math.Max(0, skipCount);
-            string output = await RunGitCommandAsync(repoPath, $"log --graph --all --decorate=short --pretty=format:\"%H%x1f%d%x1f%s%x1f%cd\" --date=format:\"%Y-%m-%d %H:%M\" --skip={safeSkipCount} -n {safeMaxCount}");
+            string output = await RunGitCommandAsync(repoPath, $"log --graph --all --decorate=short --pretty=format:\"%x1f%H%x1f%d%x1f%s%x1f%cd\" --date=format:\"%Y-%m-%d %H:%M\" --skip={safeSkipCount} -n {safeMaxCount}");
             if (string.IsNullOrEmpty(output) || output.StartsWith("fatal:", StringComparison.OrdinalIgnoreCase))
                 return Array.Empty<GitHistoryItem>();
 
@@ -938,8 +938,8 @@ namespace TxtAIEditor.Core.Services
                 .Select(ParseHistoryLine)
                 .Where(item => !string.IsNullOrWhiteSpace(item.DisplayText))
                 .ToArray();
-            var unpushedHashes = await GetUnpushedCommitShortHashesAsync(repoPath, safeSkipCount + safeMaxCount);
-            var remoteOnlyHashes = await GetRemoteOnlyCommitShortHashesAsync(repoPath, safeSkipCount + safeMaxCount);
+            var unpushedHashes = await GetUnpushedCommitHashesAsync(repoPath, safeSkipCount + safeMaxCount);
+            var remoteOnlyHashes = await GetRemoteOnlyCommitHashesAsync(repoPath, safeSkipCount + safeMaxCount);
             if (unpushedHashes.Count == 0 && remoteOnlyHashes.Count == 0)
             {
                 return historyItems;
@@ -952,17 +952,19 @@ namespace TxtAIEditor.Core.Services
 
         private static GitHistoryItem ParseHistoryLine(string line)
         {
-            int separatorIndex = line.IndexOf('\u001f');
+            int graphEnd = line.IndexOf('\u001f');
+            int separatorIndex = graphEnd < 0 ? -1 : line.IndexOf('\u001f', graphEnd + 1);
             if (separatorIndex < 0)
             {
                 return new GitHistoryItem { DisplayText = line };
             }
 
-            string hashSegment = line.Substring(0, separatorIndex);
-            string commitHash = FindFullCommitHash(hashSegment);
-            string graphPrefix = string.IsNullOrEmpty(commitHash)
-                ? hashSegment
-                : hashSegment.Replace(commitHash, string.Empty, StringComparison.Ordinal).TrimEnd();
+            string graphPrefix = line[..graphEnd].TrimEnd();
+            string commitHash = line[(graphEnd + 1)..separatorIndex];
+            if (commitHash.Length is not (40 or 64) || !commitHash.All(char.IsAsciiHexDigit))
+            {
+                commitHash = string.Empty;
+            }
             string[] fields = line.Substring(separatorIndex + 1).Split('\u001f');
             if (fields.Length >= 3)
             {
@@ -1036,22 +1038,7 @@ namespace TxtAIEditor.Core.Services
             return builder.ToString();
         }
 
-        private static string FindFullCommitHash(string value)
-        {
-            const int FullHashLength = 40;
-            for (int i = 0; i <= value.Length - FullHashLength; i++)
-            {
-                string candidate = value.Substring(i, FullHashLength);
-                if (candidate.All(IsHexCharacter))
-                {
-                    return candidate;
-                }
-            }
-
-            return string.Empty;
-        }
-
-        private async Task<HashSet<string>> GetUnpushedCommitShortHashesAsync(string repoPath, int maxCount)
+        private async Task<HashSet<string>> GetUnpushedCommitHashesAsync(string repoPath, int maxCount)
         {
             var hashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (!await HasRemoteAsync(repoPath))
@@ -1088,7 +1075,7 @@ namespace TxtAIEditor.Core.Services
             return !string.IsNullOrWhiteSpace(output) && !output.StartsWith("fatal:", StringComparison.OrdinalIgnoreCase);
         }
 
-        private async Task<HashSet<string>> GetRemoteOnlyCommitShortHashesAsync(string repoPath, int maxCount)
+        private async Task<HashSet<string>> GetRemoteOnlyCommitHashesAsync(string repoPath, int maxCount)
         {
             var hashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (!await HasRemoteAsync(repoPath))
@@ -1136,13 +1123,9 @@ namespace TxtAIEditor.Core.Services
             HashSet<string> unpushedHashes,
             HashSet<string> remoteOnlyHashes)
         {
-            bool isUnpushed = unpushedHashes.Count > 0 &&
-                !string.IsNullOrEmpty(item.CommitHash) &&
-                unpushedHashes.Any(hash => item.CommitHash.StartsWith(hash, StringComparison.OrdinalIgnoreCase));
+            bool isUnpushed = unpushedHashes.Contains(item.CommitHash);
 
-            bool isRemoteOnly = (remoteOnlyHashes.Count > 0 &&
-                !string.IsNullOrEmpty(item.CommitHash) &&
-                remoteOnlyHashes.Any(hash => item.CommitHash.StartsWith(hash, StringComparison.OrdinalIgnoreCase))) ||
+            bool isRemoteOnly = remoteOnlyHashes.Contains(item.CommitHash) ||
                 (!string.IsNullOrEmpty(item.DecorationText) &&
                  (item.DecorationText.Contains("origin/main", StringComparison.OrdinalIgnoreCase) ||
                   item.DecorationText.Contains("origin/master", StringComparison.OrdinalIgnoreCase) ||
@@ -1225,11 +1208,6 @@ namespace TxtAIEditor.Core.Services
         private static bool IsGitGraphCharacter(char value)
         {
             return value is ' ' or '*' or '|' or '/' or '\\' or '_' or '-';
-        }
-
-        private static bool IsHexCharacter(char value)
-        {
-            return value is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F';
         }
 
         public async Task<bool> InitRepositoryAsync(string repoPath)
