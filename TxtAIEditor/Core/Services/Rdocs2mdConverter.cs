@@ -157,8 +157,11 @@ namespace TxtAIEditor.Core.Services
                 return false;
             }
 
+            // Older converters also write extracted images to the working directory.
+            var workingDirectory = Directory.CreateDirectory(Path.Combine(AppTemporaryFiles.Root, "rdocs2md"));
             var startInfo = new ProcessStartInfo(executablePath)
             {
+                WorkingDirectory = workingDirectory.FullName,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = outputPath == null,
@@ -166,11 +169,11 @@ namespace TxtAIEditor.Core.Services
                 StandardOutputEncoding = outputPath == null ? Encoding.UTF8 : null,
                 StandardErrorEncoding = Encoding.UTF8
             };
-            startInfo.ArgumentList.Add(filePath);
+            startInfo.ArgumentList.Add(Path.GetFullPath(filePath));
             if (outputPath != null)
             {
                 startInfo.ArgumentList.Add("-o");
-                startInfo.ArgumentList.Add(outputPath);
+                startInfo.ArgumentList.Add(Path.GetFullPath(outputPath));
             }
             else
             {
