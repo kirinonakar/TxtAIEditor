@@ -3,6 +3,9 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using TxtAIEditor.Core.Interfaces;
+using TxtAIEditor.Core.Models;
+using TxtAIEditor.Core.Services;
+using TxtAIEditor.Core.Services.LLM;
 
 namespace TxtAIEditor.Controls
 {
@@ -301,7 +304,7 @@ namespace TxtAIEditor.Controls
                 try
                 {
                     string response = await _llmService.ReviewPowerShellSafetyAsync(
-                        context?.LlmSettings ?? settings, command, workspaceRoot, timeout.Token).WaitAsync(timeout.Token);
+                        CreateAutoReviewSettings(settings), command, workspaceRoot, timeout.Token).WaitAsync(timeout.Token);
                     timeout.Token.ThrowIfCancellationRequested();
                     verdict = response.Trim();
                 }
@@ -368,6 +371,27 @@ namespace TxtAIEditor.Controls
             return new(confirmed, native, externalRead?.Path, listing);
         }
 
+        internal static EditorSettings CreateAutoReviewSettings(EditorSettings preferences)
+        {
+            var settings = AgentOpenSessionController.CloneSessionSettings(preferences);
+            settings.LlmThinkingLevel = LlmThinkingLevelMapper.Normalize(preferences.LlmAutoReviewThinkingLevel);
+            string provider = preferences.LlmAutoReviewProvider?.Trim() ?? string.Empty;
+            bool providerChanged = provider.Length > 0 && !provider.Equals(settings.LlmProvider, StringComparison.OrdinalIgnoreCase);
+            if (providerChanged)
+            {
+                settings.LlmProvider = provider;
+                settings.LlmEndpoint = SettingsLlmModelCatalog.GetDefaultEndpoint(provider, preferences.LlmEndpointCustom);
+                settings.LlmApiFormat = LlmRequestTuning.ApiFormatAuto;
+            }
+            string model = preferences.LlmAutoReviewModel?.Trim() ?? string.Empty;
+            if (model.Length == 0 && providerChanged)
+                model = SettingsLlmModelCatalog.GetModelForProviderChange(preferences, provider);
+            if (model.Length > 0 || providerChanged) settings.LlmModel = model;
+            if (providerChanged || !string.Equals(settings.LlmModel, preferences.LlmModel, StringComparison.OrdinalIgnoreCase))
+                settings.LlmMaxContextLength = LlmRequestTuning.MaxContextLengthAuto;
+            return settings;
+        }
+
         public async Task ReviewPowerShellAsync(string command)
         {
             if (string.IsNullOrWhiteSpace(command))
@@ -385,12 +409,8 @@ namespace TxtAIEditor.Controls
                 await RunOnUIThreadAsync(() => _agentPane.ShowPowerShellReview(
                     _getString("AgentPowerShellReviewPending", "리뷰 중..."), true));
 
-                string prompt = string.Format(
-                    _getString("AgentPowerShellReviewPromptFormat",
-                        "다음 PowerShell 명령이 무엇을 하는지, 어떤 위험성이 있는지 짧게 리뷰해 주세요.\n\n[PowerShell 명령]\n{0}"),
-                    command);
-                string review = await _llmService.CustomPromptAsync(
-                    prompt, string.Empty, string.Empty, null, cancellationToken);
+                string review = await _llmService.ReviewPowerShellAsync(
+                    CreateAutoReviewSettings(_settingsService.CurrentSettings), command, cancellationToken);
                 if (cancellationToken.IsCancellationRequested)
                 {
                     return;

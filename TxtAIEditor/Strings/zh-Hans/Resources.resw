@@ -743,6 +743,12 @@
   <data name="SettingsLlmSubagentModel" xml:space="preserve">
     <value>子代理模型</value>
   </data>
+  <data name="SettingsLlmAutoReview" xml:space="preserve">
+    <value>AI 自动审查</value>
+  </data>
+  <data name="SettingsLlmAutoReviewInherit" xml:space="preserve">
+    <value>与默认模型相同</value>
+  </data>
   <data name="SettingsLlmSubagentInherit" xml:space="preserve">
     <value>与协调代理相同</value>
   </data>
@@ -2930,12 +2936,6 @@
   </data>
   <data name="AgentPowerShellReviewFailedFormat" xml:space="preserve">
     <value>审查失败：{0}</value>
-  </data>
-  <data name="AgentPowerShellReviewPromptFormat" xml:space="preserve">
-    <value>请用不超过 3 条简短的项目符号，简要审查以下 PowerShell 命令的作用以及风险（删除、覆盖、网络传输、权限/系统更改等）。如果没有特别的风险，请写“无特别风险”。
-
-[PowerShell 命令]
-{0}</value>
   </data>
   <data name="AgentActivityPowerShellConfirmationPending" xml:space="preserve">
     <value>等待 PowerShell 执行批准</value>

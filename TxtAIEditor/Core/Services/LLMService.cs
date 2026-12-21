@@ -93,6 +93,11 @@ namespace TxtAIEditor.Core.Services
             return _textOperationService.ReviewPowerShellSafetyAsync(settings, command, workspaceRoot, cancellationToken);
         }
 
+        public Task<string> ReviewPowerShellAsync(EditorSettings settings, string command, CancellationToken cancellationToken)
+        {
+            return _textOperationService.ReviewPowerShellAsync(settings, command, cancellationToken);
+        }
+
         public Task<string> CustomPromptAsync(
             string prompt,
             string fileContext,

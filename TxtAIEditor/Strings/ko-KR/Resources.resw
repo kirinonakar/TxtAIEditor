@@ -743,6 +743,12 @@
   <data name="SettingsLlmSubagentModel" xml:space="preserve">
     <value>서브에이전트 모델</value>
   </data>
+  <data name="SettingsLlmAutoReview" xml:space="preserve">
+    <value>AI 자동리뷰</value>
+  </data>
+  <data name="SettingsLlmAutoReviewInherit" xml:space="preserve">
+    <value>기본 모델과 동일</value>
+  </data>
   <data name="SettingsLlmSubagentInherit" xml:space="preserve">
     <value>오케스트레이터와 동일</value>
   </data>
@@ -2930,12 +2936,6 @@
   </data>
   <data name="AgentPowerShellReviewFailedFormat" xml:space="preserve">
     <value>리뷰 실패: {0}</value>
-  </data>
-  <data name="AgentPowerShellReviewPromptFormat" xml:space="preserve">
-    <value>다음 PowerShell 명령이 무엇을 하는지, 어떤 위험성(삭제, 덮어쓰기, 네트워크 전송, 권한/시스템 변경 등)이 있는지 3줄 이내의 짧은 글머리표로 간략히 리뷰해 주세요. 위험 요소가 없으면 '특별한 위험 없음'이라고 적어 주세요.
-
-[PowerShell 명령]
-{0}</value>
   </data>
   <data name="AgentActivityPowerShellConfirmationPending" xml:space="preserve">
     <value>PowerShell 실행 승인 대기 중</value>

@@ -62,6 +62,10 @@ namespace TxtAIEditor.Core.Services
         private readonly ComboBox _subagentModelCombo;
         private readonly ComboBox _subagentThinkingLevelCombo;
         private readonly Button _subagentRefreshModelsButton;
+        private readonly ComboBox _autoReviewProviderCombo;
+        private readonly ComboBox _autoReviewModelCombo;
+        private readonly ComboBox _autoReviewThinkingLevelCombo;
+        private readonly Button _autoReviewRefreshModelsButton;
         private Task? _secretsLoadTask;
         private bool _secretsLoadRequested;
         private string _lastSelectedProviderName = string.Empty;
@@ -224,16 +228,24 @@ namespace TxtAIEditor.Core.Services
             };
             _subagentModelCombo.Loaded += (_, _) => SettingsDialogStyler.ApplyEditableComboBoxVisualStyles(_subagentModelCombo);
             _subagentThinkingLevelCombo = CreateThinkingLevelCombo(settings.LlmSubagentThinkingLevel, getString);
-            _subagentRefreshModelsButton = new Button
-            {
-                Content = new FontIcon { Glyph = "\uE72C", FontSize = 12 },
-                Width = 32,
-                Padding = new Thickness(0),
-                Tag = "IconOnlyButton"
-            };
-            ToolTipService.SetToolTip(_subagentRefreshModelsButton, getString("SettingsLlmLoadModels", "모델 목록 불러오기"));
-            AutomationProperties.SetName(_subagentRefreshModelsButton, getString("SettingsLlmLoadModels", "모델 목록 불러오기"));
+            _subagentRefreshModelsButton = CreateRefreshModelsButton();
             PopulateSubagentModels(settings.LlmSubagentModel ?? string.Empty);
+
+            _autoReviewProviderCombo = CreateProviderCombo(settings.LlmAutoReviewProvider);
+            _autoReviewProviderCombo.Items.Insert(0, getString("SettingsLlmAutoReviewInherit", "기본 모델과 동일"));
+            _autoReviewProviderCombo.SelectedIndex = string.IsNullOrWhiteSpace(settings.LlmAutoReviewProvider)
+                ? 0 : SettingsLlmModelCatalog.GetProviderIndex(settings.LlmAutoReviewProvider) + 1;
+            _autoReviewModelCombo = new ComboBox
+            {
+                PlaceholderText = getString("SettingsLlmSelectModel", "모델 선택"),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                IsEditable = true,
+                Tag = "LlmVisionFallbackModelCombo"
+            };
+            _autoReviewModelCombo.Loaded += (_, _) => SettingsDialogStyler.ApplyEditableComboBoxVisualStyles(_autoReviewModelCombo);
+            _autoReviewThinkingLevelCombo = CreateThinkingLevelCombo(settings.LlmAutoReviewThinkingLevel, getString);
+            _autoReviewRefreshModelsButton = CreateRefreshModelsButton();
+            PopulateAutoReviewModels(settings.LlmAutoReviewModel);
 
             PopulateModelChoices(GetSelectedProviderName(), settings.LlmModel);
             PopulateVisionFallbackModelChoices(
@@ -276,9 +288,7 @@ namespace TxtAIEditor.Core.Services
             {
                 settings.LlmEndpointCustom = settings.LlmEndpoint;
             }
-            string selectedModelText = _llmModelCombo.Text?.Trim() ?? string.Empty;
-            settings.LlmModel = !_llmModelCombo.IsEditable ? GetChatGptModelSlug(_llmModelCombo) :
-                (!string.IsNullOrEmpty(selectedModelText) ? selectedModelText : (_llmModelCombo.SelectedItem as string ?? settings.LlmModel)).Trim();
+            settings.LlmModel = GetModelValue(_llmModelCombo, settings.LlmModel);
             settings.LlmVisionFallbackProvider = GetSelectedVisionFallbackProviderName();
             string selectedVisionFallbackModelText = _visionFallbackModelCombo.Text?.Trim() ?? string.Empty;
             settings.LlmVisionFallbackModel = !_visionFallbackModelCombo.IsEditable ? GetChatGptModelSlug(_visionFallbackModelCombo) : (!string.IsNullOrEmpty(selectedVisionFallbackModelText)
@@ -303,6 +313,11 @@ namespace TxtAIEditor.Core.Services
             settings.LlmSubagentProvider = _subagentProviderCombo.SelectedIndex == 0 ? string.Empty : GetEffectiveSubagentProvider();
             settings.LlmSubagentModel = !_subagentModelCombo.IsEditable ? GetChatGptModelSlug(_subagentModelCombo) : _subagentModelCombo.Text?.Trim() ?? string.Empty;
             settings.LlmSubagentThinkingLevel = GetThinkingLevel(_subagentThinkingLevelCombo);
+            settings.LlmAutoReviewProvider = InheritReviewProvider ? string.Empty : GetEffectiveAutoReviewProvider();
+            string reviewModel = GetModelValue(_autoReviewModelCombo, string.Empty);
+            settings.LlmAutoReviewModel = InheritReviewProvider && reviewModel == _autoReviewModelCombo.PlaceholderText
+                ? string.Empty : reviewModel;
+            settings.LlmAutoReviewThinkingLevel = GetThinkingLevel(_autoReviewThinkingLevelCombo);
             settings.ShowCodexUsageInStatusBar = _statusBarUsageCheck.IsChecked == true;
             settings.LlmThinkingLevel = GetThinkingLevel(_llmThinkingLevelCombo);
             settings.LlmApiFormat = _llmApiFormatCombo.SelectedIndex switch
@@ -396,6 +411,7 @@ namespace TxtAIEditor.Core.Services
             section.Children.Add(CreateMainServiceCard());
             section.Children.Add(CreateVisionFallbackCard());
             section.Children.Add(CreateSubagentCard());
+            section.Children.Add(CreateAutoReviewCard());
             section.Children.Add(CreateAgentPermissionsCard());
             section.Children.Add(CreateTranslationCard());
             section.Children.Add(CreateWebSearchCard());
@@ -496,6 +512,33 @@ namespace TxtAIEditor.Core.Services
             content.Children.Add(_subagentThinkingLevelCombo);
             content.Children.Add(_maxSubagentsBox);
             return CreateCard(_getString("AgentUseSubagents", "서브에이전트"), content, "\uE716");
+        }
+
+        private Border CreateAutoReviewCard()
+        {
+            var content = new StackPanel { Spacing = 6 };
+            SettingsDialogUi.AddLabel(content, _getString("SettingsLlmProvider", "LLM 공급자"));
+            content.Children.Add(_autoReviewProviderCombo);
+            SettingsDialogUi.AddLabel(content, _getString("SettingsLlmModel", "LLM 모델명"));
+            content.Children.Add(CreateSecondaryModelPicker(_autoReviewModelCombo, _autoReviewRefreshModelsButton));
+            SettingsDialogUi.AddLabel(content, _getString("SettingsLlmThinkingLevel", "Thinking Level"));
+            content.Children.Add(_autoReviewThinkingLevelCombo);
+            return CreateCard(_getString("SettingsLlmAutoReview", "AI 자동리뷰"), content, "\uE9D5");
+        }
+
+        private Button CreateRefreshModelsButton()
+        {
+            var button = new Button
+            {
+                Content = new FontIcon { Glyph = "\uE72C", FontSize = 12 },
+                Width = 32,
+                Padding = new Thickness(0),
+                Tag = "IconOnlyButton"
+            };
+            string label = _getString("SettingsLlmLoadModels", "모델 목록 불러오기");
+            ToolTipService.SetToolTip(button, label);
+            AutomationProperties.SetName(button, label);
+            return button;
         }
 
         private static Grid CreateSecondaryModelPicker(ComboBox modelCombo, Button refreshButton)
@@ -651,6 +694,10 @@ namespace TxtAIEditor.Core.Services
                 {
                     PopulateSubagentModels(string.Empty);
                 }
+                if (InheritReviewProvider)
+                {
+                    PopulateAutoReviewModels(string.Empty);
+                }
 
                 if (UpdateChatGptVisibility()) await LoadChatGptAccountAsync();
                 if (OpenAIChatGptOAuth.IsProvider(provider)) return;
@@ -691,6 +738,14 @@ namespace TxtAIEditor.Core.Services
             _subagentRefreshModelsButton.Click += async (_, _) => await RefreshSecondaryModelsAsync(
                 GetEffectiveSubagentProvider, _subagentModelCombo, _subagentRefreshModelsButton,
                 preserveSelection: true);
+            _autoReviewProviderCombo.SelectionChanged += async (_, _) =>
+            {
+                PopulateAutoReviewModels(string.Empty);
+                if (UpdateChatGptVisibility() && OpenAIChatGptOAuth.IsProvider(GetEffectiveAutoReviewProvider()))
+                    await LoadChatGptAccountAsync();
+            };
+            _autoReviewRefreshModelsButton.Click += async (_, _) => await RefreshSecondaryModelsAsync(
+                GetEffectiveAutoReviewProvider, _autoReviewModelCombo, _autoReviewRefreshModelsButton, preserveSelection: true);
             _tokenUsageStatsButton.Click += (_, __) => OpenTokenUsageStatsInEditor();
             _tokenUsageHtmlButton.Click += (_, __) => OpenTokenUsageStatsHtmlInEditor();
             _tokenUsageResetButton.Click += (_, __) =>
@@ -871,6 +926,32 @@ namespace TxtAIEditor.Core.Services
             return _visionFallbackProviderCombo.SelectedItem as string ?? "OpenAI";
         }
 
+        private static string GetModelValue(ComboBox combo, string fallback)
+        {
+            if (!combo.IsEditable) return GetChatGptModelSlug(combo);
+            string text = combo.Text?.Trim() ?? string.Empty;
+            return text.Length > 0 ? text : (combo.SelectedItem as string ?? fallback).Trim();
+        }
+
+        private bool InheritReviewProvider => _autoReviewProviderCombo.SelectedIndex <= 0;
+
+        private string GetEffectiveAutoReviewProvider() =>
+            InheritReviewProvider ? GetSelectedProviderName() : (string)_autoReviewProviderCombo.SelectedItem;
+
+        private void PopulateAutoReviewModels(string selectedModel)
+        {
+            string provider = GetEffectiveAutoReviewProvider();
+            _autoReviewModelCombo.PlaceholderText = InheritReviewProvider
+                ? _getString("SettingsLlmAutoReviewInherit", "기본 모델과 동일")
+                : _getString("SettingsLlmSelectModel", "모델 선택");
+            if (!InheritReviewProvider && string.IsNullOrWhiteSpace(selectedModel))
+                selectedModel = provider == GetSelectedProviderName() ? GetModelValue(_llmModelCombo, string.Empty)
+                    : SettingsLlmModelCatalog.GetModelForProviderChange(_settings, provider);
+            SetModelChoices(_autoReviewModelCombo, provider, selectedModel, allowInherit: InheritReviewProvider);
+            _autoReviewRefreshModelsButton.Visibility = SettingsLlmModelCatalog.SupportsRemoteModelFetch(provider)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private string GetEffectiveSubagentProvider() =>
             _subagentProviderCombo.SelectedIndex > 0 ? (string)_subagentProviderCombo.SelectedItem : GetSelectedProviderName();
 
@@ -938,7 +1019,7 @@ namespace TxtAIEditor.Core.Services
                 ? models.FirstOrDefault() ?? string.Empty : targetModel);
         }
 
-        private static void SetModelChoices(ComboBox combo, string provider, string model, bool allowInherit = false)
+        private void SetModelChoices(ComboBox combo, string provider, string model, bool allowInherit = false)
         {
             combo.IsEditable = !OpenAIChatGptOAuth.IsProvider(provider);
             if (combo.IsEditable)
@@ -965,9 +1046,14 @@ namespace TxtAIEditor.Core.Services
             combo.SelectedItem = selected ?? combo.Items.FirstOrDefault();
         }
 
-        private static void SetSecondaryModelChoices(ComboBox combo, System.Collections.Generic.IEnumerable<string> models, string selectedModel)
+        private void SetSecondaryModelChoices(ComboBox combo, System.Collections.Generic.IEnumerable<string> models, string selectedModel)
         {
             combo.Items.Clear();
+            if (combo == _autoReviewModelCombo && InheritReviewProvider)
+            {
+                models = models.Prepend(combo.PlaceholderText);
+                if (string.IsNullOrWhiteSpace(selectedModel)) selectedModel = combo.PlaceholderText;
+            }
             foreach (string model in models.Append(selectedModel).Where(model => !string.IsNullOrWhiteSpace(model)).Distinct())
             {
                 combo.Items.Add(model);
@@ -1213,7 +1299,8 @@ namespace TxtAIEditor.Core.Services
         {
             bool isMain = OpenAIChatGptOAuth.IsProvider(GetSelectedProviderName());
             bool visible = isMain || OpenAIChatGptOAuth.IsProvider(GetSelectedVisionFallbackProviderName()) ||
-                OpenAIChatGptOAuth.IsProvider(GetEffectiveSubagentProvider());
+                OpenAIChatGptOAuth.IsProvider(GetEffectiveSubagentProvider()) ||
+                OpenAIChatGptOAuth.IsProvider(GetEffectiveAutoReviewProvider());
             _llmCredentialSettings.Visibility = isMain ? Visibility.Collapsed : Visibility.Visible;
             _llmApiFormatSettings.Visibility = isMain ? Visibility.Collapsed : Visibility.Visible;
             _chatGptAccountPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -1271,6 +1358,9 @@ namespace TxtAIEditor.Core.Services
 
         private void ApplyChatGptModels(IReadOnlyList<ChatGptModel> models, bool keepSavedModel = false)
         {
+            if (OpenAIChatGptOAuth.IsProvider(GetEffectiveAutoReviewProvider()))
+                SetChatGptModelChoices(_autoReviewModelCombo, models, GetChatGptModelSlug(_autoReviewModelCombo),
+                    allowInherit: InheritReviewProvider, keepSavedModel: keepSavedModel);
             if (OpenAIChatGptOAuth.IsProvider(GetSelectedProviderName()))
                 SetChatGptModelChoices(_llmModelCombo, models, GetChatGptModelSlug(_llmModelCombo), keepSavedModel: keepSavedModel);
             if (OpenAIChatGptOAuth.IsProvider(GetSelectedVisionFallbackProviderName()))
