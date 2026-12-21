@@ -4008,7 +4008,7 @@
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - 다른 프로그램 조작</value>
   </data>
-  <data name="AgentMcpBrowserUseVoiceInputLiveLabel" xml:space="preserve">
+  <data name="SettingsLlmVoiceInputLive" xml:space="preserve">
     <value>Voice Input Live - 무음 1초 후 자동 전송</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
@@ -4023,8 +4023,8 @@
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>Agent가 다른 프로그램 창을 선택하거나 실행해 캡처·클릭·키 입력으로 조작합니다.</value>
   </data>
-  <data name="AgentMcpBrowserUseVoiceInputLiveInfo" xml:space="preserve">
-    <value>Computer Use가 켜져 있을 때 말을 멈추고 1초가 지나면 자동으로 전송합니다. 전송 후에도 음성 입력은 계속 켜지며, 마이크 버튼으로 직접 끌 수 있습니다.</value>
+  <data name="SettingsLlmVoiceInputLiveInfo" xml:space="preserve">
+    <value>말을 멈추고 1초가 지나면 자동으로 전송합니다. 전송 후에도 음성 입력은 계속 켜지며, 마이크 버튼으로 직접 끌 수 있습니다.</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
     <value>상태 확인과 텍스트 읽기는 입력 허용과 관계없이 사용할 수 있습니다.</value>

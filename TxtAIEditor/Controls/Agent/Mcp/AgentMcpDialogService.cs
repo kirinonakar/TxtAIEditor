@@ -53,7 +53,6 @@ namespace TxtAIEditor.Controls
         public bool CaptureEnabled { get; set; } = true;
         public bool AutoCaptureAfterAction { get; set; }
         public bool ComputerUseEnabled { get; set; }
-        public bool VoiceInputLive { get; set; }
         public bool UiaDirectExecution { get; set; }
     }
 
@@ -369,11 +368,6 @@ namespace TxtAIEditor.Controls
                 Header = _getString("AgentMcpBrowserUseComputerUseEnabledLabel", "Computer Use - 다른 프로그램 조작"),
                 IsOn = initial.ComputerUseEnabled
             };
-            var voiceInputLiveToggle = new ToggleSwitch
-            {
-                Header = _getString("AgentMcpBrowserUseVoiceInputLiveLabel", "Voice Input Live - 무음 1초 후 자동 전송"),
-                IsOn = initial.VoiceInputLive
-            };
             var uiaDirectToggle = new ToggleSwitch
             {
                 Header = _getString("AgentMcpBrowserUseUiaDirectLabel", "UIA 백그라운드 실행"),
@@ -385,7 +379,6 @@ namespace TxtAIEditor.Controls
             stack.Children.Add(autoCaptureToggle);
             stack.Children.Add(interactionToggle);
             stack.Children.Add(computerUseToggle);
-            stack.Children.Add(voiceInputLiveToggle);
             stack.Children.Add(uiaDirectToggle);
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseUiaDirectInfo",
@@ -399,9 +392,6 @@ namespace TxtAIEditor.Controls
             stack.Children.Add(CreateInfoText(_getString(
                 "AgentMcpBrowserUseComputerUseInfo",
                 "Agent가 다른 프로그램 창을 선택하거나 실행해 캡처·클릭·키 입력으로 조작합니다.")));
-            stack.Children.Add(CreateInfoText(_getString(
-                "AgentMcpBrowserUseVoiceInputLiveInfo",
-                "Computer Use가 켜져 있을 때 말을 멈추고 1초가 지나면 자동으로 전송합니다. 전송 후에도 음성 입력은 계속 켜지며, 마이크 버튼으로 직접 끌 수 있습니다.")));
 
             var dialog = new ContentDialog
             {
@@ -426,7 +416,6 @@ namespace TxtAIEditor.Controls
                 CaptureEnabled = captureToggle.IsOn,
                 AutoCaptureAfterAction = autoCaptureToggle.IsOn,
                 ComputerUseEnabled = computerUseToggle.IsOn,
-                VoiceInputLive = voiceInputLiveToggle.IsOn,
                 UiaDirectExecution = uiaDirectToggle.IsOn
             };
         }

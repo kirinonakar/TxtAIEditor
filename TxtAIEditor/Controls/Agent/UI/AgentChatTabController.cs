@@ -1227,7 +1227,7 @@ namespace TxtAIEditor.Controls
             bool planningModeEnabled = _pane.PlanningModeEnabled;
             bool subagentsEnabled = _pane.SubagentsEnabled;
             var settings = _settings.CurrentSettings;
-            bool voiceLive = settings.BrowserUseVoiceInputLive && settings.BrowserUseComputerUseEnabled;
+            bool voiceLive = settings.LlmVoiceInputLive;
             if (_lastPlanningMode == planningMode && _lastUseSubagents == useSubagents &&
                 _lastPlanningModeEnabled == planningModeEnabled && _lastSubagentsEnabled == subagentsEnabled &&
                 _lastVoiceLive == voiceLive)

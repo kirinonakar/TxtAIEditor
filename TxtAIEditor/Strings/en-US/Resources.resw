@@ -4008,7 +4008,7 @@ Plan: {0}</value>
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - control other apps</value>
   </data>
-  <data name="AgentMcpBrowserUseVoiceInputLiveLabel" xml:space="preserve">
+  <data name="SettingsLlmVoiceInputLive" xml:space="preserve">
     <value>Voice Input Live - send after 1 second of silence</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
@@ -4023,8 +4023,8 @@ Plan: {0}</value>
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>Lets the Agent select or launch other app windows and control them with the same capture, click, and keyboard tools.</value>
   </data>
-  <data name="AgentMcpBrowserUseVoiceInputLiveInfo" xml:space="preserve">
-    <value>While Computer Use is on, the prompt is sent automatically 1 second after you stop speaking. Voice input stays on after sending; press the microphone to stop.</value>
+  <data name="SettingsLlmVoiceInputLiveInfo" xml:space="preserve">
+    <value>The prompt is sent automatically 1 second after you stop speaking. Voice input stays on after sending; press the microphone to stop.</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
     <value>Status checks and text reading work regardless of the input permission.</value>

@@ -3966,7 +3966,7 @@
   <data name="AgentMcpBrowserUseComputerUseEnabledLabel" xml:space="preserve">
     <value>Computer Use - 他のアプリを操作</value>
   </data>
-  <data name="AgentMcpBrowserUseVoiceInputLiveLabel" xml:space="preserve">
+  <data name="SettingsLlmVoiceInputLive" xml:space="preserve">
     <value>Voice Input Live - 1 秒無音で自動送信</value>
   </data>
   <data name="AgentMcpBrowserUseUiaDirectLabel" xml:space="preserve">
@@ -3981,8 +3981,8 @@
   <data name="AgentMcpBrowserUseComputerUseInfo" xml:space="preserve">
     <value>Agent が他のアプリのウィンドウを選択・起動し、キャプチャ、クリック、キー入力のツールで操作します。</value>
   </data>
-  <data name="AgentMcpBrowserUseVoiceInputLiveInfo" xml:space="preserve">
-    <value>Computer Use がオンのとき、発話が 1 秒止まると自動で送信します。送信後も音声入力はオンのまま続き、マイクボタンで停止できます。</value>
+  <data name="SettingsLlmVoiceInputLiveInfo" xml:space="preserve">
+    <value>発話が 1 秒止まると自動で送信します。送信後も音声入力はオンのまま続き、マイクボタンで停止できます。</value>
   </data>
   <data name="AgentMcpBrowserUseSettingsInfo" xml:space="preserve">
     <value>状態確認とテキスト読み取りは入力許可に関係なく使用できます。</value>

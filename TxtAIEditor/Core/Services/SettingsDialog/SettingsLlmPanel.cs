@@ -37,6 +37,7 @@ namespace TxtAIEditor.Core.Services
         private readonly CheckBox _agentVerboseCheck;
         private readonly CheckBox _retainThinkingCheck;
         private readonly CheckBox _disableTemperatureCheck;
+        private readonly CheckBox _voiceInputLiveCheck;
         private readonly CheckBox _agentAutoApproveGitEditsCheck;
         private readonly CheckBox _agentAutoApproveExternalReadsCheck;
         private readonly CheckBox _agentAutoApproveSafePowerShellCheck;
@@ -126,6 +127,7 @@ namespace TxtAIEditor.Core.Services
             _agentVerboseCheck = new CheckBox { Content = getString("SettingsLlmAgentVerbose", "Agent 상세 출력 활성화 (Verbose)"), IsChecked = settings.LlmAgentVerbose };
             _retainThinkingCheck = new CheckBox { Content = getString("SettingsLlmRetainThinking", "추론 유지 (Retain thinking)"), IsChecked = settings.LlmRetainThinking };
             _disableTemperatureCheck = new CheckBox { Content = getString("SettingsLlmDisableTemperature", "temperature 보내지 않기"), IsChecked = settings.LlmDisableTemperature };
+            _voiceInputLiveCheck = new CheckBox { Content = getString("SettingsLlmVoiceInputLive", "Voice Input Live - 무음 1초 후 자동 전송"), IsChecked = settings.LlmVoiceInputLive };
             _agentAutoApproveGitEditsCheck = new CheckBox { Content = getString("SettingsLlmAgentAutoApproveGitEdits", "Git 폴더 내 파일 변경/생성 자동 승인"), IsChecked = settings.LlmAgentAutoApproveGitEdits };
             _agentAutoApproveExternalReadsCheck = new CheckBox
             {
@@ -300,6 +302,7 @@ namespace TxtAIEditor.Core.Services
             settings.LlmAgentVerbose = _agentVerboseCheck.IsChecked == true;
             settings.LlmRetainThinking = _retainThinkingCheck.IsChecked == true;
             settings.LlmDisableTemperature = _disableTemperatureCheck.IsChecked == true;
+            settings.LlmVoiceInputLive = _voiceInputLiveCheck.IsChecked == true;
             settings.LlmAgentAutoApproveGitEdits = _agentAutoApproveGitEditsCheck.IsChecked == true;
             settings.LlmAgentAutoApproveExternalReads = _agentAutoApproveExternalReadsCheck.IsChecked == true;
             settings.LlmAgentAutoApproveSafePowerShell = _agentAutoApproveSafePowerShellCheck.IsChecked == true;
@@ -561,6 +564,11 @@ namespace TxtAIEditor.Core.Services
             content.Children.Add(_agentVerboseCheck);
             content.Children.Add(_retainThinkingCheck);
             content.Children.Add(_disableTemperatureCheck);
+            content.Children.Add(_voiceInputLiveCheck);
+            content.Children.Add(SettingsDialogUi.CreateMutedTextBlock(
+                _getString(
+                    "SettingsLlmVoiceInputLiveInfo",
+                    "말을 멈추고 1초가 지나면 자동으로 전송합니다. 전송 후에도 음성 입력은 계속 켜지며, 마이크 버튼으로 직접 끌 수 있습니다.")));
 
             var maxToolCallsLabel = new TextBlock
             {

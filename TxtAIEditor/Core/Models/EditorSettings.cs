@@ -105,6 +105,7 @@ namespace TxtAIEditor.Core.Models
         public bool LlmAgentVerbose { get; set; } = false;
         public bool LlmRetainThinking { get; set; } = true;
         public bool LlmDisableTemperature { get; set; } = false;
+        public bool LlmVoiceInputLive { get; set; } = false;
         public bool LlmAgentAutoApproveGitEdits { get; set; } = false;
         public bool LlmAgentAutoApproveExternalReads { get; set; } = false;
         public bool LlmAgentAutoApproveSafePowerShell { get; set; } = true;
@@ -136,7 +137,6 @@ namespace TxtAIEditor.Core.Models
         public bool BrowserUseCaptureEnabled { get; set; } = true;
         public bool BrowserUseAutoCaptureAfterAction { get; set; } = true;
         public bool BrowserUseComputerUseEnabled { get; set; } = true;
-        public bool BrowserUseVoiceInputLive { get; set; } = false;
         public bool BrowserUseUiaDirectExecution { get; set; } = true;
 
         // Git Config
