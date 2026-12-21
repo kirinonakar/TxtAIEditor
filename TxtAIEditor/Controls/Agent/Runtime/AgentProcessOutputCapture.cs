@@ -12,7 +12,7 @@ namespace TxtAIEditor.Controls
         // Keep draining both pipes so verbose children cannot deadlock. Only the
         // beginning and end are retained, with a fixed memory cost per pipe.
         internal static async Task<(byte[] Head, byte[] Tail, bool Truncated)> ReadAsync(
-            Stream stream, CancellationToken cancellationToken)
+            Stream stream, CancellationToken cancellationToken, int? firstLines = null)
         {
             int half = MaximumCapturedBytes / 2;
             byte[] head = new byte[half];
@@ -23,6 +23,18 @@ namespace TxtAIEditor.Controls
             int read;
             while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
             {
+                if (firstLines.HasValue)
+                {
+                    if (firstLines == 0) continue;
+                    for (int i = 0; i < read; i++)
+                    {
+                        if (buffer[i] == '\n' && --firstLines == 0)
+                        {
+                            read = i + 1;
+                            break;
+                        }
+                    }
+                }
                 total += read;
                 int prefix = Math.Min(read, half - headCount);
                 Buffer.BlockCopy(buffer, 0, head, headCount, prefix);

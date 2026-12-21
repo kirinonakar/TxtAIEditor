@@ -181,6 +181,7 @@ namespace TxtAIEditor.Composition
                 agentServices.LlmService,
                 callbacks.GetLocalizedString, shell.Dialog.ShowErrorMessage, preview.WebViewShortcut.Handle,
                 shell.StatusBar);
+            ui.PreviewGrid.AgentPane.ConfigureVoice(() => agentServices.LlmService.GetApiKeyAsync("Google"));
             var agent = new AgentController(
                 agentServices.LlmService,
                 commonServices.SettingsService,

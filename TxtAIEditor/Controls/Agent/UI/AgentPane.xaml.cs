@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -70,6 +71,7 @@ namespace TxtAIEditor.Controls
         private readonly AgentPaneMenuCoordinator _menuCoordinator;
         private readonly AgentPaneSessionMenuCoordinator _sessionMenuCoordinator;
         private readonly AgentPaneReviewController _reviewController;
+        private readonly AgentPaneVoiceController _voiceController;
         private readonly AgentApprovalPanel[] _approvalPanels;
         internal AgentApprovalPanel ChatApproval { get; } = new();
         private Func<string, string, string>? _getString;
@@ -166,6 +168,12 @@ namespace TxtAIEditor.Controls
                 AgentModifiedFilesToggleIcon,
                 preview => FileDiffRequested?.Invoke(this, preview),
                 preview => FileRevertRequested?.Invoke(this, preview));
+            _voiceController = new AgentPaneVoiceController(
+                AgentPromptInput,
+                AgentVoiceButton,
+                AgentVoiceOutline,
+                AgentVoiceStatusText,
+                RequestRunFromPrompt);
 
             ResetOutput(_displayText.OutputPlaceholder);
             Localize(_displayText.GetString);
@@ -328,6 +336,7 @@ namespace TxtAIEditor.Controls
             AgentPromptInput.FontSize = Math.Clamp(settings.AgentPromptFontSize, 8.0, 36.0);
 
             HideHtmlCodeBlocks = !settings.LlmAgentVerbose;
+            _voiceController.VoiceLive = settings.LlmVoiceInputLive;
         }
 
         public void Localize(Func<string, string, string> getString)
@@ -336,6 +345,7 @@ namespace TxtAIEditor.Controls
             _displayText = new AgentDisplayLocalizer(getString);
             _menuCoordinator.Localize(getString);
             _outputController.Localize(getString);
+            _voiceController.Localize(getString);
 
             AgentContextStatsText.Text = getString("AgentContextStatsDefault", "현재 탭과 선택 영역을 맥락으로 사용");
             AgentPlanningModeCheckBox.Content = getString("AgentIncludeActiveFile", "계획 모드 (Planning mode)");
@@ -403,6 +413,11 @@ namespace TxtAIEditor.Controls
             _sessionMenuCoordinator.Localize(getString, newSessionButtonText);
         }
 
+        public void ConfigureVoice(Func<Task<string>> getApiKey)
+        {
+            _voiceController.GetApiKey = getApiKey;
+        }
+
         public void SetBusy(bool isBusy, bool isSubagent)
         {
             if (!isBusy)
@@ -414,6 +429,7 @@ namespace TxtAIEditor.Controls
             _isBusy = isBusy;
             AgentRunButton.IsEnabled = isBusy || !isSubagent;
             AgentPromptInput.IsReadOnly = isSubagent;
+            _voiceController.SetEnabled(!isSubagent);
             AgentPlanningModeCheckBox.IsEnabled = !isSubagent;
             AgentSubagentsCheckBox.IsEnabled = !isBusy && !isSubagent;
             UpdateRunButtonContent();
@@ -582,11 +598,13 @@ private Style? _accentRunButtonStyle;
                 if (!string.IsNullOrWhiteSpace(AgentPromptInput.Text))
                 {
                     QueueFollowUpPrompt();
+                    _voiceController.OnPromptSubmitted();
                 }
 
                 return;
             }
 
+            _voiceController.OnPromptSubmitted();
             RunRequested?.Invoke(AgentPromptInput, new RoutedEventArgs());
         }
 
@@ -609,6 +627,7 @@ private Style? _accentRunButtonStyle;
 
         private void OnNewSessionClick(object sender, RoutedEventArgs e)
         {
+            _voiceController.Cancel();
             NewSessionRequested?.Invoke(sender, e);
         }
 

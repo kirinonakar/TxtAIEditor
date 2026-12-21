@@ -54,7 +54,15 @@ namespace TxtAIEditor.Controls
                         type = "object",
                         properties = new
                         {
-                            arguments = new { type = "string", description = "Quote regexes and globs. Supports head/tail [N or -n N], sort [-t CHAR] [-k N] [-n] [-r], wc -l, and Select-Object -First/-Last N. Rank rg -c counts with | sort -t: -k2 -nr." },
+                            arguments = new
+                            {
+                                type = "string",
+                                description = "Omit the initial rg. Quote regexes and globs. Wildcard paths become scoped globs: -n 'Name' 'src/*.cs' | head -20. " +
+                                    "For recursive searches use src --glob '*.cs'. Long text lines show up to 150 characters before and after the first match. " +
+                                    "Stream line filters with | rg [-iFv] PATTERN (one non-backtracking regex or -F literal, no paths), head or Select-Object -First N. " +
+                                    "Example: --files src | rg -i 'chat.*[.]js' | head -40. Buffered stages require input within 64 KiB: " +
+                                    "tail, Select-Object -Last N, wc -l, sort [-t CHAR] [-k N] [-n] [-r]. Rank -c counts with | sort -t: -k2 -nr."
+                            },
                             timeoutMs = new
                             {
                                 type = "integer",

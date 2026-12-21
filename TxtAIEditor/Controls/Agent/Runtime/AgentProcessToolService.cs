@@ -54,7 +54,7 @@ namespace TxtAIEditor.Controls
             int effectiveTimeoutMs = timeoutMs <= 0 ? 10000 : timeoutMs;
 
             RgCommandPlan plan;
-            try { plan = RgCommandPlan.Parse(arguments, false); }
+            try { plan = RgCommandPlan.Parse(arguments, workspaceRoot: workspaceRoot); }
             catch (ArgumentException ex) { return "run_rg failed: " + ex.Message; }
             bool hasExternalPaths = await plan.AuthorizeReadPathsAsync(workspaceRoot, _workspace, cancellationToken);
             string result = await RunProcessAsync(resolvedRg, string.Empty, workspaceRoot, effectiveTimeoutMs,
@@ -498,7 +498,9 @@ namespace TxtAIEditor.Controls
             }
 
             using var captureCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var stdoutTask = AgentProcessOutputCapture.ReadAsync(process.StandardOutput.BaseStream, captureCancellation.Token);
+            var stdoutTask = rgPlan?.StreamsOutput == true
+                ? rgPlan.CaptureAsync(process.StandardOutput, captureCancellation.Token)
+                : AgentProcessOutputCapture.ReadAsync(process.StandardOutput.BaseStream, captureCancellation.Token);
             var stderrTask = AgentProcessOutputCapture.ReadAsync(process.StandardError.BaseStream, captureCancellation.Token);
             Task exitTask = process.WaitForExitAsync(captureCancellation.Token);
             Task completion = Task.WhenAll(exitTask, stdoutTask, stderrTask);
