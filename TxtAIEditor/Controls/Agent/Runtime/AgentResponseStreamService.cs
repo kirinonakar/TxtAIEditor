@@ -106,6 +106,8 @@ namespace TxtAIEditor.Controls
             int rawProcessedLength = 0;
 
             var stepReasoningBuilder = new StringBuilder();
+            var thinkingBoundary = new AgentThinkingBoundary();
+            bool receivedContent = false;
             long lastInFlightStatsUpdateTicks = 0;
 
             async Task ShowNativeToolProgressAsync()
@@ -240,6 +242,17 @@ namespace TxtAIEditor.Controls
                     async chunk =>
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        receivedContent |= chunk.Length > 0;
+                        var split = thinkingBoundary.Split(runContext.StreamingReasoningText, chunk, nativeFunctionToolCallDetected);
+                        if (split.Reasoning.Length > 0)
+                        {
+                            await onReasoning(split.Reasoning);
+                        }
+                        chunk = split.Content;
+                        if (chunk.Length == 0)
+                        {
+                            return;
+                        }
                         responseBuilder.Append(chunk);
                         runContext.StreamingResponseText = responseBuilder.ToString();
                         double chunkTokens = AgentTokenEstimator.Estimate(chunk);
@@ -333,7 +346,7 @@ namespace TxtAIEditor.Controls
                                     string matchedEndTag = "";
                                     foreach (var tag in thinkEndTags)
                                     {
-                                        int idx = rawStreamedText.IndexOf(tag, currentPos, StringComparison.OrdinalIgnoreCase);
+                                        int idx = AgentThinkingBoundary.FindEnd(rawStreamedText, tag, currentPos, thoughtTextBuilder.Length);
                                         if (idx >= 0 && idx < rawSafeLength)
                                         {
                                             if (earliestEndIdx == -1 || idx < earliestEndIdx)
@@ -553,7 +566,13 @@ namespace TxtAIEditor.Controls
                 runContext.RequestTokenCalibration.Record(rawRequestEstimate, observedPromptTokens.Value);
                 runContext.ActualRequestTokens = observedPromptTokens.Value;
             }
-            response = responseBuilder.Length > 0 ? responseBuilder.ToString() : response;
+            string remainingReasoning = thinkingBoundary.Flush();
+            if (remainingReasoning.Length > 0)
+            {
+                stepReasoningBuilder.Append(remainingReasoning);
+                runContext.StreamingReasoningText = stepReasoningBuilder.ToString();
+            }
+            response = receivedContent ? responseBuilder.ToString() : response;
             if (responseBuilder.Length == 0 &&
                 stepReasoningBuilder.Length > 0 &&
                 string.Equals(response, stepReasoningBuilder.ToString(), StringComparison.Ordinal))
@@ -623,7 +642,7 @@ namespace TxtAIEditor.Controls
                         string matchedEndTag = "";
                         foreach (var tag in thinkEndTags)
                         {
-                            int idx = finalRawText.IndexOf(tag, currentPos, StringComparison.OrdinalIgnoreCase);
+                            int idx = AgentThinkingBoundary.FindEnd(finalRawText, tag, currentPos, thoughtTextBuilder.Length);
                             if (idx >= 0 && idx < finalSafeLength)
                             {
                                 if (earliestEndIdx == -1 || idx < earliestEndIdx)
@@ -663,7 +682,7 @@ namespace TxtAIEditor.Controls
 
             return new AgentResponseStreamResult
             {
-                Response = response,
+                Response = runContext.LlmSettings.LlmAgentVerbose ? response : responseWithoutThinking,
                 CleanResponse = runContext.LlmSettings.LlmAgentVerbose
                     ? response
                     : AgentNonVerboseTextFilter.Filter(cleanStreamTextBuilder.ToString(), isComplete: true),

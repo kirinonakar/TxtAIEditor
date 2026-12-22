@@ -5,10 +5,91 @@ using System.Text.RegularExpressions;
 
 namespace TxtAIEditor.Controls
 {
+    // Some chat servers switch from reasoning to content at the first </think>,
+    // even when it is part of a quoted template such as "<think>\n\n</think>\n\n".
+    internal sealed class AgentThinkingBoundary
+    {
+        private const string EndTag = "</think>";
+        private const string ThinkingPrefix = @"thinking\n\n";
+        private const string TagPrefix = @"<think>\n\n";
+        private bool checkedStart;
+        private bool recovering;
+        private string pending = string.Empty;
+
+        private static bool IsTemplatePrefix(ReadOnlySpan<char> text) =>
+            text.EndsWith(ThinkingPrefix, StringComparison.OrdinalIgnoreCase) ||
+            text.EndsWith(TagPrefix, StringComparison.OrdinalIgnoreCase);
+
+        public static int FindEnd(string text, string tag, int position, int thoughtLength)
+        {
+            int index = text.IndexOf(tag, position, StringComparison.OrdinalIgnoreCase);
+            if (tag == EndTag)
+            {
+                int blockStart = position - thoughtLength;
+                while (index >= 0 && IsTemplatePrefix(text.AsSpan(blockStart, index - blockStart)))
+                {
+                    index = text.IndexOf(tag, index + tag.Length, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            return index;
+        }
+
+        public (string Reasoning, string Content) Split(string reasoning, string chunk, bool nativeCall)
+        {
+            if (nativeCall)
+            {
+                return (Flush(), chunk);
+            }
+
+            if (!checkedStart && chunk.Length > 0)
+            {
+                checkedStart = true;
+                recovering = IsTemplatePrefix(reasoning) && chunk[0] == '\\';
+            }
+            if (!recovering)
+            {
+                return (string.Empty, chunk);
+            }
+
+            string text = pending + chunk;
+            pending = string.Empty;
+            int start = 0;
+            while ((start = text.IndexOf('<', start)) >= 0)
+            {
+                ReadOnlySpan<char> tail = text.AsSpan(start);
+                if (tail.Length < EndTag.Length && EndTag.AsSpan().StartsWith(tail, StringComparison.OrdinalIgnoreCase))
+                {
+                    pending = text[start..];
+                    return (text[..start], string.Empty);
+                }
+                if (tail.StartsWith(EndTag, StringComparison.OrdinalIgnoreCase))
+                {
+                    // A second quoted template can itself span several deltas.
+                    string prefix = reasoning[Math.Max(0, reasoning.Length - ThinkingPrefix.Length)..] + text[..start];
+                    if (!IsTemplatePrefix(prefix))
+                    {
+                        recovering = false;
+                        return (text[..start], text[(start + EndTag.Length)..]);
+                    }
+                }
+                start++;
+            }
+            return (text, string.Empty);
+        }
+
+        public string Flush()
+        {
+            recovering = false;
+            string remainder = pending;
+            pending = string.Empty;
+            return remainder;
+        }
+    }
+
     internal static class AgentThinkingTranscriptFormatter
     {
         private static readonly Regex ThoughtBlockRegex = new(
-            @"<think>(?<thinking>.*?)(?:</think>|$)|" +
+            @"<think>(?<thinking>(?>(?:<think>|thinking)\\n\\n</think>|.)*?)(?:</think>|$)|" +
             @"<thought>(?<thinking>.*?)(?:</thought>|$)|" +
             @"<\|channel\>thought(?<thinking>.*?)(?:<channel\|>|$)",
             RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
