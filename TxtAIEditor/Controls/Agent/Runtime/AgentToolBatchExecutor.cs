@@ -220,9 +220,12 @@ namespace TxtAIEditor.Controls
             bool isSubagent,
             Task followUpRequested)
         {
-            using var lease = new AgentToolLeaseSuspension(cancellation => lockPaths.Length > 0
-                ? _toolExecutionSessionGate.EnterFilesAsync(lockPaths, cancellation)
-                : _toolExecutionSessionGate.EnterExclusiveAsync(cancellation));
+            using var lease = new AgentToolLeaseSuspension(cancellation => normalizedToolName switch
+            {
+                "run_powershell" => _toolExecutionSessionGate.EnterPowerShellAsync(cancellation),
+                _ when lockPaths.Length > 0 => _toolExecutionSessionGate.EnterFilesAsync(lockPaths, cancellation),
+                _ => _toolExecutionSessionGate.EnterWorkspaceToolAsync(cancellation)
+            });
             await lease.AcquireAsync(runContext.CancellationToken);
             runContext.ToolCancellationToken.ThrowIfCancellationRequested();
             AgentRunWorkspaceResolver.VerifyPinnedWorkspace(runContext);

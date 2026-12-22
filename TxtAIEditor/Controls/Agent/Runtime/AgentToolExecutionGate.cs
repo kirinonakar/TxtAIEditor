@@ -26,6 +26,12 @@ namespace TxtAIEditor.Controls
         public Task<IDisposable> EnterExclusiveAsync(CancellationToken token = default) =>
             _workspace.EnterAsync(Access.Exclusive, token);
 
+        public Task<IDisposable> EnterPowerShellAsync(CancellationToken token) =>
+            _workspace.EnterAsync(Access.PowerShell, token);
+
+        public Task<IDisposable> EnterWorkspaceToolAsync(CancellationToken token) =>
+            _workspace.EnterAsync(Access.WorkspaceTool, token);
+
         private async Task<IDisposable> EnterWorkspaceAsync(
             IEnumerable<string> paths, Access access, SemaphoreSlim slots, CancellationToken token)
         {
@@ -103,7 +109,7 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private enum Access { Read, Write, Scan, Exclusive }
+        private enum Access { Read, Write, Scan, WorkspaceTool, PowerShell, Exclusive }
 
         private sealed class FileGate
         {
@@ -114,7 +120,7 @@ namespace TxtAIEditor.Controls
         private sealed class AccessGate : IDisposable
         {
             private readonly SemaphoreSlim _admission = new(1, 1);
-            private readonly int[] _active = new int[4];
+            private readonly int[] _active = new int[(int)Access.Exclusive + 1];
             private TaskCompletionSource _changed = NewSignal();
 
             public async Task<IDisposable> EnterAsync(Access access, CancellationToken token)
@@ -146,14 +152,25 @@ namespace TxtAIEditor.Controls
                 }
             }
 
-            private bool CanEnter(Access access) =>
-                _active[(int)Access.Exclusive] == 0 && access switch
+            private bool CanEnter(Access access)
+            {
+                // Rewind and undo still need a quiet workspace, including running shells.
+                if (access == Access.Exclusive) return _active.All(count => count == 0);
+                if (_active[(int)Access.Exclusive] != 0) return false;
+
+                // The batch executor already awaits each shell within its own session.
+                if (access == Access.PowerShell) return true;
+                if (_active[(int)Access.WorkspaceTool] != 0) return false;
+                return access switch
                 {
                     Access.Read => true,
                     Access.Write => _active[(int)Access.Scan] == 0,
                     Access.Scan => _active[(int)Access.Write] == 0,
-                    _ => _active.All(count => count == 0)
+                    Access.WorkspaceTool => _active[(int)Access.Read] == 0 &&
+                        _active[(int)Access.Write] == 0 && _active[(int)Access.Scan] == 0,
+                    _ => false
                 };
+            }
 
             private void Release(Access access)
             {
