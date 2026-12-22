@@ -16,6 +16,7 @@ namespace TxtAIEditor.Controls
         private const string OutputLineBreak = "\r\n";
         private const int MaxOutputFlushChars = 8_000;
         private const int OutputFlushIntervalMs = 100;
+        private const int MaxTailChecks = 10;
         private const int ThinkingLabelMinIntervalMs = 200;
         private const int OutputRenderResumeIntervalMs = 150;
         private const int AutoCopySelectionDelayMs = 200;
@@ -41,6 +42,8 @@ namespace TxtAIEditor.Controls
         private bool _outputFlushQueued;
         private bool _userScrolledUp;
         private bool _tailNeedsAnchor;
+        private DispatcherTimer? _tailCheckTimer;
+        private int _remainingTailChecks;
         private bool _aligningTail;
         private double _lastVerticalOffset;
         private double _lastScrollableHeight;
@@ -85,6 +88,19 @@ namespace TxtAIEditor.Controls
             _outputPages.SizeChanged += (_, _) => QueueOutputScrollToEnd();
             _outputScrollViewer.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty,
                 (_, _) => QueueOutputScrollToEnd());
+            _outputScrollViewer.AddHandler(UIElement.PointerWheelChangedEvent,
+                new PointerEventHandler((_, _) => StopTailChecks()), true);
+            _outputScrollViewer.AddHandler(UIElement.PointerPressedEvent,
+                new PointerEventHandler((_, _) => StopTailChecks()), true);
+            _outputScrollViewer.AddHandler(UIElement.KeyDownEvent,
+                new KeyEventHandler((_, e) =>
+                {
+                    if (e.Key is VirtualKey.Up or VirtualKey.PageUp or VirtualKey.Home)
+                    {
+                        StopTailChecks();
+                    }
+                }), true);
+            _outputPages.Unloaded += (_, _) => StopTailChecks();
             _resourceOwner.ActualThemeChanged += OnActualThemeChanged;
         }
 
@@ -726,6 +742,7 @@ namespace TxtAIEditor.Controls
             _pendingOutputText.Clear();
             _outputFlushTimer?.Stop();
             AppendText(text);
+            ScrollOutputToEnd();
         }
 
         private void ClearPendingOutputText()
@@ -740,6 +757,12 @@ namespace TxtAIEditor.Controls
             if (force)
             {
                 _userScrolledUp = false;
+            }
+
+            if (!_userScrolledUp)
+            {
+                _tailNeedsAnchor = true;
+                _remainingTailChecks = MaxTailChecks;
             }
 
             int currentLength = _rawOutputText.Length;
@@ -771,31 +794,80 @@ namespace TxtAIEditor.Controls
 
         private void ChangeOutputViewToEnd()
         {
-            if (_aligningTail || _userScrolledUp || IsOutputSelectionInteractionActive() ||
+            if (_aligningTail)
+            {
+                return;
+            }
+
+            if (_userScrolledUp || IsOutputSelectionInteractionActive() ||
                 !_outputPages.IsLoaded || _outputPages.XamlRoot == null ||
                 _outputScrollViewer.ViewportHeight <= 0 || _pageItems.Count == 0)
             {
+                StopTailChecks();
                 return;
             }
 
             _aligningTail = true;
             try
             {
-                // Let ItemsRepeater realize and recycle pages during layout. Forcing
-                // realization here can reattach a child that still has a parent.
-                // ScrollableHeight changes will queue another pass as estimates settle.
+                // ChangeView can complete after this callback, and the repeater's
+                // estimated extent can change while it realizes the last page.
                 double bottom = _outputScrollViewer.ScrollableHeight;
-                if (_outputScrollViewer.VerticalOffset < bottom - 0.5)
+                bool needsScroll = _outputScrollViewer.VerticalOffset < bottom - 0.5;
+                if (needsScroll)
                 {
                     _outputScrollViewer.ChangeView(null, bottom, null, true);
+                }
+
+                if (_remainingTailChecks > 0 && (_tailNeedsAnchor || needsScroll ||
+                    _outputPages.TryGetElement(_pages.LastPage) == null))
+                {
+                    _tailNeedsAnchor = true;
+                    _tailCheckTimer ??= CreateTailCheckTimer();
+                    if (!_tailCheckTimer.IsEnabled)
+                    {
+                        _tailCheckTimer.Start();
+                    }
+                }
+                else
+                {
+                    StopTailChecks();
                 }
             }
             finally
             {
-                _tailNeedsAnchor = false;
                 _aligningTail = false;
                 _lastVerticalOffset = _outputScrollViewer.VerticalOffset;
             }
+        }
+
+        private DispatcherTimer CreateTailCheckTimer()
+        {
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                if (!_tailNeedsAnchor)
+                {
+                    return;
+                }
+
+                _remainingTailChecks--;
+                _tailNeedsAnchor = false;
+                ChangeOutputViewToEnd();
+            };
+            return timer;
+        }
+
+        private void StopTailChecks()
+        {
+            _tailCheckTimer?.Stop();
+            _tailNeedsAnchor = false;
+            _remainingTailChecks = 0;
+            // A new extent may already be published before the first wheel/drag
+            // ViewChanged. Compare that movement against the current viewport.
+            _lastScrollableHeight = _outputScrollViewer.ScrollableHeight;
+            _lastVerticalOffset = _outputScrollViewer.VerticalOffset;
         }
 
         private DispatcherTimer CreateThinkingTimer()
