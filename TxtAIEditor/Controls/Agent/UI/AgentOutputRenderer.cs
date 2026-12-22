@@ -45,33 +45,24 @@ namespace TxtAIEditor.Controls
             List<string> displayLines = new List<string>();
             if (HideHtmlCodeBlocks)
             {
-                bool inHtmlBlock = false;
+                string? fence = null;
+                bool hide = false;
                 foreach (var line in lines)
                 {
-                    string trimmed = line.Trim();
-                    if (!inHtmlBlock)
+                    string? previous = fence;
+                    fence = AgentOutputPageIndex.UpdateFence(line.AsSpan().Trim(), fence);
+                    if (previous == null && fence != null &&
+                        fence.TrimStart('`').StartsWith("html", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (trimmed.StartsWith("```html", StringComparison.OrdinalIgnoreCase))
-                        {
-                            inHtmlBlock = true;
-                            displayLines.Add(
-                                _getString?.Invoke(
-                                    "AgentHtmlCodeBlockHidden",
-                                    "[HTML 코드 블록 숨겨짐 (상세 출력 비활성화)]") ??
-                                "[HTML 코드 블록 숨겨짐 (상세 출력 비활성화)]");
-                        }
-                        else
-                        {
-                            displayLines.Add(line);
-                        }
+                        hide = true;
+                        displayLines.Add(
+                            _getString?.Invoke(
+                                "AgentHtmlCodeBlockHidden",
+                                "[HTML 코드 블록 숨겨짐 (상세 출력 비활성화)]") ??
+                            "[HTML 코드 블록 숨겨짐 (상세 출력 비활성화)]");
                     }
-                    else
-                    {
-                        if (trimmed.StartsWith("```", StringComparison.Ordinal))
-                        {
-                            inHtmlBlock = false;
-                        }
-                    }
+                    if (!hide) displayLines.Add(line);
+                    if (fence == null) hide = false;
                 }
             }
             else
@@ -241,35 +232,17 @@ namespace TxtAIEditor.Controls
                 string trimmed = line.Trim();
                 bool isOpen = false;
 
-                if (trimmed.StartsWith("```"))
+                if (AgentOutputPageIndex.UpdateFence(trimmed, null) is { } fence)
                 {
                     int j = i + 1;
                     List<string> codeLines = new List<string>();
-                    while (j < lines.Count && !lines[j].Trim().StartsWith("```"))
+                    while (j < lines.Count && AgentOutputPageIndex.UpdateFence(lines[j].AsSpan().Trim(), fence) != null)
                     {
                         codeLines.Add(lines[j]);
                         j++;
                     }
 
-                    bool containsTable = false;
-                    for (int k = 0; k + 1 < codeLines.Count; k++)
-                    {
-                        if (IsTableRow(codeLines[k]) && IsTableSeparatorRow(codeLines[k + 1]))
-                        {
-                            containsTable = true;
-                            break;
-                        }
-                    }
-
-                    if (containsTable)
-                    {
-                        RenderLinesToBlocksInternal(codeLines);
-                    }
-                    else
-                    {
-                        Block codeBlock = RenderCodeBlock(codeLines, trimmed.Substring(3).Trim());
-                        _outputText.Blocks.Add(codeBlock);
-                    }
+                    _outputText.Blocks.Add(RenderCodeBlock(codeLines));
 
                     if (j < lines.Count)
                     {
@@ -338,7 +311,7 @@ namespace TxtAIEditor.Controls
             return StartsWithLocalizedActivityFormat(message, "AgentSubagentCompletedFormat", "서브에이전트 작업 완료 · {0}");
         }
 
-        private Block RenderCodeBlock(List<string> codeLines, string language)
+        private Block RenderCodeBlock(List<string> codeLines)
         {
             string codeText = string.Join("\n", codeLines);
 
@@ -632,6 +605,17 @@ namespace TxtAIEditor.Controls
             if (string.IsNullOrEmpty(line))
             {
                 paragraph.Inlines.Add(new Run { Text = string.Empty });
+                return paragraph;
+            }
+
+            // PowerShell escapes and patch syntax inside tool JSON must survive Markdown rendering.
+            int toolStart = line.IndexOf("<tool_call>", StringComparison.OrdinalIgnoreCase);
+            if (toolStart < 0) toolStart = line.IndexOf("<log_tool_call>", StringComparison.OrdinalIgnoreCase);
+            if (toolStart >= 0)
+            {
+                if (toolStart > 0) ParseLineToInlines(line[..toolStart], paragraph.Inlines, activityForeground, activityFontSize);
+                AddTextRunsWithEmojiSupport(line[toolStart..], paragraph.Inlines, false, 12,
+                    new FontFamily("Consolas, Cascadia Mono"), GetBrushResource("AgentCodeForeground", Microsoft.UI.Colors.Black));
                 return paragraph;
             }
 

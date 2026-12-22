@@ -212,7 +212,7 @@ namespace TxtAIEditor.Core.Services.LLM
                     using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken))
                     using (var reader = new LlmSseReader(stream))
                     {
-                        var toolAccumulator = new StreamToolCallAccumulator();
+                        var toolAccumulator = new ChatToolCallStream();
                         bool hasToolCalls = false;
                         bool truncated = false;
 
@@ -265,10 +265,11 @@ namespace TxtAIEditor.Core.Services.LLM
                                                     }
                                                 }
 
-                                                await AccumulateToolCallAsync(
-                                                    toolAccumulator,
-                                                    toolCalls[0],
-                                                    onChunk);
+                                                toolAccumulator.Append(toolCalls);
+                                                if (completion.OnBufferedNativeToolCall is { } progress)
+                                                {
+                                                    await progress(toolCalls.GetRawText());
+                                                }
                                             }
                                             else if (delta.TryGetProperty("content", out var content) &&
                                                      content.ValueKind == JsonValueKind.String)
@@ -296,20 +297,9 @@ namespace TxtAIEditor.Core.Services.LLM
                             }
                         }
 
-                        if (hasToolCalls)
+                        if (hasToolCalls && !truncated)
                         {
-                            if (!toolAccumulator.SentStartTag)
-                            {
-                                await onChunk("<tool_call>{\"name\":\"\",\"arguments\":{}");
-                            }
-                            else if (!toolAccumulator.SentArgumentsHeader)
-                            {
-                                System.Diagnostics.Debug.WriteLine(
-                                    $"[UnslothProvider] Tool call '{toolAccumulator.Name}' streamed without arguments; emitting an empty object.");
-                                await onChunk("\",\"arguments\":{}");
-                            }
-
-                            await onChunk("}</tool_call>");
+                            await onChunk(toolAccumulator.Finish());
                         }
 
                         if (truncated)
@@ -318,56 +308,6 @@ namespace TxtAIEditor.Core.Services.LLM
                         }
                     }
                 }
-            }
-        }
-
-        private static async Task AccumulateToolCallAsync(
-            StreamToolCallAccumulator toolAccumulator,
-            JsonElement toolCall,
-            Func<string, Task> onChunk)
-        {
-            if (!toolCall.TryGetProperty("function", out var function) ||
-                function.ValueKind != JsonValueKind.Object)
-            {
-                return;
-            }
-
-            if (function.TryGetProperty("name", out var nameProperty) &&
-                nameProperty.ValueKind == JsonValueKind.String)
-            {
-                string nameChunk = nameProperty.GetString() ?? string.Empty;
-                if (!string.IsNullOrEmpty(nameChunk))
-                {
-                    toolAccumulator.Name += nameChunk;
-                    if (!toolAccumulator.SentStartTag)
-                    {
-                        toolAccumulator.SentStartTag = true;
-                        await onChunk($"<tool_call>{{\"name\":\"{nameChunk}");
-                    }
-                    else
-                    {
-                        await onChunk(nameChunk);
-                    }
-                }
-            }
-
-            string argumentsChunk = LlmToolCallTextFormatter.ReadArgumentsJson(function);
-            if (!string.IsNullOrEmpty(argumentsChunk))
-            {
-                toolAccumulator.Arguments.Append(argumentsChunk);
-                if (!toolAccumulator.SentStartTag)
-                {
-                    toolAccumulator.SentStartTag = true;
-                    await onChunk("<tool_call>{\"name\":\"\",\"arguments\":");
-                    toolAccumulator.SentArgumentsHeader = true;
-                }
-                else if (!toolAccumulator.SentArgumentsHeader)
-                {
-                    toolAccumulator.SentArgumentsHeader = true;
-                    await onChunk("\",\"arguments\":");
-                }
-
-                await onChunk(argumentsChunk);
             }
         }
 

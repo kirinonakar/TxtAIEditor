@@ -234,6 +234,55 @@ namespace TxtAIEditor.Core.Services.LLM
         public StringBuilder Arguments { get; } = new StringBuilder();
     }
 
+    // Chat Completions can interleave fragments from several calls within and across deltas.
+    internal sealed class ChatToolCallStream
+    {
+        private readonly SortedDictionary<int, StreamToolCallAccumulator> _calls = new();
+
+        public void Append(JsonElement calls)
+        {
+            int position = 0;
+            foreach (var call in calls.EnumerateArray())
+            {
+                int index = position++;
+                if (call.TryGetProperty("index", out var key) && key.ValueKind == JsonValueKind.Number)
+                {
+                    index = key.GetInt32();
+                }
+                if (!call.TryGetProperty("function", out var function) || function.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+                if (!_calls.TryGetValue(index, out var buffer))
+                {
+                    _calls[index] = buffer = new StreamToolCallAccumulator();
+                }
+                if (function.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String)
+                {
+                    buffer.Name += name.GetString();
+                }
+                buffer.Arguments.Append(LlmToolCallTextFormatter.ReadArgumentsJson(function));
+            }
+        }
+
+        public string Finish()
+        {
+            var result = new StringBuilder();
+            foreach (var call in _calls.Values)
+            {
+                string args = call.Arguments.Length == 0 ? "{}" : call.Arguments.ToString();
+                using var document = JsonDocument.Parse(args);
+                if (string.IsNullOrWhiteSpace(call.Name) || document.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    throw new JsonException("Invalid streamed function call.");
+                }
+                result.Append("<tool_call>{\"name\":").Append(JsonSerializer.Serialize(call.Name))
+                    .Append(",\"arguments\":").Append(args).Append("}</tool_call>");
+            }
+            return result.ToString();
+        }
+    }
+
     internal static class LlmToolCallTextFormatter
     {
         public static string FormatFunctionToolCall(string functionName, string argumentsJson)

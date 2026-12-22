@@ -216,7 +216,7 @@ namespace TxtAIEditor.Core.Services.LLM
                         throw new LlmHttpException(response, string.Format(_localizationService.GetString("CerebrasErrorStreamCallFailed", "Cerebras API 스트리밍 호출 실패 ({0}): {1}"), response.StatusCode, errorBody));
                     }
 
-                    var toolAccumulator = new StreamToolCallAccumulator();
+                    var toolAccumulator = new ChatToolCallStream();
                     bool hasToolCalls = false;
                     bool truncated = false;
 
@@ -269,7 +269,11 @@ namespace TxtAIEditor.Core.Services.LLM
                                                         await onNativeToolCall();
                                                     }
                                                 }
-                                                await AccumulateToolCallAsync(toolAccumulator, toolCalls[0], onChunk);
+                                                toolAccumulator.Append(toolCalls);
+                                                if (completion.OnBufferedNativeToolCall is { } progress)
+                                                {
+                                                    await progress(toolCalls.GetRawText());
+                                                }
                                             }
                                             else if (delta.TryGetProperty("content", out var content) &&
                                                      content.ValueKind == JsonValueKind.String)
@@ -318,17 +322,9 @@ namespace TxtAIEditor.Core.Services.LLM
                             }
                         }
 
-                        if (hasToolCalls)
+                        if (hasToolCalls && !truncated)
                         {
-                            if (!toolAccumulator.SentStartTag)
-                            {
-                                await onChunk($"<tool_call>{{\"name\":\"\",\"arguments\":{{}}");
-                            }
-                            else if (!toolAccumulator.SentArgumentsHeader)
-                            {
-                                await onChunk($"\",\"arguments\":{{}}");
-                            }
-                            await onChunk("}</tool_call>");
+                            await onChunk(toolAccumulator.Finish());
                         }
 
                         if (truncated)
@@ -414,53 +410,6 @@ namespace TxtAIEditor.Core.Services.LLM
             }
 
             return payloadDict;
-        }
-
-        private static async Task AccumulateToolCallAsync(StreamToolCallAccumulator toolAccumulator, JsonElement toolCall, Func<string, Task> onChunk)
-        {
-            if (!toolCall.TryGetProperty("function", out var function))
-            {
-                return;
-            }
-
-            if (function.TryGetProperty("name", out var nameProp))
-            {
-                string nameChunk = nameProp.GetString() ?? string.Empty;
-                if (!string.IsNullOrEmpty(nameChunk))
-                {
-                    toolAccumulator.Name += nameChunk;
-                    if (!toolAccumulator.SentStartTag)
-                    {
-                        toolAccumulator.SentStartTag = true;
-                        await onChunk($"<tool_call>{{\"name\":\"{nameChunk}");
-                    }
-                    else
-                    {
-                        await onChunk(nameChunk);
-                    }
-                }
-            }
-
-            if (function.TryGetProperty("arguments", out var argsProp))
-            {
-                string argsChunk = argsProp.GetString() ?? string.Empty;
-                if (!string.IsNullOrEmpty(argsChunk))
-                {
-                    toolAccumulator.Arguments.Append(argsChunk);
-                    if (!toolAccumulator.SentStartTag)
-                    {
-                        toolAccumulator.SentStartTag = true;
-                        await onChunk($"<tool_call>{{\"name\":\"\",\"arguments\":");
-                        toolAccumulator.SentArgumentsHeader = true;
-                    }
-                    else if (!toolAccumulator.SentArgumentsHeader)
-                    {
-                        toolAccumulator.SentArgumentsHeader = true;
-                        await onChunk($"\",\"arguments\":");
-                    }
-                    await onChunk(argsChunk);
-                }
-            }
         }
 
         private static string? GetReasoningEffort(string model, string thinkingLevel)

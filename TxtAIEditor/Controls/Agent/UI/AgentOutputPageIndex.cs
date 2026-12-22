@@ -127,10 +127,21 @@ namespace TxtAIEditor.Controls
             return offset < text.Length ? fenceStart ?? lastBlank ?? new PageStart(offset, fence, hidden) : null;
         }
 
-        private static string? UpdateFence(ReadOnlySpan<char> line, string? current) =>
-            line.StartsWith("```", StringComparison.Ordinal)
-                ? current == null ? line[..Math.Min(line.Length, 64)].ToString() : null
-                : current;
+        internal static string? UpdateFence(ReadOnlySpan<char> line, string? current)
+        {
+            if (!line.StartsWith("```", StringComparison.Ordinal)) return current;
+            int ticks = 3;
+            while (ticks < line.Length && line[ticks] == '`') ticks++;
+            if (current != null)
+            {
+                return ticks == line.Length && (ticks >= current.Length || current[ticks] != '`')
+                    ? null : current;
+            }
+
+            // Backticks in the info string indicate inline code, not a block opener.
+            if (line[ticks..].Contains('`')) return null;
+            return line[..Math.Min(line.Length, Math.Max(ticks, 64))].ToString();
+        }
 
         private static HiddenSections UpdateHiddenSection(ReadOnlySpan<char> line, HiddenSections current)
         {
