@@ -59,6 +59,11 @@ namespace TxtAIEditor.Controls
             bool hasExternalPaths = await plan.AuthorizeReadPathsAsync(workspaceRoot, _workspace, cancellationToken);
             string result = await RunProcessAsync(resolvedRg, string.Empty, workspaceRoot, effectiveTimeoutMs,
                 cancellationToken, argumentList: plan.Arguments, rgPlan: plan);
+            if (plan.TryRepairEscapedParentheses(result))
+            {
+                result = await RunProcessAsync(resolvedRg, string.Empty, workspaceRoot, effectiveTimeoutMs,
+                    cancellationToken, argumentList: plan.Arguments, rgPlan: plan);
+            }
 
             if (!hasExternalPaths && (LooksLikeProcessStartFailure(result) || result.Contains("timed out after", StringComparison.OrdinalIgnoreCase)))
             {

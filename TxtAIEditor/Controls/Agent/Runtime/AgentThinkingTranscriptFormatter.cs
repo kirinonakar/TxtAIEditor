@@ -10,15 +10,16 @@ namespace TxtAIEditor.Controls
     internal sealed class AgentThinkingBoundary
     {
         private const string EndTag = "</think>";
-        private const string ThinkingPrefix = @"thinking\n\n";
-        private const string TagPrefix = @"<think>\n\n";
+        // Templates also occur inside JSON examples, with each backslash doubled.
+        internal const string TemplatePrefix = """(?:(?:<think>|thinking|思考)(?:\\n\\n|\\\\n\\\\n)|`\\")""";
+        private static readonly Regex TemplateSuffix = new(TemplatePrefix + @"\z", RegexOptions.IgnoreCase);
+        private const int PrefixWindow = 16; // "thinking" plus two JSON-escaped newlines
         private bool checkedStart;
         private bool recovering;
         private string pending = string.Empty;
 
         private static bool IsTemplatePrefix(ReadOnlySpan<char> text) =>
-            text.EndsWith(ThinkingPrefix, StringComparison.OrdinalIgnoreCase) ||
-            text.EndsWith(TagPrefix, StringComparison.OrdinalIgnoreCase);
+            TemplateSuffix.IsMatch(text[Math.Max(0, text.Length - PrefixWindow)..]);
 
         public static int FindEnd(string text, string tag, int position, int thoughtLength)
         {
@@ -65,7 +66,7 @@ namespace TxtAIEditor.Controls
                 if (tail.StartsWith(EndTag, StringComparison.OrdinalIgnoreCase))
                 {
                     // A second quoted template can itself span several deltas.
-                    string prefix = reasoning[Math.Max(0, reasoning.Length - ThinkingPrefix.Length)..] + text[..start];
+                    string prefix = reasoning[Math.Max(0, reasoning.Length - PrefixWindow)..] + text[Math.Max(0, start - PrefixWindow)..start];
                     if (!IsTemplatePrefix(prefix))
                     {
                         recovering = false;
@@ -89,7 +90,7 @@ namespace TxtAIEditor.Controls
     internal static class AgentThinkingTranscriptFormatter
     {
         private static readonly Regex ThoughtBlockRegex = new(
-            @"<think>(?<thinking>(?>(?:<think>|thinking)\\n\\n</think>|.)*?)(?:</think>|$)|" +
+            @"<think>(?<thinking>(?>" + AgentThinkingBoundary.TemplatePrefix + @"</think>|.)*?)(?:</think>|$)|" +
             @"<thought>(?<thinking>.*?)(?:</thought>|$)|" +
             @"<\|channel\>thought(?<thinking>.*?)(?:<channel\|>|$)",
             RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);

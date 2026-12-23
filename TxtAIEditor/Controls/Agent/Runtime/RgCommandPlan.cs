@@ -47,6 +47,22 @@ namespace TxtAIEditor.Controls
         private Dictionary<string, (int Prefix, int Start, int Length)>? _bufferedSpans;
         internal bool HasFilters => _filters.Count > 0;
         internal List<string> Arguments { get; } = new() { "--no-config" };
+        private int? _patternIndex;
+
+        internal bool TryRepairEscapedParentheses(string result)
+        {
+            // Retry only a rejected positional regex. Valid literal backslashes,
+            // fixed strings, option values and authorized paths stay untouched.
+            if (_patternIndex is not int index ||
+                !result.Contains("\n[stderr]\nrg: regex parse error:", StringComparison.Ordinal) ||
+                !result.Contains("error: unclosed group", StringComparison.Ordinal) ||
+                !result.EndsWith("[exit_code] 2", StringComparison.Ordinal)) return false;
+            string pattern = Arguments[index];
+            string repaired = Regex.Replace(pattern, @"(?<!\\)\\\\(?=[()])", @"\");
+            if (pattern == repaired) return false;
+            Arguments[index] = repaired;
+            return true;
+        }
         internal string? ScopeNote { get; private set; }
         private readonly List<string> _excludedExplicitPaths = new();
         private readonly List<PathArgument> _pathArguments = new();
@@ -221,6 +237,8 @@ namespace TxtAIEditor.Controls
                             inlineValue, globPrefix, arg.StartsWith("--iglob", StringComparison.Ordinal), glob));
                 }
             }
+            if (!rga && !hasExplicitPattern && !listsFiles && positionalArguments.Count > 0)
+                plan._patternIndex = positionalArguments[0].Index;
             var searchPaths = positionalArguments.Skip(hasExplicitPattern || listsFiles ? 0 : 1).Where(path => path.Value != "-").ToArray();
             if (!rga && searchPaths.Any(path => path.Value.IndexOfAny(['*', '?']) >= 0))
                 searchPaths = plan.NormalizeWildcards(searchPaths, includeGlobs, workspaceRoot ?? Environment.CurrentDirectory);
@@ -298,6 +316,7 @@ namespace TxtAIEditor.Controls
                 // Use rg's own match spans, including PCRE2 and multiple -e patterns.
                 string[] markers = ["--color=always", "--colors=match:none", "--colors=match:fg:red"];
                 plan.Arguments.InsertRange(1, markers);
+                plan._patternIndex += markers.Length;
                 for (int i = 0; i < plan._pathArguments.Count; i++)
                     plan._pathArguments[i] = plan._pathArguments[i] with { Index = plan._pathArguments[i].Index + markers.Length };
             }
@@ -352,6 +371,7 @@ namespace TxtAIEditor.Controls
             int Shift(int index) => index + globs.Count - removed.Count(i => i < index);
             foreach (int index in removed.OrderDescending()) Arguments.RemoveAt(index);
             Arguments.InsertRange(1, globs);
+            if (_patternIndex is int patternIndex) _patternIndex = Shift(patternIndex);
             for (int i = 0; i < _pathArguments.Count; i++)
                 _pathArguments[i] = _pathArguments[i] with { Index = Shift(_pathArguments[i].Index) };
             return roots.Values.Select(path => path with { Index = Shift(path.Index) }).ToArray();
@@ -647,6 +667,16 @@ namespace TxtAIEditor.Controls
                 }
                 else if (c is '\'' or '"') { quote = c; started = true; }
                 else if (char.IsWhiteSpace(c)) Flush();
+                else if (!started && stages.Count == 1 && c == '2' &&
+                    input.AsSpan(i).StartsWith("2>$null", StringComparison.OrdinalIgnoreCase) &&
+                    (i + 7 == input.Length || char.IsWhiteSpace(input[i + 7]) || input[i + 7] == '|'))
+                {
+                    // Only accept the literal null sink at the end of the search.
+                    var rest = input.AsSpan(i + 7).TrimStart();
+                    if (!rest.IsEmpty && rest[0] != '|') throw new ArgumentException("Expected a pipeline after 2>$null.");
+                    stages[0].Insert(0, "--no-messages");
+                    i += 6;
+                }
                 else if (c == '|')
                 {
                     Flush();

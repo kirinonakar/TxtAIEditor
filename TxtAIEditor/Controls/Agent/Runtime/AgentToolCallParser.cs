@@ -1687,6 +1687,21 @@ namespace TxtAIEditor.Controls
                 var paramRegex = new Regex("<parameter\\s+name=[\"']?(?<paramName>[a-zA-Z0-9_\\-]+)[\"']?[^>]*>(?<paramValue>.*?)</parameter>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
                 
                 var paramMatches = paramRegex.Matches(body);
+                if (paramMatches.Count == 0 && body.TrimStart().StartsWith("<arguments>", StringComparison.OrdinalIgnoreCase))
+                {
+                    Match wrapper = Regex.Match(body, @"^\s*<arguments>(.*?)</arguments>\s*$",
+                        RegexOptions.Singleline | RegexOptions.IgnoreCase);
+                    if (!wrapper.Success) continue;
+                    try
+                    {
+                        using var arguments = JsonDocument.Parse(wrapper.Groups[1].Value);
+                        if (arguments.RootElement.ValueKind != JsonValueKind.Object) continue;
+                        toolCalls.Add(new ToolCallInfo { ToolName = toolName, Arguments = arguments.RootElement.Clone() });
+                        anyParsed = true;
+                    }
+                    catch (JsonException) { /* Never dispatch malformed JSON as an empty call. */ }
+                    continue;
+                }
                 var argumentValues = new Dictionary<string, object>();
                 
                 foreach (Match paramMatch in paramMatches)

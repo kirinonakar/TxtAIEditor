@@ -57,7 +57,7 @@ namespace TxtAIEditor.Controls
                             arguments = new
                             {
                                 type = "string",
-                                description = "Omit the initial rg. Quote regexes and globs. Wildcard paths become scoped globs: -n 'Name' 'src/*.cs' | head -20. " +
+                                description = "Omit the initial rg. Quote regexes and globs. Use [(] for a literal opening parenthesis and --no-messages to suppress file errors. Wildcard paths become scoped globs: -n 'Name' 'src/*.cs' | head -20. " +
                                     "For recursive searches use src --glob '*.cs'. Long text lines show up to 150 characters before and after the first match. " +
                                     "Stream line filters with | rg [-iFv] PATTERN (one non-backtracking regex or -F literal, no paths), head or Select-Object -First N. " +
                                     "Example: --files src | rg -i 'chat.*[.]js' | head -40. Buffered stages require input within 64 KiB: " +
