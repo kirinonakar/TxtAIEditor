@@ -284,10 +284,14 @@ namespace TxtAIEditor.Controls
         private static PowerShellRisk? CommandRisk(PowerShellNode call, string root)
         {
             string? invoked = call.Name;
-            // A variable can hold an executable path containing spaces. Leave its
-            // resolution to full-script review, while retaining argument and nested AST checks.
+            // Review variable paths and simple Get-Command property access with the
+            // full script. Keep computed members and chained expressions high risk.
             if (call.Operator == "Ampersand" &&
-                call.Elements is [{ Kind: "VariableExpressionAst", Splatted: false }, ..])
+                call.Elements is [var executable, ..] &&
+                (executable is { Kind: "VariableExpressionAst", Splatted: false } ||
+                 executable.Kind == "MemberExpressionAst" &&
+                 Regex.IsMatch(executable.Text, @"\A\$\w+\.(Source|Path)\z",
+                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
             {
                 foreach (var argument in call.Elements.Skip(1))
                 {
