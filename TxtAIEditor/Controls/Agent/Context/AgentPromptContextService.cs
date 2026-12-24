@@ -19,6 +19,13 @@ namespace TxtAIEditor.Controls
             Either chart fence: type=function with expression (e.g. a*sin(x)) or series [{title,expression}], params {name:{value,min,max,step}} for sliders, optional xMin/xMax and yMin/yMax. linear-function takes a,b. Advanced line/function also supports data.datasets[].expression.
             """;
 
+        private const string FollowUpSteeringGuidance = """
+            [Follow-up steering rule]
+            This message arrived while the previous request was still running, so it adds to the previous request instead of replacing it.
+            Before you finish, recheck the previous request and complete any part of it that is still unfinished or unverified.
+            The final answer must report the outcome of the previous request together with the outcome of this follow-up instruction.
+            """;
+
         private readonly AgentPane _agentPane;
         private readonly AgentFileToolService _fileTools;
         private readonly AgentPresetController _presetController;
@@ -95,6 +102,16 @@ namespace TxtAIEditor.Controls
 
         public string BuildConversationTurn(string userInstruction)
         {
+            return BuildConversationTurn(userInstruction, string.Empty);
+        }
+
+        public string BuildFollowUpConversationTurn(string userInstruction)
+        {
+            return BuildConversationTurn(userInstruction, FollowUpSteeringGuidance);
+        }
+
+        private string BuildConversationTurn(string userInstruction, string steeringGuidance)
+        {
             string presetSection = _presetController.BuildSelectedPresetSection();
             string skillSection = _skillController.BuildSelectedSkillSection();
             string mcpLabel = _mcpController.GetSelectedMcpLabel();
@@ -107,6 +124,12 @@ namespace TxtAIEditor.Controls
 
             var builder = new StringBuilder();
             builder.AppendLine("[user]");
+            if (!string.IsNullOrWhiteSpace(steeringGuidance))
+            {
+                builder.AppendLine(steeringGuidance);
+                builder.AppendLine();
+            }
+
             if (!string.IsNullOrWhiteSpace(skillSection))
             {
                 builder.AppendLine("[Skill application rule]");

@@ -553,7 +553,7 @@ namespace TxtAIEditor.Controls
                         string queuedFollowUpPrompt = queuedFollowUp.Text;
                         string followUpTurn = isSubagent
                             ? $"[user]\n{AgentSessionLabels.OrchestratorPrompt}\n{queuedFollowUpPrompt}"
-                            : _promptContextService.BuildConversationTurn(queuedFollowUpPrompt);
+                            : _promptContextService.BuildFollowUpConversationTurn(queuedFollowUpPrompt);
                         if (!string.IsNullOrWhiteSpace(followUpTurn))
                         {
                             string followUpPart = Environment.NewLine + Environment.NewLine + followUpTurn.Trim();
