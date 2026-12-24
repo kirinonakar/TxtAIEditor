@@ -2866,6 +2866,12 @@
   <data name="AgentActivityWebFetchExaFormat" xml:space="preserve">
     <value>Exa 取得網頁內容：{0}</value>
   </data>
+  <data name="AgentActivityWait" xml:space="preserve">
+    <value>正在等待</value>
+  </data>
+  <data name="AgentActivityWaitFormat" xml:space="preserve">
+    <value>正在等待：{0}</value>
+  </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
     <value>允許讀取工作區之外的內容</value>
   </data>

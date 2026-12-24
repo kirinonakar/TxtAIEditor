@@ -123,7 +123,7 @@ namespace TxtAIEditor.Controls
                 toolInvocationCounts[toolInvocationKey] = toolInvocationCounts.TryGetValue(toolInvocationKey, out int prevCount) ? prevCount + 1 : 1;
                 int currentInvocationCount = toolInvocationCounts[toolInvocationKey];
                 string toolResult;
-                bool interruptedSubagentWait = false;
+                bool interruptedWait = false;
                 retries.Reset(AgentRetryReason.ToolCallFormat);
 
                 if (toolIndex - parallelStart < parallelResults.Length)
@@ -148,7 +148,7 @@ namespace TxtAIEditor.Controls
                             ? await orchestration.ExecuteAsync(normalizedToolName, currentArguments, followUpRequested)
                             : await ExecuteSubagentProgressAsync(runContext, normalizedToolName, currentArguments);
                         waitedForSubagentInBatch |= isWait;
-                        interruptedSubagentWait = isWait && toolResult == AgentSubagentCoordinator.WaitInterruptedResult;
+                        interruptedWait = isWait && toolResult == AgentSubagentCoordinator.WaitInterruptedResult;
                     }
                 }
                 else if (isSubagent && !AgentSubagentCoordinator.IsWorkerToolAvailable(normalizedToolName, runContext.IsPlanResearch))
@@ -162,7 +162,7 @@ namespace TxtAIEditor.Controls
                     if (!waitedForSubagentInBatch)
                     {
                         await orchestration.WaitForEventAsync(followUpRequested);
-                        interruptedSubagentWait = followUpRequested.IsCompleted;
+                        interruptedWait = followUpRequested.IsCompleted;
                     }
                 }
                 else if (!planningMode && normalizedToolName == "make_plan")
@@ -184,6 +184,8 @@ namespace TxtAIEditor.Controls
                     toolResult = await ExecuteWithEditRecordingAsync(
                         activeOpenSession, runContext, currentToolName, normalizedToolName,
                         currentArguments, lockPaths, isSubagent, followUpRequested);
+                    interruptedWait = normalizedToolName == "wait" &&
+                        toolResult == AgentWaitToolService.InterruptedResult;
 
                     if (IsSuccessfulToolResult(toolResult) &&
                         (IsMutatingTool(normalizedToolName) || normalizedToolName == "run_powershell"))
@@ -192,15 +194,15 @@ namespace TxtAIEditor.Controls
                     }
                 }
 
-                string toolResultForTranscript = interruptedSubagentWait
+                string toolResultForTranscript = interruptedWait
                     ? toolResult
                     : _runTranscriptService.BuildToolResult(normalizedToolName, toolResult, currentInvocationCount);
 
                 results.Add(new AgentToolCallResult(
                     currentToolName, currentArguments, toolResult, toolResultForTranscript,
-                    interruptedSubagentWait, normalizedToolName, tc.NativeCallIndex));
+                    interruptedWait, normalizedToolName, tc.NativeCallIndex));
 
-                if (interruptedSubagentWait ||
+                if (interruptedWait ||
                     (!IsSuccessfulToolResult(toolResult) && toolCalls.Count == 1))
                 {
                     break;
@@ -223,6 +225,7 @@ namespace TxtAIEditor.Controls
             using var lease = new AgentToolLeaseSuspension(cancellation => normalizedToolName switch
             {
                 "run_powershell" => _toolExecutionSessionGate.EnterPowerShellAsync(cancellation),
+                "wait" => _toolExecutionSessionGate.EnterWaitAsync(cancellation),
                 _ when lockPaths.Length > 0 => _toolExecutionSessionGate.EnterFilesAsync(lockPaths, cancellation),
                 _ => _toolExecutionSessionGate.EnterWorkspaceToolAsync(cancellation)
             });
@@ -246,7 +249,8 @@ namespace TxtAIEditor.Controls
                     }
 
                     return await _toolExecutionController.ExecuteAsync(
-                        toolName, arguments, runContext.LlmSettings.LlmAgentVerbose, runContext.ToolCancellationToken);
+                        toolName, arguments, runContext.LlmSettings.LlmAgentVerbose, runContext.ToolCancellationToken,
+                        followUpRequested: followUpRequested);
                 }
                 finally
                 {
@@ -316,7 +320,7 @@ namespace TxtAIEditor.Controls
             try
             {
                 return await _toolExecutionController.ExecuteAsync(
-                    toolName, arguments, context.LlmSettings.LlmAgentVerbose, context.ToolCancellationToken, trackFilePath);
+                    toolName, arguments, context.LlmSettings.LlmAgentVerbose, context.ToolCancellationToken, trackFilePath, followUpRequested);
             }
             finally
             {

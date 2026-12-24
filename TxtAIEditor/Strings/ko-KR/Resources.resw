@@ -2866,6 +2866,12 @@
   <data name="AgentActivityWebFetchExaFormat" xml:space="preserve">
     <value>Exa 웹 페이지 읽는 중: {0}</value>
   </data>
+  <data name="AgentActivityWait" xml:space="preserve">
+    <value>대기 중</value>
+  </data>
+  <data name="AgentActivityWaitFormat" xml:space="preserve">
+    <value>대기 중: {0}</value>
+  </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
     <value>작업 공간 밖 읽기 허가</value>
   </data>

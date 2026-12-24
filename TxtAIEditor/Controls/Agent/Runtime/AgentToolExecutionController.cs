@@ -22,6 +22,7 @@ namespace TxtAIEditor.Controls
         private readonly AgentTabToolController _tabToolController;
         private readonly AgentSkillController _skillController;
         private readonly AgentMcpController _mcpController;
+        private readonly AgentWaitToolService _waitToolService;
         private readonly Action<LlmMessageAttachment> _addImageAttachment;
         private readonly Func<JsonElement, CancellationToken, Task<string>>? _makePlanAsync;
         private readonly Action<string> _appendActivity;
@@ -45,6 +46,7 @@ namespace TxtAIEditor.Controls
             _tabToolController = tabToolController;
             _skillController = skillController;
             _mcpController = mcpController;
+            _waitToolService = new AgentWaitToolService(fileTools);
             _addImageAttachment = addImageAttachment;
             _makePlanAsync = makePlanAsync;
             _appendActivity = appendActivity;
@@ -137,7 +139,8 @@ namespace TxtAIEditor.Controls
             JsonElement arguments,
             bool verbose,
             CancellationToken cancellationToken,
-            bool trackFilePath = true)
+            bool trackFilePath = true,
+            Task? followUpRequested = null)
         {
             try
             {
@@ -190,6 +193,10 @@ namespace TxtAIEditor.Controls
                         "run_powershell" => await _fileTools.RunPowerShellAsync(
                             GetStringArgument(arguments, "command"),
                             GetIntArgument(arguments, "timeoutMs", AgentProcessToolService.DefaultPowerShellTimeoutMs),
+                            cancellationToken),
+                        "wait" => await _waitToolService.WaitAsync(
+                            arguments,
+                            followUpRequested,
                             cancellationToken),
                         "read_file" => await _fileTools.ReadFileAsync(
                             GetStringArgument(arguments, "path"),
@@ -451,6 +458,9 @@ namespace TxtAIEditor.Controls
                 "run_powershell" => string.Format(
                     _getString("AgentActivityRunPowerShellFormat", "PowerShell 실행 중: {0}"),
                     TruncateForActivity(GetStringArgument(arguments, "command"))),
+                "wait" => AgentWaitToolService.DescribeWait(arguments) is { Length: > 0 } waitDescription
+                    ? string.Format(_getString("AgentActivityWaitFormat", "대기 중: {0}"), waitDescription)
+                    : _getString("AgentActivityWait", "대기 중"),
                 "read_file" => string.Format(
                     _getString("AgentActivityReadFileFormat", "파일 읽는 중: {0} ({1}줄부터 {2}줄)"),
                     GetStringArgument(arguments, "path"),

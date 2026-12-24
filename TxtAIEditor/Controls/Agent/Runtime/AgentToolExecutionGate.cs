@@ -32,6 +32,14 @@ namespace TxtAIEditor.Controls
         public Task<IDisposable> EnterWorkspaceToolAsync(CancellationToken token) =>
             _workspace.EnterAsync(Access.WorkspaceTool, token);
 
+        // The wait tool only observes process and file state, so it must not hold a
+        // workspace lease that blocks other sessions for the whole wait.
+        public Task<IDisposable> EnterWaitAsync(CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult<IDisposable>(NoLease.Instance);
+        }
+
         private async Task<IDisposable> EnterWorkspaceAsync(
             IEnumerable<string> paths, Access access, SemaphoreSlim slots, CancellationToken token)
         {
@@ -193,6 +201,14 @@ namespace TxtAIEditor.Controls
         {
             private Action? _release = release;
             public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+
+        private sealed class NoLease : IDisposable
+        {
+            public static readonly NoLease Instance = new();
+            public void Dispose()
+            {
+            }
         }
     }
 }

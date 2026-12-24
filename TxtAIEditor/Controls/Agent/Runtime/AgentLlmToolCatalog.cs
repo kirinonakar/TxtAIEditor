@@ -144,6 +144,33 @@ namespace TxtAIEditor.Controls
                 },
                 new LlmTool
                 {
+                    Name = "wait",
+                    Description = "Wait for a specified duration or until a condition is met. Use this tool instead of repeatedly polling background processes, jobs, or files. Returns immediately when the condition is satisfied.",
+                    Parameters = new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            seconds = new { type = "integer", minimum = AgentWaitToolService.MinimumSeconds, maximum = AgentWaitToolService.MaximumTimeoutSeconds, description = "Sleep duration when no condition is given." },
+                            condition = new
+                            {
+                                type = "object",
+                                description = "Optional wait condition. Omit to sleep for seconds.",
+                                properties = new
+                                {
+                                    type = new { type = "string", @enum = new[] { "sleep", "process_exit", "file_exists", "file_changed" }, description = "sleep waits a duration, process_exit waits for a process ID (pid) to exit, file_exists waits for a path to appear, file_changed waits for a path to change." },
+                                    pid = new { type = "integer", description = "process_exit: process ID to wait for." },
+                                    path = new { type = "string", description = "file_exists/file_changed: workspace-relative or absolute path." },
+                                    seconds = new { type = "integer", description = "sleep: duration in seconds." }
+                                },
+                                required = new[] { "type" }
+                            },
+                            timeout_seconds = new { type = "integer", minimum = AgentWaitToolService.MinimumSeconds, maximum = AgentWaitToolService.MaximumTimeoutSeconds, description = "Maximum wait for a condition. Default 60." }
+                        }
+                    }
+                },
+                new LlmTool
+                {
                     Name = "read_file",
                     Description = "Read file lines. Truncates lines at 1000 characters.",
                     Parameters = new
