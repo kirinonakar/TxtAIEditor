@@ -349,7 +349,7 @@
                       Padding="10"
                       CornerRadius="4"
                       ViewChanged="OnAgentOutputScrollViewerViewChanged">
-            <ItemsRepeater x:Name="AgentOutputPages" VerticalCacheLength="1">
+            <ItemsRepeater x:Name="AgentOutputPages">
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate>
                         <RichTextBlock TextWrapping="Wrap"

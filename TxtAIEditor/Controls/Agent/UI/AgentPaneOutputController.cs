@@ -78,6 +78,7 @@ namespace TxtAIEditor.Controls
             _outputPages = outputPages;
             _outputScrollViewer = outputScrollViewer;
             _resourceOwner = resourceOwner;
+            _outputPages.Layout = new AgentOutputStackLayout();
             _lastScrollableHeight = _outputScrollViewer.ScrollableHeight;
             _pointerPressedHandler = OnOutputPointerPressed;
             _pointerMovedHandler = OnOutputPointerMoved;
