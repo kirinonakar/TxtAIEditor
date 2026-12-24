@@ -242,6 +242,7 @@ let accentColor = '';
 let thinkingLabel = '';
 let toolStatusPrefixes = [];
 let verboseToolPrefix = '';
+let liveActivityPrefixes = [];
 let chartErrorLabel = '';
 let copyLabel = '';
 let copiedLabel = '';
@@ -420,8 +421,9 @@ function assistantBlocks(text) {
             inLogSection = false;
             logTag = null;
             const message = activity[1];
-            if (thinkingLabel && (message === thinkingLabel ||
-                [' ', '.'].includes(message.charAt(thinkingLabel.length)) && message.startsWith(thinkingLabel))) {
+            if ((thinkingLabel && (message === thinkingLabel ||
+                [' ', '.'].includes(message.charAt(thinkingLabel.length)) && message.startsWith(thinkingLabel))) ||
+                liveActivityPrefixes.some(prefix => message.startsWith(prefix))) {
                 flushMarkdown();
                 blocks.push({ activity: line });
             }
@@ -2180,6 +2182,7 @@ host.addEventListener('message', ({ data }) => {
             syncLlmValues();
             thinkingLabel = data.thinking;
             toolStatusPrefixes = data.toolStatusPrefixes.filter(Boolean);
+            liveActivityPrefixes = (data.liveActivityPrefixes ?? []).filter(Boolean);
             verboseToolPrefix = data.verboseToolPrefix;
             chartErrorLabel = data.chartErrorLabel;
             copyLabel = data.copy;

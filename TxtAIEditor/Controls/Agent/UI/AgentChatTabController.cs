@@ -470,6 +470,11 @@ namespace TxtAIEditor.Controls
                                 _getString("AgentHistoryToolCompletedFormat", "[도구 실행]: {0}").Split("{0}")[0].TrimEnd(),
                                 _getString("AgentHistoryToolFailedFormat", "[도구 실행 실패]: {0}").Split("{0}")[0].TrimEnd()
                             },
+                            liveActivityPrefixes = new[]
+                            {
+                                _getString("AgentWaitCountdownFormat", "대기 중: {0} · 남은 시간 {1}초").Split("{0}")[0].TrimEnd(),
+                                _getString("AgentWaitCountdownDoneFormat", "대기 완료: {0}").Split("{0}")[0].TrimEnd()
+                            },
                             chartErrorLabel = _getString("PreviewChartError", "차트를 표시할 수 없습니다."),
                             palettePlugin = _getString("AgentChatPalettePlugin", "플러그인"),
                             paletteMcp = _getString("AgentChatPaletteMcp", "MCP"),
