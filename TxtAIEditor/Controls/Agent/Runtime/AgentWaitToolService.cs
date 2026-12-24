@@ -10,6 +10,9 @@ using static TxtAIEditor.Controls.AgentToolHelpers;
 
 namespace TxtAIEditor.Controls
 {
+    // Live output hooks so the wait tool can show a countdown line in the output and chat tab.
+    internal sealed record AgentWaitLiveActivity(Func<Func<string>, Task> Begin, Func<Task> End);
+
     // Built-in wait tool. The model waits once instead of polling with repeated tool calls.
     internal sealed class AgentWaitToolService
     {
@@ -31,16 +34,22 @@ namespace TxtAIEditor.Controls
         private sealed record WaitRequest(string Type, int Pid, string Path, TimeSpan Duration, string Description);
 
         private readonly AgentFileToolService _fileTools;
+        private readonly Func<string, string, string> _getString;
 
-        public AgentWaitToolService(AgentFileToolService fileTools)
+        public AgentWaitToolService(AgentFileToolService fileTools, Func<string, string, string>? getString = null)
         {
             _fileTools = fileTools;
+            _getString = getString ?? ((_, fallback) => fallback);
         }
 
         public static string? DescribeWait(JsonElement arguments) =>
             TryParse(arguments, out WaitRequest request, out _) ? request.Description : null;
 
-        public async Task<string> WaitAsync(JsonElement arguments, Task? followUpRequested, CancellationToken cancellationToken)
+        public async Task<string> WaitAsync(
+            JsonElement arguments,
+            Task? followUpRequested,
+            CancellationToken cancellationToken,
+            AgentWaitLiveActivity? liveActivity = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!TryParse(arguments, out WaitRequest request, out string parseError))
@@ -82,8 +91,28 @@ namespace TxtAIEditor.Controls
             }
 
             var stopwatch = Stopwatch.StartNew();
-            WaitOutcome outcome = await WaitForConditionAsync(
-                isSatisfied, request.Duration, followUpRequested, cancellationToken).ConfigureAwait(false);
+            bool completed = false;
+            Func<string> liveLabel = () => BuildCountdownLabel(request, stopwatch, completed);
+            if (liveActivity != null)
+            {
+                await liveActivity.Begin(liveLabel).ConfigureAwait(false);
+            }
+
+            WaitOutcome outcome;
+            try
+            {
+                outcome = await WaitForConditionAsync(
+                    isSatisfied, request.Duration, followUpRequested, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                completed = true;
+                if (liveActivity != null)
+                {
+                    await liveActivity.End().ConfigureAwait(false);
+                }
+            }
+
             if (outcome == WaitOutcome.Interrupted)
             {
                 return InterruptedResult;
@@ -98,6 +127,22 @@ namespace TxtAIEditor.Controls
             return outcome == WaitOutcome.Satisfied
                 ? $"Wait satisfied after {elapsed}s: {request.Description}."
                 : $"Wait finished after {elapsed}s without meeting the condition: {request.Description}.";
+        }
+
+        private string BuildCountdownLabel(WaitRequest request, Stopwatch stopwatch, bool completed)
+        {
+            if (completed)
+            {
+                return string.Format(
+                    _getString("AgentWaitCountdownDoneFormat", "대기 완료: {0}"),
+                    request.Description);
+            }
+
+            int remainingSeconds = Math.Max(0, (int)Math.Ceiling(request.Duration.TotalSeconds - stopwatch.Elapsed.TotalSeconds));
+            return string.Format(
+                _getString("AgentWaitCountdownFormat", "대기 중: {0} · 남은 시간 {1}초"),
+                request.Description,
+                remainingSeconds);
         }
 
         private static async Task<WaitOutcome> WaitForConditionAsync(

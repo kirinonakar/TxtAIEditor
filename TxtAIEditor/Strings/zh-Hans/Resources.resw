@@ -2872,6 +2872,12 @@
   <data name="AgentActivityWaitFormat" xml:space="preserve">
     <value>正在等待：{0}</value>
   </data>
+  <data name="AgentWaitCountdownFormat" xml:space="preserve">
+    <value>正在等待：{0} · 剩余 {1} 秒</value>
+  </data>
+  <data name="AgentWaitCountdownDoneFormat" xml:space="preserve">
+    <value>等待完成：{0}</value>
+  </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
     <value>允许读取工作区之外的内容</value>
   </data>

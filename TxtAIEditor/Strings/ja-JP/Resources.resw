@@ -2872,6 +2872,12 @@
   <data name="AgentActivityWaitFormat" xml:space="preserve">
     <value>待機中: {0}</value>
   </data>
+  <data name="AgentWaitCountdownFormat" xml:space="preserve">
+    <value>待機中: {0} · 残り{1}秒</value>
+  </data>
+  <data name="AgentWaitCountdownDoneFormat" xml:space="preserve">
+    <value>待機完了: {0}</value>
+  </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
     <value>ワークスペース外の読み取り許可</value>
   </data>

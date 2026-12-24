@@ -46,7 +46,7 @@ namespace TxtAIEditor.Controls
             _tabToolController = tabToolController;
             _skillController = skillController;
             _mcpController = mcpController;
-            _waitToolService = new AgentWaitToolService(fileTools);
+            _waitToolService = new AgentWaitToolService(fileTools, getString);
             _addImageAttachment = addImageAttachment;
             _makePlanAsync = makePlanAsync;
             _appendActivity = appendActivity;
@@ -140,7 +140,8 @@ namespace TxtAIEditor.Controls
             bool verbose,
             CancellationToken cancellationToken,
             bool trackFilePath = true,
-            Task? followUpRequested = null)
+            Task? followUpRequested = null,
+            AgentWaitLiveActivity? waitLiveActivity = null)
         {
             try
             {
@@ -148,7 +149,11 @@ namespace TxtAIEditor.Controls
                 string normalizedToolName = NormalizeToolName(toolName);
                 bool isMcpTool = _mcpController.TryGetToolAlias(normalizedToolName, out _);
 
-                _appendActivity(GetToolStartMessage(normalizedToolName, arguments, verbose));
+                // The wait tool shows its own live countdown line instead of a static start line.
+                if (normalizedToolName != "wait" || waitLiveActivity == null)
+                {
+                    _appendActivity(GetToolStartMessage(normalizedToolName, arguments, verbose));
+                }
 
                 string result;
                 if (normalizedToolName == "search_replace")
@@ -197,7 +202,8 @@ namespace TxtAIEditor.Controls
                         "wait" => await _waitToolService.WaitAsync(
                             arguments,
                             followUpRequested,
-                            cancellationToken),
+                            cancellationToken,
+                            waitLiveActivity),
                         "read_file" => await _fileTools.ReadFileAsync(
                             GetStringArgument(arguments, "path"),
                             GetIntArgument(arguments, "startLine", 1),

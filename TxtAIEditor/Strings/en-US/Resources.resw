@@ -2872,6 +2872,12 @@ Plan: {0}</value>
   <data name="AgentActivityWaitFormat" xml:space="preserve">
     <value>Waiting: {0}</value>
   </data>
+  <data name="AgentWaitCountdownFormat" xml:space="preserve">
+    <value>Waiting: {0} · {1}s remaining</value>
+  </data>
+  <data name="AgentWaitCountdownDoneFormat" xml:space="preserve">
+    <value>Wait finished: {0}</value>
+  </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
     <value>Allow access outside the workspace</value>
   </data>

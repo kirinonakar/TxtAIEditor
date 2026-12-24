@@ -212,6 +212,20 @@ namespace TxtAIEditor.Controls
             return results;
         }
 
+        private AgentWaitLiveActivity? CreateWaitLiveActivity(string normalizedToolName, AgentRunContext runContext)
+        {
+            if (normalizedToolName != "wait")
+            {
+                return null;
+            }
+
+            // The countdown line lives in the pane output, which the chat tab also reads
+            // from GetChatSnapshot(), so both views show the remaining time.
+            return new AgentWaitLiveActivity(
+                liveLabel => _runOutputController.BeginRunThinkingActivityAsync(runContext, liveLabel(), liveLabel),
+                () => _runOutputController.StopRunThinkingActivityAsync(runContext));
+        }
+
         private async Task<string> ExecuteWithEditRecordingAsync(
             AgentOpenSessionState activeOpenSession,
             AgentRunContext runContext,
@@ -250,7 +264,8 @@ namespace TxtAIEditor.Controls
 
                     return await _toolExecutionController.ExecuteAsync(
                         toolName, arguments, runContext.LlmSettings.LlmAgentVerbose, runContext.ToolCancellationToken,
-                        followUpRequested: followUpRequested);
+                        followUpRequested: followUpRequested,
+                        waitLiveActivity: CreateWaitLiveActivity(normalizedToolName, runContext));
                 }
                 finally
                 {

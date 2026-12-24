@@ -2872,6 +2872,12 @@
   <data name="AgentActivityWaitFormat" xml:space="preserve">
     <value>대기 중: {0}</value>
   </data>
+  <data name="AgentWaitCountdownFormat" xml:space="preserve">
+    <value>대기 중: {0} · 남은 시간 {1}초</value>
+  </data>
+  <data name="AgentWaitCountdownDoneFormat" xml:space="preserve">
+    <value>대기 완료: {0}</value>
+  </data>
   <data name="AgentExternalReadTitle" xml:space="preserve">
     <value>작업 공간 밖 읽기 허가</value>
   </data>
