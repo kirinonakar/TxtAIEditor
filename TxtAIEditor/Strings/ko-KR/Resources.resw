@@ -2884,6 +2884,12 @@
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
     <value>작업 공간 밖의 이 파일 또는 폴더(하위 파일 포함)를 에이전트가 읽도록 허용하시겠습니까? 이 세션에서는 같은 경로를 다시 묻지 않습니다.&#10;&#10;{0}</value>
   </data>
+  <data name="AgentPowerShellRememberOnlyFormat" xml:space="preserve">
+    <value>이번 실행 승인 및 {0} 자동 승인 저장 (이 세션의 모든 로컬 경로 및 인수)&#xA;이 스크립트는 다음에도 확인합니다.</value>
+  </data>
+  <data name="AgentPowerShellAllowSessionFormat" xml:space="preserve">
+    <value>이 세션에서 {0} 명령 자동 승인 (모든 로컬 경로 및 인수)</value>
+  </data>
   <data name="AgentExternalReadAllowFolderFormat" xml:space="preserve">
     <value>현재 세션에서 이 폴더와 하위 폴더 읽기 허용&#10;{0}</value>
   </data>

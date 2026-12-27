@@ -213,7 +213,7 @@ namespace TxtAIEditor.Controls
         public event EventHandler<string>? AgentMcpRemoved;
         public event EventHandler? AgentSelectedChipsCleared;
         public event RoutedEventHandler? DiffApproved;
-        internal event RoutedEventHandler? ExternalFolderApproved;
+        internal event RoutedEventHandler? SessionApproved;
         public event RoutedEventHandler? DiffCancelled;
         public event EventHandler<string>? PowerShellReviewRequested;
         public event EventHandler<AgentFileEditPreview>? FileRevertRequested;
@@ -911,9 +911,9 @@ private Style? _accentRunButtonStyle;
             DiffApproved?.Invoke(sender, e);
         }
 
-        internal void OnExternalFolderApproveClick(object sender, RoutedEventArgs e)
+        internal void OnSessionApproveClick(object sender, RoutedEventArgs e)
         {
-            ExternalFolderApproved?.Invoke(sender, e);
+            SessionApproved?.Invoke(sender, e);
         }
 
         private void OnModelNameClick(object sender, RoutedEventArgs e)
@@ -1094,9 +1094,9 @@ private Style? _accentRunButtonStyle;
         }
 
         internal void ShowPowerShellConfirm(string header, string description, string command,
-            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? folderText, bool allowReview = true)
+            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? sessionText, bool allowReview = true)
         {
-            foreach (var panel in _approvalPanels) panel.ShowPowerShellConfirm(header, description, command, reasons, folderText, allowReview);
+            foreach (var panel in _approvalPanels) panel.ShowPowerShellConfirm(header, description, command, reasons, sessionText, allowReview);
             _reviewController.UpdateHostVisibility();
         }
 

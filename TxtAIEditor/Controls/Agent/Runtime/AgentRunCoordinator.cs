@@ -309,6 +309,7 @@ namespace TxtAIEditor.Controls
             {
                 SessionId = session.Id,
                 ExternalReads = session.ExternalReads,
+                PowerShellCommands = session.PowerShellCommands,
                 IsScheduled = isScheduled,
                 Selections = session.Selections,
                 SessionHistoryTokenCount = session.SessionHistoryTokenCount,

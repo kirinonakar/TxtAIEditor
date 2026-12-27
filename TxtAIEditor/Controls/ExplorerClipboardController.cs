@@ -250,6 +250,11 @@ namespace TxtAIEditor.Controls
             return _currentFolderProvider();
         }
 
+        // Dragging a file back onto the explorer must not create a copy on disk.
+        private static bool CanImportFiles(DragEventArgs e) =>
+            e.DataView.Contains(StandardDataFormats.StorageItems) &&
+            !e.DataView.Contains(ExplorerSidebarView.ExplorerFileDragFormat);
+
         private void OnFileListViewDragOver(object sender, DragEventArgs e)
         {
             if (_isArchiveViewProvider() || _isRemoteViewProvider())
@@ -259,7 +264,7 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
-            if (e.DataView.Contains(StandardDataFormats.StorageItems))
+            if (CanImportFiles(e))
             {
                 e.AcceptedOperation = DataPackageOperation.Copy;
                 e.DragUIOverride.Caption = _getString("DragDropCopyRootCaption", "탐색기 폴더로 복사");
@@ -278,7 +283,7 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
-            if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+            if (!CanImportFiles(e))
             {
                 return;
             }
@@ -329,7 +334,7 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
-            if (e.DataView.Contains(StandardDataFormats.StorageItems))
+            if (CanImportFiles(e))
             {
                 e.AcceptedOperation = DataPackageOperation.Copy;
 
@@ -363,7 +368,7 @@ namespace TxtAIEditor.Controls
                 return;
             }
 
-            if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+            if (!CanImportFiles(e))
             {
                 return;
             }
@@ -417,7 +422,7 @@ namespace TxtAIEditor.Controls
             _treeDropTargetFolderPath = targetDir;
             if (string.IsNullOrWhiteSpace(targetDir) ||
                 !Directory.Exists(targetDir) ||
-                !e.DataView.Contains(StandardDataFormats.StorageItems))
+                !CanImportFiles(e))
             {
                 e.AcceptedOperation = DataPackageOperation.None;
                 e.Handled = true;
@@ -439,7 +444,7 @@ namespace TxtAIEditor.Controls
         private async void OnExplorerTreeDrop(object sender, DragEventArgs e)
         {
             e.Handled = true;
-            if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+            if (!CanImportFiles(e))
             {
                 return;
             }

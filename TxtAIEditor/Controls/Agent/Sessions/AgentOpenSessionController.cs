@@ -837,6 +837,7 @@ namespace TxtAIEditor.Controls
 
                 closedVisibleSession |= IsSessionVisible(item.Id);
                 item.ExternalReads.Clear();
+                item.PowerShellCommands.Clear();
                 _openSessions.Remove(item);
                 _pendingCloseSessionIds.Remove(item.Id);
                 _idleDeadlines.Remove(item);

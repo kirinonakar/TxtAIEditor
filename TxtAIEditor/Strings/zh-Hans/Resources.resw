@@ -2884,6 +2884,12 @@
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
     <value>是否允许代理读取这个位于工作区之外的文件或文件夹（包括其中的文件）？本会话中不会再次询问已获准的路径。&#10;&#10;{0}</value>
   </data>
+  <data name="AgentPowerShellRememberOnlyFormat" xml:space="preserve">
+    <value>批准本次执行并在本次会话中自动批准 {0}（所有本地路径和参数）&#xA;此脚本下次仍需确认。</value>
+  </data>
+  <data name="AgentPowerShellAllowSessionFormat" xml:space="preserve">
+    <value>在本次会话中自动批准 {0}（所有本地路径和参数）</value>
+  </data>
   <data name="AgentExternalReadAllowFolderFormat" xml:space="preserve">
     <value>本会话中允许读取此文件夹及其子文件夹&#10;{0}</value>
   </data>

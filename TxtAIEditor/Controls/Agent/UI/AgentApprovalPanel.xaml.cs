@@ -23,10 +23,10 @@ namespace TxtAIEditor.Controls
         internal void Connect(AgentPane owner)
         {
             AgentPowerShellCopyButton.Style = (Style)owner.Resources["AgentOverlayButtonStyle"];
-            AgentDiffCancelButton.Style = AgentExternalFolderButton.Style = AgentPowerShellReviewButton.Style =
+            AgentDiffCancelButton.Style = AgentSessionApproveButton.Style = AgentPowerShellReviewButton.Style =
                 (Style)owner.Resources["AgentButtonStyle"];
             AgentDiffApproveButton.Click += owner.OnDiffApproveClick;
-            AgentExternalFolderButton.Click += owner.OnExternalFolderApproveClick;
+            AgentSessionApproveButton.Click += owner.OnSessionApproveClick;
             AgentDiffCancelButton.Click += owner.OnDiffCancelClick;
             AgentPowerShellCopyButton.Click += owner.OnPowerShellCopyClick;
             AgentPowerShellReviewButton.Click += owner.OnPowerShellReviewClick;
@@ -71,7 +71,7 @@ namespace TxtAIEditor.Controls
                 box.BorderBrush = line;
                 box.Padding = new Thickness(10, 7, 10, 7);
             }
-            foreach (var button in new[] { AgentDiffApproveButton, AgentPowerShellReviewButton, AgentDiffCancelButton, AgentExternalFolderButton })
+            foreach (var button in new[] { AgentDiffApproveButton, AgentPowerShellReviewButton, AgentDiffCancelButton, AgentSessionApproveButton })
             {
                 button.CornerRadius = new CornerRadius(10);
                 button.FontSize = 13;
@@ -81,7 +81,7 @@ namespace TxtAIEditor.Controls
                 button.Foreground = button == AgentDiffApproveButton ? BrushFor(onAccent) : text;
                 button.BorderThickness = new Thickness(0);
             }
-            AgentExternalFolderText.FontSize = 12;
+            AgentSessionApproveText.FontSize = 12;
         }
 
         internal void Localize(Func<string, string, string> getString)
@@ -100,17 +100,17 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        private void SetExternalFolderButton(string? text)
+        private void SetSessionApproveButton(string? text)
         {
-            AgentExternalFolderText.Text = text ?? string.Empty;
-            AgentExternalFolderButton.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+            AgentSessionApproveText.Text = text ?? string.Empty;
+            AgentSessionApproveButton.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         internal void ShowDiffConfirm(string header, string description, string? approveText = null, string? folderText = null)
         {
             if (approveText != null) AgentDiffApproveButton.Content = approveText;
             AgentDiffConfirmDescription.IsTextSelectionEnabled = approveText != null;
-            SetExternalFolderButton(folderText);
+            SetSessionApproveButton(folderText);
             AgentDiffConfirmHeader.Text = header;
             AgentDiffConfirmDescription.Text = description;
             AgentPowerShellCopyButton.Visibility = Visibility.Collapsed;
@@ -124,9 +124,9 @@ namespace TxtAIEditor.Controls
         }
 
         internal void ShowPowerShellConfirm(string header, string description, string command,
-            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? folderText, bool allowReview)
+            IReadOnlyList<(string Reason, PowerShellRisk Risk)> reasons, string? sessionText, bool allowReview)
         {
-            SetExternalFolderButton(folderText);
+            SetSessionApproveButton(sessionText);
             Brush warning = GetAgentBrush("AgentPowerShellConfirmDangerForeground", Microsoft.UI.Colors.Red);
             AgentDiffConfirmHeader.Text = header;
             var lines = AgentDiffConfirmDescription.Inlines;
@@ -305,7 +305,7 @@ namespace TxtAIEditor.Controls
 
         internal void HideDiffConfirm()
         {
-            SetExternalFolderButton(null);
+            SetSessionApproveButton(null);
             AgentDiffApproveButton.Content = _approveText;
             AgentDiffConfirmDescription.IsTextSelectionEnabled = false;
             PowerShellCommand = string.Empty;

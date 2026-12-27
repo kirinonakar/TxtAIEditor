@@ -45,11 +45,177 @@ namespace TxtAIEditor.Controls
             @"^(?:new|set|remove|enable|disable|start|stop|restart|register|unregister|add|update|clear|reset|suspend|resume)-(?:service|netfirewall\w*|netadapter\w*|netip\w*|scheduledtask\w*|mp\w*|localuser|localgroup\w*|psdrive|computer\w*|windowsoptionalfeature|partition|volume)$",
             RegexOptions.CultureInvariant);
 
-        internal static async Task<PowerShellRisk[]> FindRisksAsync(string command, string root,
+        internal static async Task<(PowerShellRisk[] Risks, string[] SessionCommands, string[] GrantOnly)> AnalyzeAsync(string command, string root,
             CancellationToken cancellationToken, bool reviewWorkspaceTmp)
         {
             var nodes = await AgentPowerShellParser.ParseAsync(command, cancellationToken).ConfigureAwait(false);
+            var risks = FindRisks(command, root, reviewWorkspaceTmp, nodes, out var keys, out var candidates);
+            if (keys.Length > 0 && !IsSimpleChain(command, nodes!))
+            {
+                // Validate control flow from the full AST, never by stripping braces or condition text.
+                var tree = await AgentPowerShellParser.ParseAsync(command, cancellationToken, tree: true).ConfigureAwait(false);
+                if (tree == null || !IsSessionScript(tree))
+                    keys = [];
+            }
+            // Unsupported surrounding syntax still needs review on every invocation. Only the
+            // individually identified command keywords may be remembered for future calls.
+            return (risks, keys, keys.Length == 0 ? candidates : []);
+        }
+
+        private static bool IsSessionScript(PowerShellNode[] tree)
+        {
+            // Check every descendant of interpolated strings. A subexpression can run another script.
+            foreach (var node in tree)
+            {
+                switch (node.Kind)
+                {
+                    case "ScriptBlockAst" or "NamedBlockAst" or "StatementBlockAst" or "IfStatementAst":
+                    case "PipelineAst" or "PipelineChainAst" or "CommandAst" or "CommandParameterAst":
+                    case "CommandExpressionAst" or "StringConstantExpressionAst" or "ExpandableStringExpressionAst":
+                    case "ConstantExpressionAst" when node.Parent >= 0 && tree[node.Parent].Kind != "CommandExpressionAst":
+                    case "FileRedirectionAst":
+                    case "VariableExpressionAst" when IsStatusVariable(node) ||
+                        (node.Parent >= 0 && tree[node.Parent].Kind == "FileRedirectionAst" && IsNullVariable(node)):
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool IsNullVariable(PowerShellNode node) => node.Kind == "VariableExpressionAst" &&
+            !node.Splatted && string.Equals(node.Name, "null", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsStatusVariable(PowerShellNode node) => !node.Splatted &&
+            (string.Equals(node.Name, "LASTEXITCODE", StringComparison.OrdinalIgnoreCase) || node.Name == "?");
+
+        private static bool IsOutputCommand(string key) =>
+            key is "write-output" or "write-host" or "echo" or "write-verbose" or "write-warning";
+
+        private static bool IsLocalLocationChange(PowerShellNode call, string key)
+        {
+            if (key is not ("set-location" or "cd" or "chdir" or "sl") ||
+                !key.Equals(call.Name, StringComparison.OrdinalIgnoreCase)) return false;
+            var args = call.Elements;
+            if (args.Length != 2 && !(args.Length == 3 &&
+                args[1].Name?.ToLowerInvariant() is "path" or "literalpath")) return false;
+            if (args[^1] is not { Kind: "StringConstantExpressionAst", Name: { } path }) return false;
+            return !Regex.IsMatch(path, @"\A[\\/]{2}") &&
+                !path.AsSpan(Path.GetPathRoot(path)?.Length ?? 0).Contains(':');
+        }
+
+        // Check only gaps between parsed commands. Separators inside quoted arguments belong to the argument.
+        private static bool IsSimpleChain(string command, PowerShellNode[] nodes)
+        {
+            int end = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                var call = nodes[i];
+                if (call.Kind != "CommandAst" || call.Start < end ||
+                    call.Elements.Any(e => e.Kind == "ExpandableStringExpressionAst")) return false;
+                var gap = command.AsSpan(end, call.Start - end);
+                if (i == 0 ? !gap.IsWhiteSpace() : !Regex.IsMatch(gap, @"\A[ \t]*(?:;|\r?\n|\|\|?|&&)[ \t\r\n]*\z"))
+                    return false;
+                end = call.Start + call.Text.Length;
+            }
+            return Regex.IsMatch(command.AsSpan(end), @"\A[;\s]*\z");
+        }
+
+        private static bool IsPipelineFilter(string command, PowerShellNode call)
+        {
+            if (!string.Equals(call.Name, "Select-String", StringComparison.OrdinalIgnoreCase)) return false;
+            var prefix = command.AsSpan(0, call.Start).TrimEnd();
+            if (!prefix.EndsWith("|") || prefix.EndsWith("||")) return false;
+            // Never treat file arguments as a filter on pipeline input.
+            return call.Elements switch
+            {
+                [_, { Kind: "StringConstantExpressionAst" }] => true,
+                [_, { Kind: "CommandParameterAst", Argument: null } option, { Kind: "StringConstantExpressionAst" }]
+                    => string.Equals(option.Name, "Pattern", StringComparison.OrdinalIgnoreCase),
+                _ => false
+            };
+        }
+
+        private static string[] SessionCommands(string command, string root, PowerShellNode[] nodes, List<PowerShellRisk?> commandRisks)
+        {
+            if (commandRisks.Count == 0) return [];
+            var keys = new List<string>();
+            int index = 0;
+            int nullTarget = -1;
+            foreach (var call in nodes)
+            {
+                if (call.Kind == "FileRedirectionAst" && call.Argument is { } target && IsNullVariable(target))
+                {
+                    nullTarget = target.Start;
+                    continue;
+                }
+                if (call.Start == nullTarget && IsNullVariable(call)) continue;
+                if (call.Kind == "VariableExpressionAst" && IsStatusVariable(call)) continue;
+                if (call.Kind != "CommandAst") return [];
+                var risk = commandRisks[index++];
+                string? key = SessionKeyword(call, risk);
+                if (key == null || !HasReusableArguments(call)) return [];
+                if (commandRisks.Count > 1 && risk == null)
+                {
+                    if (IsOutputCommand(key) && key.Equals(call.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (IsLocalLocationChange(call, key)) continue;
+                    if (IsPipelineFilter(command, call)) continue;
+                    if (key == "test-path" && AgentPowerShellSafety.TryApprove(call.Text, root, out _)) continue;
+                    if (IsInterpreter(key) && call.Elements.Length == 2 && Value(call.Elements[1]) == "--version") continue;
+                }
+                keys.Add(key);
+            }
+            return keys.Distinct(StringComparer.Ordinal).ToArray();
+        }
+
+        private static bool HasReusableArguments(PowerShellNode call)
+        {
+            bool output = IsOutputCommand(call.Name!.ToLowerInvariant());
+            foreach (var element in call.Elements)
+            {
+                if (element.Kind is "StringConstantExpressionAst" or "ConstantExpressionAst") continue;
+                if (output && element.Kind is "ExpandableStringExpressionAst" or "VariableExpressionAst") continue;
+                if (element.Kind == "CommandParameterAst" &&
+                    element.Argument is null or { Kind: "StringConstantExpressionAst" or "ConstantExpressionAst" }) continue;
+                return false;
+            }
+            return true;
+        }
+
+        private static string? SessionKeyword(PowerShellNode call, PowerShellRisk? risk)
+        {
+            if (call.Name is not { } invoked || call.Operator == "Dot") return null;
+
+            // Match the executable keyword used by CommandRisk, including quoted virtualenv paths.
+            string name = Path.GetFileName(invoked);
+            if (name != invoked && (!Path.HasExtension(name) ||
+                Regex.IsMatch(invoked, @"\A[\\/]{2}") || invoked.AsSpan(Path.GetPathRoot(invoked)?.Length ?? 0).Contains(':')))
+                return null;
+            if (!Regex.IsMatch(name, @"\A[\p{L}0-9_][\p{L}0-9_.+-]*\z"))
+                return null;
+
+            // Windows command names ignore case. Preserve the exact risk suffix (e.g. git branch -d vs -D).
+            string key = name.ToLowerInvariant();
+            if (key.EndsWith(".exe", StringComparison.Ordinal)) key = key[..^4];
+            if (risk == null) return key;
+
+            if (risk.Kind is Parse or Dynamic or SensitiveData or Home) return null;
+            int split = risk.Keyword.IndexOf(' ');
+            string verb = split < 0 ? risk.Keyword : risk.Keyword[..split];
+            if (!verb.Equals(name, StringComparison.OrdinalIgnoreCase) &&
+                !verb.Equals(key, StringComparison.OrdinalIgnoreCase)) return null;
+            return split < 0 ? key : key + risk.Keyword[split..];
+        }
+
+        private static PowerShellRisk[] FindRisks(string command, string root, bool reviewWorkspaceTmp, PowerShellNode[]? nodes,
+            out string[] keys, out string[] candidates)
+        {
+            keys = [];
+            candidates = [];
+            var keywords = new List<string>();
             var findings = new List<PowerShellRisk>();
+            var commandRisks = new List<PowerShellRisk?>();
             if (nodes == null) return Fallback(command, findings);
             try
             {
@@ -63,9 +229,14 @@ namespace TxtAIEditor.Controls
                                 findings.Add(At(Execution, "#requires", node));
                             break;
                         case "CommandAst":
-                            if (CommandRisk(node, root) is { } risk &&
+                            var risk = CommandRisk(node, root);
+                            commandRisks.Add(risk);
+                            if (risk != null &&
                                 !(reviewWorkspaceTmp && risk.Kind == Delete && IsWorkspaceTmpCleanup(node, root)))
+                            {
                                 findings.Add(risk.Highlights.Length > 0 ? risk : LocateCommand(node, risk));
+                                if (SessionKeyword(node, risk) is { } key) keywords.Add(key);
+                            }
                             break;
                         case "FileRedirectionAst":
                             if (PathRisk(node.Argument!) is { } pathRisk) findings.Add(pathRisk);
@@ -99,6 +270,9 @@ namespace TxtAIEditor.Controls
                             return Fallback(command, findings);
                     }
                 }
+                // Display grouping combines same-category keywords. Grants need each original keyword.
+                keys = SessionCommands(command, root, nodes, commandRisks);
+                candidates = keywords.Distinct(StringComparer.Ordinal).ToArray();
                 return GroupFindings(findings);
             }
             catch (Exception)
@@ -281,6 +455,9 @@ namespace TxtAIEditor.Controls
             };
         }
 
+        private static bool IsInterpreter(string name) =>
+            name is "python" or "python3" or "py" or "node" or "ruby" or "perl" or "php" or "deno" or "bun";
+
         private static PowerShellRisk? CommandRisk(PowerShellNode call, string root)
         {
             string? invoked = call.Name;
@@ -320,7 +497,7 @@ namespace TxtAIEditor.Controls
             if (Regex.IsMatch(name, @"\.(?:ps1|psm1|bat|cmd|vbs|js|wsf|sh|py)$")) return new(Execution, keyword);
             if (name == "git") return DangerousGit(args, elements, root);
             if (name == "rg") return DangerousSearch(args, elements);
-            if (name is "python" or "python3" or "py" or "node" or "ruby" or "perl" or "php" or "deno" or "bun")
+            if (IsInterpreter(name))
                 return args.Length == 1 && args[0] is "--version" or "-v" or "-V" or "--help" ? null : new(Execution, keyword);
             if (name is "npm" or "yarn" or "pnpm" or "cargo" or "dotnet" or "nuget")
             {

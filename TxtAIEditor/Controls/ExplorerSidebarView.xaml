@@ -309,7 +309,9 @@
                                         </Button>
                                     </Grid>
                                 </StackPanel>
-                                <ListView x:Name="FileListView" Grid.Row="1" Margin="0,5,0,5" SelectionMode="Extended" IsTabStop="True" IsItemClickEnabled="True" ItemClick="OnFileListViewItemClick" AllowDrop="True" DragOver="OnFileListViewDragOver" Drop="OnFileListViewDrop">
+                                <ListView x:Name="FileListView" Grid.Row="1" Margin="0,5,0,5" SelectionMode="Extended" IsTabStop="True" IsItemClickEnabled="True" ItemClick="OnFileListViewItemClick"
+                                          CanDragItems="True" DragItemsStarting="OnFileListDragItemsStarting"
+                                          AllowDrop="True" DragOver="OnFileListViewDragOver" Drop="OnFileListViewDrop">
                                     <ListView.ContextFlyout>
                                         <MenuFlyout>
                                             <MenuFlyoutItem x:Name="ExplorerEmptyAreaFavoriteItem" Text="폴더를 즐겨찾기에 추가" Icon="OutlineStar" Click="OnAddFolderToFavoritesClick"/>
@@ -415,6 +417,9 @@
                                           Visibility="Collapsed"
                                           IsTabStop="True"
                                           SelectionMode="Multiple"
+                                          CanDragItems="True"
+                                          DragItemsStarting="OnTreeDragItemsStarting"
+                                          CanReorderItems="False"
                                           AllowDrop="True"
                                           DragOver="OnExplorerTreeDragOver"
                                           Drop="OnExplorerTreeDrop"

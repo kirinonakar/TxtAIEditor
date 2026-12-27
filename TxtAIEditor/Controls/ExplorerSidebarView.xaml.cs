@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,6 +10,8 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TxtAIEditor.Core.Models;
 using TxtAIEditor.Core.Services;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
 
 namespace TxtAIEditor.Controls
 {
@@ -930,6 +933,56 @@ namespace TxtAIEditor.Controls
             return null;
         }
         private void OnExplorerTreeDragOver(object sender, DragEventArgs e) => TreeDragOver?.Invoke(sender, e);
+        internal const string ExplorerFileDragFormat = "TxtAIEditor.ExplorerFiles";
+
+        private void OnFileListDragItemsStarting(object sender, DragItemsStartingEventArgs e) =>
+            e.Cancel = !PrepareFileDrag(e.Data, e.Items);
+
+        private void OnTreeDragItemsStarting(TreeView sender, TreeViewDragItemsStartingEventArgs e) =>
+            e.Cancel = !PrepareFileDrag(e.Data, e.Items);
+
+        private static bool PrepareFileDrag(DataPackage data, IEnumerable<object> items)
+        {
+            var paths = items.Select(ExplorerSelectionService.GetTreeItem)
+                .OfType<ExplorerItem>()
+                .Where(item => !item.IsFolder && ExplorerItemCapabilities.CanUseLocalStorage(item))
+                .Select(item => item.Path)
+                .ToArray();
+            if (paths.Length == 0)
+            {
+                return false;
+            }
+
+            // DragItemsStarting is synchronous. Resolve the files when the target requests them.
+            data.RequestedOperation = DataPackageOperation.Copy;
+            data.SetData(ExplorerFileDragFormat, "1");
+            data.SetDataProvider(StandardDataFormats.StorageItems, request => ProvideFiles(request, paths));
+            return true;
+        }
+
+        private static async void ProvideFiles(DataProviderRequest request, string[] paths)
+        {
+            var deferral = request.GetDeferral();
+            try
+            {
+                var files = new List<IStorageItem>(paths.Length);
+                foreach (string path in paths)
+                {
+                    files.Add(await StorageFile.GetFileFromPathAsync(path));
+                }
+
+                request.SetData(files);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        }
+
         private void OnExplorerTreeDrop(object sender, DragEventArgs e) => TreeDrop?.Invoke(sender, e);
         private void OnFileListViewItemClick(object sender, ItemClickEventArgs e) => FileItemClick?.Invoke(sender, e);
         private void OnFileListViewItemRightTapped(object sender, RightTappedRoutedEventArgs e) => FileItemRightTapped?.Invoke(sender, e);

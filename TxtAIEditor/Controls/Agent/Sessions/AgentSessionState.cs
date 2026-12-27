@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -32,6 +33,7 @@ namespace TxtAIEditor.Controls
 
         private AgentSessionSpill<SessionBody>? _storedBody;
         internal AgentExternalReadPermissions ExternalReads { get; } = new();
+        internal ConcurrentDictionary<string, byte> PowerShellCommands { get; } = new(StringComparer.Ordinal);
 
         public string Id { get; set; } = Guid.NewGuid().ToString();
         public string Title { get; set; } = string.Empty;
@@ -140,6 +142,7 @@ namespace TxtAIEditor.Controls
     internal sealed class AgentRunContext
     {
         internal AgentExternalReadPermissions? ExternalReads { get; init; }
+        internal ConcurrentDictionary<string, byte>? PowerShellCommands { get; init; }
         public bool IsScheduled { get; init; }
         public AgentRunStatus Status { get; set; } = AgentRunStatus.Running;
         public AgentRequestTokenCalibration RequestTokenCalibration { get; } = new();

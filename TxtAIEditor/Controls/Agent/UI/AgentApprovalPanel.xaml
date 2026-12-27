@@ -104,12 +104,12 @@
                         FontSize="11"
                         Margin="4,0,0,0"/>
             </Grid>
-            <Button x:Name="AgentExternalFolderButton"
+            <Button x:Name="AgentSessionApproveButton"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center"
                     MinHeight="28"
                     Visibility="Collapsed">
-                <TextBlock x:Name="AgentExternalFolderText"
+                <TextBlock x:Name="AgentSessionApproveText"
                            TextAlignment="Center"
                            FontSize="11"
                            TextWrapping="Wrap"/>

@@ -2884,6 +2884,12 @@ Plan: {0}</value>
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
     <value>Allow the agent to read this file or folder (including its contents) outside the workspace? Approval applies to this path for the current session.&#10;&#10;{0}</value>
   </data>
+  <data name="AgentPowerShellRememberOnlyFormat" xml:space="preserve">
+    <value>Run once and remember {0} for this session (all local paths and arguments).&#xA;This script will still require review.</value>
+  </data>
+  <data name="AgentPowerShellAllowSessionFormat" xml:space="preserve">
+    <value>Auto-approve {0} in this session (all local paths and arguments)</value>
+  </data>
   <data name="AgentExternalReadAllowFolderFormat" xml:space="preserve">
     <value>Allow reading this folder and its subfolders for this session&#10;{0}</value>
   </data>

@@ -103,7 +103,7 @@ namespace TxtAIEditor.Controls
             agentPane.SubagentsCheckBox.Unchecked += (_, _) => updateContextStats();
 
             agentPane.DiffApproved += (_, _) => confirmationController.ApprovePending();
-            agentPane.ExternalFolderApproved += (_, _) => confirmationController.ApproveExternalFolder();
+            agentPane.SessionApproved += (_, _) => confirmationController.ApproveForSession();
             agentPane.DiffCancelled += (_, _) => confirmationController.CancelPending();
             agentPane.PowerShellReviewRequested += async (_, command) => await confirmationController.ReviewPowerShellAsync(command);
             agentPane.FileRevertRequested += async (_, preview) => await sessionEditController.RevertAsync(preview);
