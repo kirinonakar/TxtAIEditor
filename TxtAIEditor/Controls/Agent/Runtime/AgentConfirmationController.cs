@@ -385,6 +385,11 @@ namespace TxtAIEditor.Controls
                                 : _getString("AgentPowerShellRememberOnlyFormat", "이번 실행 승인 및 {0} 자동 승인 저장 (이 세션의 모든 로컬 경로 및 인수)\n이 스크립트는 다음에도 확인합니다.");
                             sessionText = string.Format(format, pending);
                         }
+                        else if (commandRequest is { CanReuse: false })
+                        {
+                            summaryText = _getString("AgentPowerShellSessionReviewRequired",
+                                "명령 키워드는 이미 승인했지만 이 스크립트에는 별도 확인이 필요한 구문이 있습니다.") + "\n" + summaryText;
+                        }
                         _agentPane.ShowPowerShellConfirm(headerText, summaryText, command, reasons, sessionText);
                         if (reviewText != null)
                         {

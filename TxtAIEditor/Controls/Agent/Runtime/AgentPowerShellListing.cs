@@ -43,6 +43,28 @@ namespace TxtAIEditor.Controls
             foreach (string path in Directories) AgentWorkspaceFileResolver.VerifyPhysicalPath(path);
         }
 
+        // Shared by folder reports and session approval. Argument expressions still need
+        // validation by the caller, since a formatting argument can contain executable code.
+        internal static bool IsOutputStage(string name) => name is
+            "select-object" or "select" or "sort-object" or "sort" or "measure-object" or "measure" or
+            "group-object" or "group" or "format-table" or "ft" or "format-list" or "fl" or
+            "write-output" or "echo" or "write-host" or "out-string" or "convertto-json" or
+            "convertto-csv" or "out-null";
+
+        internal static bool IsOutputOption(string? name) => name?.ToLowerInvariant() is
+            "first" or "last" or "skip" or "unique" or "property" or "expandproperty" or
+            "descending" or "ascending" or "stable" or "casesensitive" or "autosize" or "wrap" or
+            "hidetableheaders" or "line" or "word" or "character" or "sum" or "minimum" or
+            "maximum" or "average" or "count" or "depth" or "compress" or "notypeinformation" or
+            "width" or "stream" or "nonewline" or "separator" or "eq" or "ne" or "gt" or "ge" or
+            "lt" or "le" or "match" or "notmatch" or "like" or "notlike";
+
+        internal static bool IsLocalBinding(PowerShellNode variable) =>
+            variable is { Kind: "VariableExpressionAst", Splatted: false, Name: { } name } &&
+            Regex.IsMatch(name, @"\A[A-Za-z][A-Za-z0-9_]*\z") &&
+            !name.StartsWith("PS", StringComparison.OrdinalIgnoreCase) &&
+            !name.EndsWith("Preference", StringComparison.OrdinalIgnoreCase);
+
         private sealed class Analysis(string workspace)
         {
             // Literal paths and filesystem items have distinct origins. Text read from
@@ -237,10 +259,7 @@ namespace TxtAIEditor.Controls
 
             private void Bind(PowerShellNode variable, Value value)
             {
-                Require(variable.Kind == "VariableExpressionAst" && variable.Name != null &&
-                    Regex.IsMatch(variable.Name, @"^[A-Za-z][A-Za-z0-9_]*$") &&
-                    !variable.Name.StartsWith("PS", StringComparison.OrdinalIgnoreCase) &&
-                    !variable.Name.EndsWith("Preference", StringComparison.OrdinalIgnoreCase));
+                Require(IsLocalBinding(variable));
                 _variables[variable.Name!] = value;
             }
 
@@ -286,11 +305,7 @@ namespace TxtAIEditor.Controls
                         }
                         Require(name is "where-object" or "?");
                         break;
-                    case "select-object": case "select": case "sort-object": case "sort":
-                    case "measure-object": case "measure": case "group-object": case "group":
-                    case "format-table": case "ft": case "format-list": case "fl":
-                    case "write-output": case "echo": case "write-host": case "out-string":
-                    case "convertto-json": case "convertto-csv": case "out-null":
+                    case var _ when IsOutputStage(name):
                         break;
                     default:
                         throw new NotSupportedException();
@@ -300,13 +315,7 @@ namespace TxtAIEditor.Controls
                 {
                     if (arg.Kind == "CommandParameterAst")
                     {
-                        Require(arg.Elements.Length == 0 && arg.Name?.ToLowerInvariant() is
-                            "first" or "last" or "skip" or "unique" or "property" or "expandproperty" or
-                            "descending" or "ascending" or "stable" or "casesensitive" or "autosize" or "wrap" or
-                            "hidetableheaders" or "line" or "word" or "character" or "sum" or "minimum" or
-                            "maximum" or "average" or "count" or "depth" or "compress" or "notypeinformation" or
-                            "width" or "stream" or "nonewline" or "separator" or "eq" or "ne" or "gt" or "ge" or
-                            "lt" or "le" or "match" or "notmatch" or "like" or "notlike");
+                        Require(arg.Elements.Length == 0 && IsOutputOption(arg.Name));
                     }
                     else Visit(arg);
                 }

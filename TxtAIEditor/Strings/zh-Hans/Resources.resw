@@ -2884,6 +2884,9 @@
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
     <value>是否允许代理读取这个位于工作区之外的文件或文件夹（包括其中的文件）？本会话中不会再次询问已获准的路径。&#10;&#10;{0}</value>
   </data>
+  <data name="AgentPowerShellSessionReviewRequired" xml:space="preserve">
+    <value>命令关键字已获批准，但此脚本包含需要单独确认的语法。</value>
+  </data>
   <data name="AgentPowerShellRememberOnlyFormat" xml:space="preserve">
     <value>批准本次执行并在本次会话中自动批准 {0}（所有本地路径和参数）&#xA;此脚本下次仍需确认。</value>
   </data>

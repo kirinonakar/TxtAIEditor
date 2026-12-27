@@ -105,6 +105,7 @@ namespace TxtAIEditor.Controls
                     "CommandParameterAst" => node with { Name = (string)Read(ast, "ParameterName") },
                     "VariableExpressionAst" or "StringConstantExpressionAst" => Project(ast) with { Parent = node.Parent },
                     "AssignmentStatementAst" or "BinaryExpressionAst" => node with { Operator = Read(ast, "Operator").ToString() },
+                    "UnaryExpressionAst" => node with { Operator = Read(ast, "TokenKind").ToString() },
                     _ => node
                 });
             }

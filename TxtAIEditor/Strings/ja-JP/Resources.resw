@@ -2884,6 +2884,9 @@
   <data name="AgentExternalReadDescriptionFormat" xml:space="preserve">
     <value>エージェントがワークスペース外にあるこのファイルまたはフォルダー（配下のファイルを含む）を読み取ることを許可しますか？許可したパスはこのセッション中に再度確認しません。&#10;&#10;{0}</value>
   </data>
+  <data name="AgentPowerShellSessionReviewRequired" xml:space="preserve">
+    <value>コマンドのキーワードは承認済みですが、このスクリプトには個別の確認が必要な構文が含まれています。</value>
+  </data>
   <data name="AgentPowerShellRememberOnlyFormat" xml:space="preserve">
     <value>今回の実行を許可し、このセッションで {0} を自動承認（すべてのローカルパスと引数）&#xA;このスクリプトは次回も確認します。</value>
   </data>

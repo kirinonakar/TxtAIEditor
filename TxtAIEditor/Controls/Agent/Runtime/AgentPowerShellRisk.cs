@@ -49,12 +49,14 @@ namespace TxtAIEditor.Controls
             CancellationToken cancellationToken, bool reviewWorkspaceTmp)
         {
             var nodes = await AgentPowerShellParser.ParseAsync(command, cancellationToken).ConfigureAwait(false);
+            int setupEnd = EncodingSetup.Match(command).Length;
             var risks = FindRisks(command, root, reviewWorkspaceTmp, nodes, out var keys, out var candidates);
-            if (keys.Length > 0 && !IsSimpleChain(command, nodes!))
+            if (keys.Length > 0 && !(nodes is [{ Kind: "CommandAst" } single] &&
+                single.Text == command.Trim() && HasReusableArguments(single)))
             {
                 // Validate control flow from the full AST, never by stripping braces or condition text.
                 var tree = await AgentPowerShellParser.ParseAsync(command, cancellationToken, tree: true).ConfigureAwait(false);
-                if (tree == null || !IsSessionScript(tree))
+                if (tree == null || !IsSessionScript(tree, setupEnd))
                     keys = [];
             }
             // Unsupported surrounding syntax still needs review on every invocation. Only the
@@ -62,20 +64,74 @@ namespace TxtAIEditor.Controls
             return (risks, keys, keys.Length == 0 ? candidates : []);
         }
 
-        private static bool IsSessionScript(PowerShellNode[] tree)
+        // Only process-local encoding declarations at the start of a tool call. Never rewrite strings,
+        // command arguments, arbitrary assignments or the body of the script.
+        private static readonly Regex EncodingSetup = new(
+            """
+            \A (?: \s* (?:
+                \$env:PYTHONIOENCODING \s* = \s* (?: 'utf-?8' | "utf-?8" )
+              | \$env:PYTHONUTF8 \s* = \s* (?: '1' | "1" | 1 )
+              | (?: (?: \$OutputEncoding | \[(?:System\.)?Console\]\\?::(?:Output|Input)Encoding ) \s* = \s* )+
+                \[(?:System\.)?Text\.Encoding\]\\?::UTF8
+            ) [ \t]* (?: ; | \r?\n ) )+
+            """,
+            RegexOptions.IgnorePatternWhitespace | RegexOptions.IgnoreCase |
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+        private static bool IsSessionScript(PowerShellNode[] tree, int setupEnd)
         {
-            // Check every descendant of interpolated strings. A subexpression can run another script.
-            foreach (var node in tree)
+            // The command pass covers every invocation, including nested ones. This pass
+            // checks data flow independently of command order, pipeline shape and separators.
+            var locals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < tree.Length; i++)
             {
+                var node = tree[i];
+                if (node.Start + node.Text.Length <= setupEnd) continue;
+                var parent = node.Parent >= 0 ? tree[node.Parent] : null;
                 switch (node.Kind)
                 {
+                    case "AssignmentStatementAst" when node.Operator == "Equals":
+                    case "ForEachStatementAst":
+                        if (i + 1 >= tree.Length || tree[i + 1].Parent != i ||
+                            !AgentPowerShellListing.IsLocalBinding(tree[i + 1])) return false;
+                        locals.Add(tree[i + 1].Name!);
+                        break;
+                    case "VariableExpressionAst":
+                        if (node.Splatted || node.Name == null ||
+                            !(IsStatusVariable(node) || IsNullVariable(node) || locals.Contains(node.Name) ||
+                              node.Name == "_" || node.Name.Equals("PSItem", StringComparison.OrdinalIgnoreCase))) return false;
+                        break;
+                    case "FileRedirectionAst":
+                        if (i + 1 >= tree.Length || tree[i + 1].Parent != i || !IsNullVariable(tree[i + 1])) return false;
+                        break;
+                    case "MemberExpressionAst":
+                        // Property reads only. Method calls and writes have distinct node kinds.
+                        if (i + 1 >= tree.Length || tree[i + 1].Kind == "TypeExpressionAst") return false;
+                        break;
+                    case "SubExpressionAst" when parent?.Kind == "ExpandableStringExpressionAst":
+                        // Interpolate a value or its properties, never a nested command.
+                        for (int j = i + 1; j < tree.Length && tree[j].Start < node.Start + node.Text.Length; j++)
+                            if (tree[j].Kind is "CommandAst" or "AssignmentStatementAst") return false;
+                        break;
+                    case "ScriptBlockExpressionAst" when parent?.Kind == "CommandAst" &&
+                        parent.Name?.ToLowerInvariant() is "where-object" or "?" or "foreach-object" or "%":
+                    case "ArrayExpressionAst" or "IndexExpressionAst":
                     case "ScriptBlockAst" or "NamedBlockAst" or "StatementBlockAst" or "IfStatementAst":
                     case "PipelineAst" or "PipelineChainAst" or "CommandAst" or "CommandParameterAst":
                     case "CommandExpressionAst" or "StringConstantExpressionAst" or "ExpandableStringExpressionAst":
+                    // Operators have no effects of their own. Every operand and both branches
+                    // still go through the normal command, variable and redirection checks.
+                    case "ParenExpressionAst":
+                    case "UnaryExpressionAst" when node.Operator is "Not" or "Exclaim":
+                    case "BinaryExpressionAst" when node.Operator is
+                        "Ieq" or "Ine" or "Ilt" or "Ile" or "Igt" or "Ige" or
+                        "Ceq" or "Cne" or "Clt" or "Cle" or "Cgt" or "Cge" or
+                        "And" or "Or" or "Xor" or "Ilike" or "Clike" or "Inotlike" or "Cnotlike" or
+                        "Imatch" or "Cmatch" or "Inotmatch" or "Cnotmatch" or "Icontains" or "Ccontains" or
+                        "Iin" or "Cin" or "Join" or "Format":
+                    case "ArrayLiteralAst" when node.Parent >= 0 && tree[node.Parent].Kind == "CommandAst":
                     case "ConstantExpressionAst" when node.Parent >= 0 && tree[node.Parent].Kind != "CommandExpressionAst":
-                    case "FileRedirectionAst":
-                    case "VariableExpressionAst" when IsStatusVariable(node) ||
-                        (node.Parent >= 0 && tree[node.Parent].Kind == "FileRedirectionAst" && IsNullVariable(node)):
+                    case "MergingRedirectionAst": // Redirects between streams, never to a file.
                         break;
                     default:
                         return false;
@@ -88,7 +144,7 @@ namespace TxtAIEditor.Controls
             !node.Splatted && string.Equals(node.Name, "null", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsStatusVariable(PowerShellNode node) => !node.Splatted &&
-            (string.Equals(node.Name, "LASTEXITCODE", StringComparison.OrdinalIgnoreCase) || node.Name == "?");
+            node.Name?.ToLowerInvariant() is "lastexitcode" or "?" or "true" or "false";
 
         private static bool IsOutputCommand(string key) =>
             key is "write-output" or "write-host" or "echo" or "write-verbose" or "write-warning";
@@ -105,63 +161,121 @@ namespace TxtAIEditor.Controls
                 !path.AsSpan(Path.GetPathRoot(path)?.Length ?? 0).Contains(':');
         }
 
-        // Check only gaps between parsed commands. Separators inside quoted arguments belong to the argument.
-        private static bool IsSimpleChain(string command, PowerShellNode[] nodes)
+        private static bool IsPipelineStage(string command, PowerShellNode call)
         {
-            int end = 0;
-            for (int i = 0; i < nodes.Length; i++)
-            {
-                var call = nodes[i];
-                if (call.Kind != "CommandAst" || call.Start < end ||
-                    call.Elements.Any(e => e.Kind == "ExpandableStringExpressionAst")) return false;
-                var gap = command.AsSpan(end, call.Start - end);
-                if (i == 0 ? !gap.IsWhiteSpace() : !Regex.IsMatch(gap, @"\A[ \t]*(?:;|\r?\n|\|\|?|&&)[ \t\r\n]*\z"))
-                    return false;
-                end = call.Start + call.Text.Length;
-            }
-            return Regex.IsMatch(command.AsSpan(end), @"\A[;\s]*\z");
+            var prefix = command.AsSpan(0, call.Start).TrimEnd();
+            return prefix.EndsWith("|") && !prefix.EndsWith("||");
         }
 
         private static bool IsPipelineFilter(string command, PowerShellNode call)
         {
-            if (!string.Equals(call.Name, "Select-String", StringComparison.OrdinalIgnoreCase)) return false;
-            var prefix = command.AsSpan(0, call.Start).TrimEnd();
-            if (!prefix.EndsWith("|") || prefix.EndsWith("||")) return false;
-            // Never treat file arguments as a filter on pipeline input.
-            return call.Elements switch
+            if (!string.Equals(call.Name, "Select-String", StringComparison.OrdinalIgnoreCase) ||
+                !IsPipelineStage(command, call)) return false;
+            // A second positional argument can be a file. Accept only one pattern and filter switches.
+            bool hasPattern = false;
+            for (int i = 1; i < call.Elements.Length; i++)
             {
-                [_, { Kind: "StringConstantExpressionAst" }] => true,
-                [_, { Kind: "CommandParameterAst", Argument: null } option, { Kind: "StringConstantExpressionAst" }]
-                    => string.Equals(option.Name, "Pattern", StringComparison.OrdinalIgnoreCase),
-                _ => false
-            };
+                var element = call.Elements[i];
+                if (element is { Kind: "CommandParameterAst", Argument: null })
+                {
+                    switch (element.Name?.ToLowerInvariant())
+                    {
+                        case "notmatch" or "casesensitive" or "simplematch" or "allmatches" or
+                             "quiet" or "list" or "raw" or "noemphasis":
+                            continue;
+                        case "pattern" when i + 1 < call.Elements.Length:
+                            element = call.Elements[++i];
+                            break;
+                        default:
+                            return false;
+                    }
+                }
+                if (hasPattern || element.Kind != "StringConstantExpressionAst") return false;
+                hasPattern = true;
+            }
+            return hasPattern;
         }
 
-        private static string[] SessionCommands(string command, string root, PowerShellNode[] nodes, List<PowerShellRisk?> commandRisks)
+        private static bool IsWorkspaceListing(PowerShellNode call, string root)
+        {
+            if (call.Name?.ToLowerInvariant() is not ("get-childitem" or "gci" or "dir" or "ls")) return false;
+            // A wildcard in the leaf selects entries in one directory. Never expand a wildcard directory.
+            string? pattern = null;
+            foreach (var arg in call.Elements.Skip(1))
+            {
+                if (arg is { Kind: "CommandParameterAst", Argument: null } &&
+                    arg.Name?.ToLowerInvariant() is "path" or "file" or "directory" or "name" or "force") continue;
+                if (pattern != null || arg.Kind != "StringConstantExpressionAst") return false;
+                pattern = arg.Name;
+            }
+            if (pattern == null || pattern.IndexOfAny(['*', '?']) < 0 ||
+                !AgentPowerShellSafety.IsFileFilter(Path.GetFileName(pattern))) return false;
+            string? directory = Path.GetDirectoryName(pattern);
+            try
+            {
+                // An earlier command may create the output directory. Validate the existing
+                // ancestors and all remaining path components just as for Test-Path.
+                return AgentPowerShellSafety.IsLocalWorkspacePath(root,
+                    string.IsNullOrEmpty(directory) ? "." : directory, allowMissing: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                return false;
+            }
+        }
+
+        private static bool IsReadOnlyCompanion(string command, string root, PowerShellNode call, bool workspaceLocation)
+        {
+            if (call.Name == null || call.Operator == "Dot") return false;
+            string name = call.Name.ToLowerInvariant();
+            if (IsOutputCommand(name) || IsDisplayStage(name, call)) return true;
+            if (IsPipelineStage(command, call))
+                return IsPipelineFilter(command, call);
+
+            // Reuse the same literal grammar and physical workspace checks as standalone reads.
+            // Native approvals depend on a separately constructed process and cannot transfer to a shell.
+            if (!workspaceLocation || !HasReusableArguments(call)) return false;
+            return (AgentPowerShellSafety.TryApprove(call.Text, root, out var native) && native == null) ||
+                IsWorkspaceListing(call, root);
+        }
+
+        private static bool IsDisplayStage(string name, PowerShellNode call)
+        {
+            if (name is "where-object" or "?" or "foreach-object" or "%" &&
+                call.Elements is [_, { Kind: "ScriptBlockExpressionAst" }]) return true;
+            if (!AgentPowerShellListing.IsOutputStage(name) && name is not ("where-object" or "?")) return false;
+            foreach (var arg in call.Elements.Skip(1))
+            {
+                // The script pass checks expressions independently of the output format.
+                if (arg.Kind != "CommandParameterAst") continue;
+                if (arg.Argument != null || !(AgentPowerShellListing.IsOutputOption(arg.Name) ||
+                    string.Equals(arg.Name, "InputObject", StringComparison.OrdinalIgnoreCase))) return false;
+            }
+            return true;
+        }
+
+        private static string[] SessionCommands(string command, string root, PowerShellNode[] nodes,
+            List<PowerShellRisk?> commandRisks)
         {
             if (commandRisks.Count == 0) return [];
             var keys = new List<string>();
             int index = 0;
-            int nullTarget = -1;
+            bool workspaceLocation = true;
             foreach (var call in nodes)
             {
-                if (call.Kind == "FileRedirectionAst" && call.Argument is { } target && IsNullVariable(target))
-                {
-                    nullTarget = target.Start;
-                    continue;
-                }
-                if (call.Start == nullTarget && IsNullVariable(call)) continue;
-                if (call.Kind == "VariableExpressionAst" && IsStatusVariable(call)) continue;
-                if (call.Kind != "CommandAst") return [];
+                if (call.Kind != "CommandAst") continue;
                 var risk = commandRisks[index++];
+                if (risk == null && commandRisks.Count > 1 &&
+                    IsReadOnlyCompanion(command, root, call, workspaceLocation)) continue;
                 string? key = SessionKeyword(call, risk);
                 if (key == null || !HasReusableArguments(call)) return [];
                 if (commandRisks.Count > 1 && risk == null)
                 {
-                    if (IsOutputCommand(key) && key.Equals(call.Name, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (IsLocalLocationChange(call, key)) continue;
-                    if (IsPipelineFilter(command, call)) continue;
-                    if (key == "test-path" && AgentPowerShellSafety.TryApprove(call.Text, root, out _)) continue;
+                    if (IsLocalLocationChange(call, key))
+                    {
+                        workspaceLocation = false;
+                        continue;
+                    }
                     if (IsInterpreter(key) && call.Elements.Length == 2 && Value(call.Elements[1]) == "--version") continue;
                 }
                 keys.Add(key);
@@ -702,8 +816,10 @@ namespace TxtAIEditor.Controls
             return null;
         }
 
-        internal static async Task<string> NormalizeTextWritesAsync(string command, CancellationToken cancellationToken)
+        internal static async Task<string> NormalizeCommandAsync(string command, CancellationToken cancellationToken)
         {
+            if (command.Contains(@"\::", StringComparison.Ordinal))
+                command = EncodingSetup.Replace(command, match => match.Value.Replace(@"\::", "::"), 1);
             if (!command.Contains("Set-Content", StringComparison.OrdinalIgnoreCase)) return command;
             var nodes = await AgentPowerShellParser.ParseAsync(command, cancellationToken).ConfigureAwait(false);
             if (nodes == null) return command;

@@ -109,6 +109,7 @@ namespace TxtAIEditor.Controls
                             'VariableExpressionAst' { $n.Name = $a.VariablePath.UserPath; $n.Splatted = $a.Splatted }
                             'AssignmentStatementAst' { $n.Operator = $a.Operator.ToString() }
                             'BinaryExpressionAst' { $n.Operator = $a.Operator.ToString() }
+                            'UnaryExpressionAst' { $n.Operator = $a.TokenKind.ToString() }
                         }
                         $n
                     })
