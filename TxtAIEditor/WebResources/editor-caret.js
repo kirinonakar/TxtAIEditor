@@ -942,6 +942,7 @@ export {
     getCaretOffset,
     inputRangeInElement,
     isPointOnScrollContainerScrollbar,
+    keepElementInView,
     lineElementFromEvent,
     lineTextFromElement,
     makeEditablePlainText,

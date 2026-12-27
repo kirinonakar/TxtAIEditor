@@ -4207,6 +4207,9 @@
   <data name="ReplaceSummaryFormat" xml:space="preserve">
     <value>保存 {0} · スキップ {1} · 失敗 {2} · 未処理 {3} · 再読み込み失敗 {4}</value>
   </data>
+  <data name="AgentTabRefreshWarning" xml:space="preserve">
+    <value>警告: {0} を保存しましたが、エディターのタブを更新できませんでした。{1}</value>
+  </data>
   <data name="ReplaceTabSkipped" xml:space="preserve">
     <value>未保存の変更があるか、タブを安全に更新できません。</value>
   </data>

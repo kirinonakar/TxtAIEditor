@@ -4249,6 +4249,9 @@ Plan: {0}</value>
   <data name="ReplaceSummaryFormat" xml:space="preserve">
     <value>Saved {0} · Skipped {1} · Failed {2} · Pending {3} · Reload failures {4}</value>
   </data>
+  <data name="AgentTabRefreshWarning" xml:space="preserve">
+    <value>Warning: Saved {0}, but could not refresh the editor tab. {1}</value>
+  </data>
   <data name="ReplaceTabSkipped" xml:space="preserve">
     <value>Unsaved edits or a tab that cannot be safely refreshed.</value>
   </data>

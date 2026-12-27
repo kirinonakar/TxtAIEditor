@@ -59,7 +59,7 @@ namespace TxtAIEditor.Controls
             Action<object> initializePickerWindow,
             Func<string, bool> isGitRepoProvider,
             Func<AgentFileEditPreview, Task> openDiffViewAsync,
-            Func<string, Task>? fileModifiedAsync = null,
+            Func<string, Task<string?>>? fileModifiedAsync = null,
             Func<string, Task<AgentOpenFileResult>>? openFileInEditorAsync = null,
             Action? beforeDialog = null,
             Action? afterDialog = null,

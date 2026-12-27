@@ -4249,6 +4249,9 @@
   <data name="ReplaceSummaryFormat" xml:space="preserve">
     <value>저장 {0}개 · 건너뜀 {1}개 · 실패 {2}개 · 미처리 {3}개 · 탭 갱신 실패 {4}개</value>
   </data>
+  <data name="AgentTabRefreshWarning" xml:space="preserve">
+    <value>경고: {0} 파일을 저장했지만 편집기 탭을 갱신하지 못했습니다. {1}</value>
+  </data>
   <data name="ReplaceTabSkipped" xml:space="preserve">
     <value>미저장 변경이 있거나 탭을 안전하게 갱신할 수 없습니다.</value>
   </data>

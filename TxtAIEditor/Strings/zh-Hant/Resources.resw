@@ -4207,6 +4207,9 @@
   <data name="ReplaceSummaryFormat" xml:space="preserve">
     <value>已儲存 {0} · 已略過 {1} · 失敗 {2} · 未處理 {3} · 重新載入失敗 {4}</value>
   </data>
+  <data name="AgentTabRefreshWarning" xml:space="preserve">
+    <value>警告：已儲存 {0}，但無法重新整理編輯器分頁。{1}</value>
+  </data>
   <data name="ReplaceTabSkipped" xml:space="preserve">
     <value>有未儲存的變更或無法安全重新整理分頁。</value>
   </data>

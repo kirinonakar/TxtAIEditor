@@ -1066,6 +1066,8 @@ function queueLineAction(action) {
         requestLines(Math.max(1, action.lineNumber - 1), 2);
     } else if (action.kind === 'mergeForward') {
         requestLines(action.lineNumber + 1, 1);
+    } else if (action.kind === 'documentEnd') {
+        requestLines(action.lineNumber, 1);
     }
 }
 
@@ -1074,7 +1076,13 @@ function runPendingLineActions() {
 
     const remaining = [];
     for (const action of state.pendingLineActions) {
-        if (action.kind === 'mergeBackward') {
+        if (action.kind === 'documentEnd') {
+            if (action.lineNumber !== state.lineCount || imeController.isComposing) continue;
+            if (state.cache.has(action.lineNumber)) {
+                action.proceed();
+                continue;
+            }
+        } else if (action.kind === 'mergeBackward') {
             const previous = state.cache.get(action.lineNumber - 1);
             if (previous !== undefined) {
                 applyMergeLineBackward(action.lineNumber, previous, action.currentText);
@@ -1982,6 +1990,7 @@ export {
     positionFromPointer,
     replaceSelectionForCompositionStart,
     replaceSelectionWith,
+    queueLineAction,
     runPendingLineActions,
     resetModelRepeatState,
     runBackspaceRepeatFromHost,

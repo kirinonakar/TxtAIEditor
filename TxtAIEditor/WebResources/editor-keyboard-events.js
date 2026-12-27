@@ -16,7 +16,6 @@ import {
     queueColumnTextInputFallback,
     queueRender,
     reportCursorAndSelection,
-    requestLines,
     selectionController,
     state,
     syncCustomSelectionClass,
@@ -50,6 +49,7 @@ import {
     normalizedModelRepeatKey,
     pasteFromClipboard,
     prepareMultilineCompositionHost,
+    queueLineAction,
     releaseModelRepeatKey,
     resetModelRepeatState,
     runBackspaceRepeatFromHost,
@@ -68,6 +68,7 @@ import {
     triggerAutocomplete
 } from './editor-autocomplete.js';
 import { cancelPostEditFocusFollowUps } from './editor-edit-focus.js';
+import { keepElementInView } from './editor-caret.js';
 import { usesMarkdownPreviewEditing } from './editor-markdown-preview-edit.js';
 import { isBackspaceKey, MODEL_REPEAT_INTERVAL_MS } from './editor-repeat-input.js';
 
@@ -247,55 +248,57 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
         }
     }
 
+    function cancelPendingEnd() {
+        if (state.pendingLineActions.length) {
+            state.pendingLineActions = state.pendingLineActions.filter(action => action.kind !== 'documentEnd');
+        }
+    }
+
+    document.addEventListener('pointerdown', cancelPendingEnd, true);
+    document.addEventListener('wheel', cancelPendingEnd, { capture: true, passive: true });
+    document.addEventListener('compositionstart', cancelPendingEnd, true);
+
     function focusOrSelectEnd(extendSelection) {
         const targetLine = state.lineCount;
+        const documentId = state.hostDocumentId;
+        // Capture the anchor before scrolling recycles the current editable row.
+        const element = activeEditableElement();
+        const anchor = selectionController.anchor || {
+            line: element ? Number(element.dataset.line) : state.currentLine,
+            column: element ? getCaretOffset(element) : state.currentColumn - 1
+        };
 
         function proceed() {
-            const targetText = state.cache.get(targetLine) || '';
-            const targetColumn = targetText.length;
-
-            const element = activeEditableElement();
-            const lineNumber = element ? Number(element.dataset.line || state.currentLine || 1) : state.currentLine;
-            const caret = element ? getCaretOffset(element) : (state.currentColumn - 1);
-
-            if (extendSelection) {
-                const anchor = selectionController.anchor || { line: lineNumber, column: caret };
-                selectionController.anchor = anchor;
-                selectionController.selection = (anchor.line === targetLine && anchor.column === targetColumn)
-                    ? null
-                    : { start: anchor, end: { line: targetLine, column: targetColumn } };
-                state.currentLine = targetLine;
-                state.currentColumn = targetColumn + 1;
-                syncCustomSelectionClass();
-                queueRender(true);
-                setTimeout(() => focusLine(targetLine, targetColumn), 0);
-                reportCursorAndSelection();
-            } else {
-                selectionController.selection = null;
-                selectionController.anchor = { line: targetLine, column: targetColumn };
-                state.currentLine = targetLine;
-                state.currentColumn = targetColumn + 1;
-                syncCustomSelectionClass();
-                focusLine(targetLine, targetColumn);
-                reportCursorAndSelection();
-            }
+            if (documentId !== state.hostDocumentId || imeController.isComposing) return;
+            const targetColumn = state.cache.get(targetLine).length;
+            const end = { line: targetLine, column: targetColumn };
+            selectionController.anchor = extendSelection ? anchor : end;
+            selectionController.selection = extendSelection &&
+                (anchor.line !== targetLine || anchor.column !== targetColumn) ? { start: anchor, end } : null;
+            state.currentLine = targetLine;
+            state.currentColumn = targetColumn + 1;
+            syncCustomSelectionClass();
+            if (extendSelection) queueRender(true);
+            focusLine(targetLine, targetColumn);
+            // The old DOM selection can still be active until the virtual rows render.
+            reportCursorAndSelection(null);
+            requestAnimationFrame(() => {
+                if (imeController.isComposing || documentId !== state.hostDocumentId ||
+                    state.currentLine !== targetLine || state.currentColumn !== targetColumn + 1) return;
+                const row = viewport.querySelector(`.line-text[data-line="${targetLine}"]`);
+                if (row) keepElementInView(row, targetColumn);
+            });
         }
 
         if (state.cache.has(targetLine)) {
             proceed();
         } else {
-            const wrappedTargetTop = lineTop(targetLine);
-            scrollContainer.scrollTop = Math.max(0, wrappedTargetTop - Math.floor(scrollContainer.clientHeight / 2));
-            requestLines(targetLine, 1);
-
-            let attempts = 0;
-            const interval = setInterval(() => {
-                attempts++;
-                if (state.cache.has(targetLine) || attempts > 50) {
-                    clearInterval(interval);
-                    proceed();
-                }
-            }, 20);
+            const halfPage = Math.floor(scrollContainer.clientHeight / 2);
+            scrollContainer.scrollTop = usesCompressedScroll()
+                ? lineTop(targetLine)
+                : Math.max(0, lineTop(targetLine) - halfPage);
+            queueLineAction({ kind: 'documentEnd', lineNumber: targetLine, proceed });
+            queueRender(true);
         }
     }
 
@@ -428,6 +431,7 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
     }
 
     document.addEventListener('keydown', event => {
+        cancelPendingEnd();
         const backspace = isBackspaceKey(event);
         const unidentifiedImeKey = (!event.code || event.code === 'Unidentified') &&
             (event.key === 'Process' || event.keyCode === 229);
@@ -749,8 +753,17 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
             return;
         }
 
+        if (csvTableMode.isEnabled) return;
+        // Virtual scrolling may have removed the active row from the DOM.
+        if (event.ctrlKey && event.key === 'End') {
+            if (event.isComposing || imeController.isComposing || state.readOnly) return;
+            if (state.language === 'hex' && !activeEditableElement()) return;
+            event.preventDefault();
+            focusOrSelectEnd(event.shiftKey);
+            return;
+        }
         const element = activeEditableElement();
-        if (csvTableMode.isEnabled || !element || element.getAttribute('contenteditable') !== 'true') return;
+        if (!element || element.getAttribute('contenteditable') !== 'true') return;
 
         if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
             (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
@@ -781,13 +794,9 @@ export function bindKeyboardEvents({ openFindPanel, cancelDragInteraction }) {
             return;
         }
 
-        if ((event.key === 'Home' || event.key === 'End') && event.ctrlKey) {
+        if (event.key === 'Home' && event.ctrlKey) {
             event.preventDefault();
-            if (event.key === 'Home') {
-                focusOrSelectHome(event.shiftKey);
-            } else {
-                focusOrSelectEnd(event.shiftKey);
-            }
+            focusOrSelectHome(event.shiftKey);
             return;
         }
 

@@ -4207,6 +4207,9 @@
   <data name="ReplaceSummaryFormat" xml:space="preserve">
     <value>已保存 {0} · 已跳过 {1} · 失败 {2} · 未处理 {3} · 重新加载失败 {4}</value>
   </data>
+  <data name="AgentTabRefreshWarning" xml:space="preserve">
+    <value>警告：已保存 {0}，但无法刷新编辑器标签页。{1}</value>
+  </data>
   <data name="ReplaceTabSkipped" xml:space="preserve">
     <value>有未保存的更改或无法安全刷新标签页。</value>
   </data>

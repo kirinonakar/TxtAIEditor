@@ -80,7 +80,7 @@ namespace TxtAIEditor.Controls
             Action<string> setCurrentSessionId,
             Func<string> sessionHistoryTextProvider,
             Func<double> sessionHistoryTokenCountProvider,
-            Func<string, Task>? fileModifiedAsync,
+            Func<string, Task<string?>>? fileModifiedAsync,
             Func<string, Task<AgentOpenFileResult>>? openFileInEditorAsync,
             Action? beforeDialog,
             Action? afterDialog,
@@ -165,6 +165,20 @@ namespace TxtAIEditor.Controls
                 callbacks.GetActiveRunContext,
                 ApplyApprovalPending);
 
+            Func<string, Task>? notifyFileModifiedAsync = null;
+            if (fileModifiedAsync != null)
+            {
+                notifyFileModifiedAsync = async path =>
+                {
+                    var context = callbacks.GetActiveRunContext();
+                    string? warning = await uiDispatcher.RunAsync<string?>(() => fileModifiedAsync(path));
+                    if (warning != null)
+                    {
+                        callbacks.AppendSessionActivity(warning, context);
+                    }
+                };
+            }
+
             var mcpController = new AgentMcpController(
                 agentPane,
                 sessionSelections,
@@ -175,7 +189,7 @@ namespace TxtAIEditor.Controls
                 getString,
                 SelectionChanged,
                 () => fileTools.WorkspaceRoot,
-                fileModifiedAsync,
+                notifyFileModifiedAsync,
                 beforeDialog,
                 afterDialog,
                 skillController,
@@ -189,7 +203,7 @@ namespace TxtAIEditor.Controls
                     await action();
                     return true;
                 }),
-                fileModifiedAsync,
+                notifyFileModifiedAsync,
                 revertTabOrFileAsync,
                 closeTabById,
                 callbacks.AppendActivity,
@@ -370,10 +384,7 @@ namespace TxtAIEditor.Controls
             fileTools.ConfirmExternalReadAsync = confirmationController.ConfirmExternalReadAsync;
             fileTools.FileEditCommittedAsync = TrackFileEditAsync;
             fileTools.ActivityReporter = callbacks.AppendActivity;
-            if (fileModifiedAsync != null)
-            {
-                fileTools.FileModifiedAsync = path => uiDispatcher.RunAsync(() => fileModifiedAsync(path));
-            }
+            fileTools.FileModifiedAsync = notifyFileModifiedAsync;
 
             return new AgentControllerComposition(
                 uiDispatcher,

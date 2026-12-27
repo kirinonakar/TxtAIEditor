@@ -78,7 +78,7 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        public async Task HandleFileModifiedAsync(string filePath)
+        public async Task<string?> HandleFileModifiedAsync(string filePath)
         {
             if (_remoteWorkspaceService.TryGetVirtualPath(
                     filePath,
@@ -96,9 +96,21 @@ namespace TxtAIEditor.Controls
                 }
             }
 
+            string? warning = null;
             await RunOnUiAsync(async () =>
             {
-                await _tabSyncController.HandleFileModifiedAsync(filePath);
+                // The write has committed. Retrying it could duplicate the edit.
+                try
+                {
+                    await _tabSyncController.HandleFileModifiedAsync(filePath);
+                }
+                catch (Exception ex)
+                {
+                    warning = string.Format(
+                        _host.GetLocalizedString("AgentTabRefreshWarning",
+                            "Warning: Saved {0}, but could not refresh the editor tab. {1}"),
+                        Path.GetFileName(filePath), ex.Message);
+                }
 
                 string currentFolder = _host.GetCurrentFolderPath();
                 if (!string.IsNullOrWhiteSpace(currentFolder) && Directory.Exists(currentFolder))
@@ -126,6 +138,7 @@ namespace TxtAIEditor.Controls
                         labelB: _host.GetLocalizedString("DiffModifiedLabel", "수정본"));
                 }
             });
+            return warning;
         }
 
         public async Task OpenDiffViewAsync(AgentFileEditPreview preview)
