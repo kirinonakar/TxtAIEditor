@@ -44,10 +44,9 @@ namespace TxtAIEditor.Controls
 
         public IReadOnlyList<ExplorerItem> GetTreeSelectedItems()
         {
-            return _leftSidebar.ExplorerTree.SelectedItems
-                .Select(GetTreeItem)
-                .Where(item => item != null)
-                .Cast<ExplorerItem>()
+            return _leftSidebar.ExplorerTree.SelectedNodes
+                .Select(node => node.Content)
+                .OfType<ExplorerItem>()
                 .ToList();
         }
 

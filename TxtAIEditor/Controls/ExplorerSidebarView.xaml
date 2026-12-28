@@ -326,7 +326,8 @@
                                     </ListView.ContextFlyout>
                                     <ListView.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid Padding="0,3,0,3" RightTapped="OnFileListViewItemRightTapped" AllowDrop="True" DragOver="OnFileListViewItemDragOver" Drop="OnFileListViewItemDrop">
+                                            <Grid Padding="0,3,0,3" Background="Transparent" PointerPressed="OnExplorerItemPointerPressed"
+                                                  RightTapped="OnFileListViewItemRightTapped" AllowDrop="True" DragOver="OnFileListViewItemDragOver" Drop="OnFileListViewItemDrop">
                                                 <Grid.ContextFlyout>
                                                     <MenuFlyout>
                                                         <MenuFlyoutItem Text="" Icon="Cut" Click="OnCutClick" Tag="{Binding}"/>
@@ -437,7 +438,8 @@
                                     </TreeView.Resources>
                                     <TreeView.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid Padding="0,3,8,3" RightTapped="OnFileListViewItemRightTapped">
+                                            <Grid Padding="0,3,8,3" Background="Transparent" PointerPressed="OnExplorerItemPointerPressed"
+                                                  RightTapped="OnFileListViewItemRightTapped">
                                                 <ToolTipService.ToolTip>
                                                     <ToolTip Tag="{Binding Content}" Content="{Binding Content.ToolTipPath}" Opened="OnExplorerItemToolTipOpened"/>
                                                 </ToolTipService.ToolTip>

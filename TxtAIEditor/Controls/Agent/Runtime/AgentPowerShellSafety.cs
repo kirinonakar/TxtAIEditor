@@ -26,7 +26,7 @@ namespace TxtAIEditor.Controls
         }
 
         // Only simple literal tokens. Even quoted interpolation, escapes and script blocks
-        // fall back to review. Wildcards are accepted only in explicit filter arguments.
+        // fall back to review. Session listings can also use a wildcard in the final path component.
         private static readonly Regex Token = new(
             """\G +(?:'[\p{L}\p{M}0-9_. /:\\*?=+-]+'|"[\p{L}\p{M}0-9_. /:\\*?=+-]+"|[\p{L}\p{M}0-9_./:\\*?=+-]+)(?= |\z)""",
             RegexOptions.CultureInvariant);
@@ -42,11 +42,14 @@ namespace TxtAIEditor.Controls
         internal static bool TryApprove(string command, string workspaceRoot, out AgentSafeNativeCommand? native) =>
             CheckCommand(command, workspaceRoot, false, out _, out native);
 
+        internal static bool IsSessionRead(string command, string root, IReadOnlyCollection<string> locations) =>
+            CheckCommand(command, root, false, out _, out _, locations);
+
         internal static string? ExternalReadPath(string command, string workspaceRoot, out AgentSafeNativeCommand? native) =>
             CheckCommand(command, workspaceRoot, true, out var path, out native) ? path : null;
 
         private static bool CheckCommand(string command, string workspaceRoot, bool externalOnly,
-            out string? externalPath, out AgentSafeNativeCommand? native)
+            out string? externalPath, out AgentSafeNativeCommand? native, IReadOnlyCollection<string>? locations = null)
         {
             native = null;
             externalPath = null;
@@ -75,6 +78,8 @@ namespace TxtAIEditor.Controls
             {
                 if (verb is "git" or "rg")
                 {
+                    // Native approvals require a separately constructed process.
+                    if (locations != null) return false;
                     if (stages.Length != 1 || !IsLocalWorkspacePath(workspaceRoot, ".")) return false;
                     if (externalOnly)
                     {
@@ -95,7 +100,7 @@ namespace TxtAIEditor.Controls
                 if (verb is "pwd" or "get-location")
                     return !externalOnly && args.Count == 0 && IsLocalWorkspacePath(workspaceRoot, ".");
 
-                return CheckFileCommand(verb, args, workspaceRoot, externalOnly, out externalPath);
+                return CheckFileCommand(verb, args, workspaceRoot, externalOnly, out externalPath, locations);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -114,7 +119,7 @@ namespace TxtAIEditor.Controls
         }
 
         private static bool CheckFileCommand(string verb, List<string> args, string root, bool externalOnly,
-            out string? externalPath)
+            out string? externalPath, IReadOnlyCollection<string>? locations)
         {
             externalPath = null;
             bool list = verb is "get-childitem" or "gci" or "dir" or "ls";
@@ -175,7 +180,28 @@ namespace TxtAIEditor.Controls
                 externalPath = ResolveExternalRead(root, path, read || search || hash);
                 return externalPath != null;
             }
-            return IsLocalWorkspacePath(root, path ?? ".", read || search || hash, verb == "test-path");
+            path ??= ".";
+            bool allowMissing = verb == "test-path";
+            if (locations != null && list && path.IndexOfAny(['*', '?']) >= 0)
+            {
+                // An earlier command may create the directory. Check every existing ancestor
+                // and allow a file filter only in the final component.
+                if (!IsFileFilter(Path.GetFileName(path))) return false;
+                string? directory = Path.GetDirectoryName(path);
+                path = string.IsNullOrEmpty(directory) ? "." : directory;
+                allowMissing = true;
+            }
+
+            bool requireFile = read || search || hash;
+            if (locations == null || Path.IsPathFullyQualified(path))
+                return IsLocalWorkspacePath(root, path, requireFile, allowMissing);
+
+            // A location change can be conditional or fail. Relative paths must be safe
+            // at every possible location. An empty collection means the location is unknown.
+            if (locations.Count == 0 || Path.IsPathRooted(path)) return false;
+            foreach (string location in locations)
+                if (!IsLocalWorkspacePath(location, path, requireFile, allowMissing)) return false;
+            return true;
         }
 
         internal static bool IsFileFilter(string value) =>

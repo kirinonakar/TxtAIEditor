@@ -317,6 +317,22 @@ namespace TxtAIEditor.Controls
         }
 
         private void OnExplorerBackClick(object sender, RoutedEventArgs e) => BackClick?.Invoke(sender, e);
+        private void OnExplorerItemPointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement row || !e.GetCurrentPoint(row).Properties.IsRightButtonPressed)
+            {
+                return;
+            }
+
+            // Keep the item container from replacing the selection before RightTapped builds the menu.
+            if (row.DataContext is TreeViewNode node
+                ? ExplorerTreeView.SelectedNodes.Count > 1 && IsTreeNodeSelected(node)
+                : FileListView.SelectedItems.Count > 1 && FileListView.SelectedItems.Contains(row.DataContext))
+            {
+                e.Handled = true;
+            }
+        }
+
         private void OnExplorerPointerPressed(object sender, PointerRoutedEventArgs e)
         {
             var properties = e.GetCurrentPoint(RootGrid).Properties;
