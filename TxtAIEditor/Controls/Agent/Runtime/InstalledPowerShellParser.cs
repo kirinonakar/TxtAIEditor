@@ -144,6 +144,11 @@ namespace TxtAIEditor.Controls
                     Argument = Read(ast, "Argument") is { } argument ? Project(argument) : null
                 },
                 // StringConstantExpressionAst hides the object-valued base property.
+                "ArrayLiteralAst" => node with
+                {
+                    Elements = ((IEnumerable)Read(ast, "Elements")).Cast<object>()
+                        .Select(e => e.GetType().Name == "StringConstantExpressionAst" ? Project(e) : ProjectExtent(e)).ToArray()
+                },
                 "StringConstantExpressionAst" => node with
                 {
                     Name = (string)ast.GetType().GetProperty("Value", typeof(string))!.GetValue(ast)!

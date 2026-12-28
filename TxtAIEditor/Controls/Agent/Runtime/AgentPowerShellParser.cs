@@ -49,6 +49,12 @@ namespace TxtAIEditor.Controls
                         if ($null -ne $a.Argument) { $n.Argument = Node $a.Argument }
                     }
                     'StringConstantExpressionAst' { $n.Name = $a.Value }
+                    'ArrayLiteralAst' {
+                        $n.Elements = @(foreach ($e in $a.Elements) {
+                            if ($e -is [System.Management.Automation.Language.StringConstantExpressionAst]) { Node $e }
+                            else { @{ Kind = $e.GetType().Name; Start = $e.Extent.StartOffset; Text = $e.Extent.Text } }
+                        })
+                    }
                     'FileRedirectionAst' {
                         $n.Operator = if ($a.Append) { '>>' } else { '>' }
                         $n.Argument = Node $a.Location
