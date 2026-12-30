@@ -1,4 +1,4 @@
-import { blockContainsInlineMath, containsInlineMath, escapeHtml, findEditablePreviewBlockContaining, inlineMarkdown, isRenderedCodeFence, listItemInfo, renderMarkdownSvgFile, renderMarkdownTaskCheckbox, renderPreviewLineAt, sanitizeHtml, tableRowContainsInlineMath } from './markdown-preview-renderer.js';
+import { blockContainsInlineMath, containsInlineMath, escapeHtml, findEditablePreviewBlockContaining, inlineMarkdown, isRenderedCodeFence, listItemInfo, matchUnderscoreEmphasis, renderMarkdownSvgFile, renderMarkdownTaskCheckbox, renderPreviewLineAt, sanitizeHtml, tableRowContainsInlineMath } from './markdown-preview-renderer.js';
 import { parseMarkdownTableRow } from './editor-markdown-table-model.js';
 
 // Every text node remains part of the Markdown source, in source order. Hiding
@@ -141,7 +141,9 @@ function inlineSource(text, options, depth = 0) {
             index += link[0].length;
             continue;
         }
-        const emphasis = !options.htmlSource && /^(\*\*\*|___|\*\*|__|~~|==|\*|_)(\S[\s\S]*?)\1/.exec(rest);
+        const emphasis = !options.htmlSource && (text[index] === '_'
+            ? matchUnderscoreEmphasis(text, index)
+            : /^(\*\*\*|\*\*|~~|==|\*)(\S[\s\S]*?)\1/.exec(rest));
         if (emphasis) {
             const marker = emphasis[1];
             const tag = marker === '~~' ? 's' : marker === '==' ? 'mark'

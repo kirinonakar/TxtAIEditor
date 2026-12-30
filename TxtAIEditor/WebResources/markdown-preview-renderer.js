@@ -85,6 +85,15 @@ function escapeAttribute(value) {
         .replace(/>/g, '&gt;');
 }
 
+// Match whole delimiter runs and skip underscores inside Unicode words.
+const underscoreEmphasis = /(?<![\p{L}\p{M}\p{N}_])(_{1,3})(?!_)(\S[\s\S]*?)(?<![\s_])\1(?![\p{L}\p{M}\p{N}_])/gu;
+const underscoreAt = new RegExp(underscoreEmphasis.source, 'uy');
+
+export function matchUnderscoreEmphasis(text, index) {
+    underscoreAt.lastIndex = index;
+    return underscoreAt.exec(text);
+}
+
 // GitHub-style heading anchors keep table-of-contents links addressable even
 // though the preview virtualizes rows; preview.html reuses this to map a
 // fragment back to the source line that renders it.
@@ -572,8 +581,11 @@ function inlineMarkdown(text, options = {}) {
     });
     out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-    out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-    out = out.replace(/_([^_]+)_/g, '<em>$1</em>');
+    out = out.replace(underscoreEmphasis, (_, marker, body) => {
+        if (marker.length === 1) return `<em>${body}</em>`;
+        if (marker.length === 2) return `<strong>${body}</strong>`;
+        return `<strong><em>${body}</em></strong>`;
+    });
     out = out.replace(/==([^=]+)==/g, '<mark>$1</mark>');
     out = out.replace(/~~([^~]+)~~/g, '<s>$1</s>');
     fragments.forEach((fragment, index) => {
