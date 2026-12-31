@@ -45,7 +45,8 @@ namespace TxtAIEditor.Controls
             });
             if (orchestration != null)
             {
-                fixedPromptContext += "\n\n" + orchestration.BuildInstructions(planningMode);
+                fixedPromptContext += "\n\n" + orchestration.BuildInstructions(
+                    planningMode, AgentPromptBuilder.RequiresTextTools(runContext.LlmSettings));
             }
             else if (isSubagent)
             {

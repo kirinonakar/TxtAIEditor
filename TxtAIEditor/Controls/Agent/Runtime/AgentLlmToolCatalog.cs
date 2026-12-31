@@ -203,7 +203,10 @@ namespace TxtAIEditor.Controls
                 new LlmTool
                 {
                     Name = "extract_document",
-                    Description = "Save the full document conversion to Markdown, TXT or CSV. Set sheet to export selected worksheets as CSV. Returns file metadata only. Use read_file on the returned paths to read ranges.",
+                    Description = (Rdocs2mdConverter.IsAvailable
+                        ? "Convert PDF, DOCX, PPTX, XLSX, HWPX, HWP, EPUB, DOC, XLS, PPT or RTF to Markdown. "
+                        : "Convert PDF, DOCX, PPTX, XLSX, HWPX, DOC, XLS, PPT or RTF to text. ") +
+                        "Set sheet to export selected worksheets as CSV. Saves the full conversion and returns metadata only. Use read_file on the returned paths to read ranges.",
                     Parameters = new
                     {
                         type = "object",
@@ -485,20 +488,23 @@ namespace TxtAIEditor.Controls
                 }
             };
 
-            tools.Add(new LlmTool
+            if (hasEnabledSkills)
             {
-                Name = "skill_use",
-                Description = "Read an enabled skill's SKILL.md and return its resource directory.",
-                Parameters = new
+                tools.Add(new LlmTool
                 {
-                    type = "object",
-                    properties = new
+                    Name = "skill_use",
+                    Description = "Read an enabled skill's SKILL.md and return its resource directory.",
+                    Parameters = new
                     {
-                        name = new { type = "string", description = "Skill name or SKILL.md path." }
-                    },
-                    required = new[] { "name" }
-                }
-            });
+                        type = "object",
+                        properties = new
+                        {
+                            name = new { type = "string", description = "Skill name or SKILL.md path." }
+                        },
+                        required = new[] { "name" }
+                    }
+                });
+            }
 
             if (planningMode)
             {

@@ -50,7 +50,7 @@ namespace TxtAIEditor.Controls
             _addImageAttachment = addImageAttachment;
         }
 
-        public string BuildSelectedMcpSection(bool includePluginManagerTextTools, bool planningMode)
+        public string BuildSelectedMcpSection(bool includeTextTools, bool planningMode)
         {
             var selectedServers = GetSelectedServers();
             bool hasPluginManager = _selectedServerIds.Contains(AgentMcpPluginManagerTool.ServerId);
@@ -68,18 +68,18 @@ namespace TxtAIEditor.Controls
 
             if (hasPluginManager)
             {
-                AgentMcpPluginManagerTool.AppendPromptContext(builder, includePluginManagerTextTools, planningMode);
+                AgentMcpPluginManagerTool.AppendPromptContext(builder, includeTextTools, planningMode);
             }
 
             if (hasComfyUi)
             {
-                AppendMcpAliasSection(builder, _comfyUiTool.ServerName, _comfyUiTool.ServerId);
+                AppendMcpAliasSection(builder, _comfyUiTool.ServerName, _comfyUiTool.ServerId, includeTextTools);
                 _comfyUiTool.AppendWorkflowContext(builder);
             }
 
             if (hasBrowserUse)
             {
-                AppendMcpAliasSection(builder, _browserUseTool.ServerName, _browserUseTool.ServerId);
+                AppendMcpAliasSection(builder, _browserUseTool.ServerName, _browserUseTool.ServerId, includeTextTools);
                 builder.AppendLine("Use refs from the latest snapshot, search or interaction result. For a known label or a truncated tree, try mcp_browser_use_search_elements before estimating coordinates. Use role=hyperlink for links.");
                 if (_settingsService.CurrentSettings.BrowserUseUiaDirectExecution)
                 {
@@ -103,13 +103,13 @@ namespace TxtAIEditor.Controls
 
             foreach (var server in selectedServers)
             {
-                AppendMcpAliasSection(builder, server.Name, server.Id);
+                AppendMcpAliasSection(builder, server.Name, server.Id, includeTextTools);
             }
 
             return builder.ToString().Trim();
         }
 
-        private void AppendMcpAliasSection(StringBuilder builder, string serverName, string serverId)
+        private void AppendMcpAliasSection(StringBuilder builder, string serverName, string serverId, bool includeTextTools)
         {
             builder.AppendLine($"## {serverName}");
             string serverInstructions = _connections.GetInstructions(serverId);
@@ -127,6 +127,13 @@ namespace TxtAIEditor.Controls
             if (aliases.Count == 0)
             {
                 builder.AppendLine("Status: tools not available");
+                builder.AppendLine();
+                return;
+            }
+
+            // Native calls already carry the descriptions and schemas in the tool catalog.
+            if (!includeTextTools)
+            {
                 builder.AppendLine();
                 return;
             }

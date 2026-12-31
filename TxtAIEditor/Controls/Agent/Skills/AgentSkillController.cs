@@ -118,7 +118,7 @@ namespace TxtAIEditor.Controls
             UpdateUI();
         }
 
-        public string BuildSelectedSkillSection()
+        public string BuildSelectedSkillSection(bool namesOnly = false)
         {
             var selectedSkills = GetSelectedSkills();
             if (selectedSkills.Count == 0)
@@ -127,13 +127,18 @@ namespace TxtAIEditor.Controls
             }
 
             var builder = new StringBuilder();
-            builder.AppendLine("[Enabled agent skills]");
+            if (!namesOnly)
+            {
+                builder.AppendLine("[Enabled agent skills]");
+            }
             foreach (var skill in selectedSkills)
             {
                 builder.AppendLine($"## {skill.Name}");
-                builder.AppendLine($"Description: {GetDescriptionForPrompt(skill)}");
-                builder.AppendLine($"Use tool: skill_use {{\"name\":\"{skill.Name}\"}} to read the full SKILL.md before applying this skill.");
-                builder.AppendLine();
+                if (!namesOnly)
+                {
+                    builder.AppendLine($"Description: {GetDescriptionForPrompt(skill)}");
+                    builder.AppendLine();
+                }
             }
 
             return builder.ToString().Trim();

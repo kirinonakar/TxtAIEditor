@@ -302,7 +302,7 @@ namespace TxtAIEditor.Controls
                 callbacks.GetActiveSelectionText,
                 callbacks.BuildActiveSelectionContext,
                 () => promptContextService.BuildFixedPromptContextForRun(includeChatRendering: isChatTabOpen()),
-                promptContextService.BuildConversationTurn,
+                instruction => promptContextService.BuildConversationTurn(instruction).Model,
                 promptContextService.BuildWorkspaceContext,
                 promptContextService.BuildSessionHistoryForPrompt,
                 callbacks.GetCurrentRunTranscriptTokens,

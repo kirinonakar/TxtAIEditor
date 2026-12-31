@@ -187,7 +187,7 @@ namespace TxtAIEditor.Controls
             session.WorkspaceRoot = schedule.Workspace;
             session.Selections = selections;
             EditorSettings settings = await _openSessionController.ResolveRunSessionSettingsAsync(session);
-            string conversationTurn = _promptContextService.BuildConversationTurn(schedule.Prompt);
+            var conversationTurn = _promptContextService.BuildConversationTurn(schedule.Prompt);
             var runContext = CreateRunContext(session, settings, schedule.Prompt, isScheduled: true);
             runContext.PinnedWorkspaceRoot = pinnedWorkspace;
             runContext.RewindSnapshot = AgentSessionRewindSnapshot.Capture(session);
@@ -244,12 +244,12 @@ namespace TxtAIEditor.Controls
                 activeOpenSession.PendingPlanPath = string.Empty;
             }
 
-            string conversationTurn = _promptContextService.BuildConversationTurn(requestedPlanningMode
+            var conversationTurn = _promptContextService.BuildConversationTurn(requestedPlanningMode
                 ? string.IsNullOrWhiteSpace(pendingPlanPath)
                     ? AgentPlanController.BuildPlanningModeRequest(userInstruction, targetLanguage)
                     : AgentPlanController.BuildPlanRevisionRequest(userInstruction, pendingPlanPath, targetLanguage)
                 : userInstruction);
-            if (string.IsNullOrWhiteSpace(conversationTurn))
+            if (string.IsNullOrWhiteSpace(conversationTurn.Model))
             {
                 _showError(
                     _getString("AgentErrorTitle", "Agent 오류"),
@@ -356,14 +356,14 @@ namespace TxtAIEditor.Controls
             context.FollowUps = inbox;
             context.ReportToOrchestrator = reportProgress;
             string turn = $"[user]\n{AgentSessionLabels.OrchestratorPrompt}\n{instruction}";
-            await ExecuteRunAsync(session, context, turn, false, activeTab, selection, cancellationToken);
+            await ExecuteRunAsync(session, context, (turn, turn), false, activeTab, selection, cancellationToken);
             return context;
         }
 
         private async Task ExecuteRunAsync(
             AgentOpenSessionState activeOpenSession,
             AgentRunContext runContext,
-            string conversationTurn,
+            (string Display, string Model) conversationTurn,
             bool useSubagents,
             OpenedTab? inheritedTab = null,
             AgentSelectionSnapshot? inheritedSelection = null,
@@ -406,13 +406,13 @@ namespace TxtAIEditor.Controls
             {
                 if (string.IsNullOrEmpty(transcript.DisplayText))
                 {
-                    transcript.DisplayText = conversationTurn + Environment.NewLine;
+                    transcript.DisplayText = conversationTurn.Display + Environment.NewLine;
                     transcript.ModelText = runContext.ModelSessionHistory.ToString().TrimEnd() +
-                        Environment.NewLine + transcript.DisplayText;
+                        Environment.NewLine + conversationTurn.Model + Environment.NewLine;
                 }
                 int responseStart = transcript.ModelText.TrimEnd().Length;
                 AgentRunTranscriptRecorder.AppendPromptTranscriptAndResponse(
-                    runContext, conversationTurn, transcript.DisplayText,
+                    runContext, conversationTurn.Display, transcript.DisplayText,
                     initialTranscript, responseLine, transcript.ModelText);
                 if (nativeAnswer is { Calls.Count: 0 })
                 {
@@ -493,7 +493,7 @@ namespace TxtAIEditor.Controls
                 _fileToolController.SetRunContext(currentRunSelectionSnapshot, currentRunActiveTab,
                     runContext.Attachments, useCapturedContextOnly: isSubagent || runContext.IsScheduled);
                 string currentWorkspaceContext = await _promptContextService.BuildWorkspaceContextAsync(
-                    conversationTurn,
+                    conversationTurn.Model,
                     currentRunActiveTab,
                     currentRunSelectionSnapshot,
                     runContext.Attachments,
@@ -514,15 +514,15 @@ namespace TxtAIEditor.Controls
                 }
                 initialTranscript = initialTranscriptBuilder.ToString();
 
-                transcript.DisplayText = initialTranscript + conversationTurn.Trim() + Environment.NewLine;
-                transcript.ModelText = transcript.DisplayText;
+                transcript.DisplayText = initialTranscript + conversationTurn.Display + Environment.NewLine;
+                transcript.ModelText = initialTranscript + conversationTurn.Model + Environment.NewLine;
 
                 if (orchestration != null)
                 {
                     try
                     {
                         await _sessionHistoryCoordinator.EnsureOrchestratorHistoryAsync(
-                            activeOpenSession, runContext, conversationTurn, transcript, initialTranscript);
+                            activeOpenSession, runContext, conversationTurn.Display, transcript, initialTranscript);
                     }
                     catch (Exception ex)
                     {
@@ -552,14 +552,22 @@ namespace TxtAIEditor.Controls
                     {
                         retries.TakeTruncatedAnswer();
                         string queuedFollowUpPrompt = queuedFollowUp.Text;
-                        string followUpTurn = isSubagent
-                            ? $"[user]\n{AgentSessionLabels.OrchestratorPrompt}\n{queuedFollowUpPrompt}"
-                            : _promptContextService.BuildFollowUpConversationTurn(queuedFollowUpPrompt);
-                        if (!string.IsNullOrWhiteSpace(followUpTurn))
+                        if (isSubagent)
                         {
-                            string followUpPart = Environment.NewLine + Environment.NewLine + followUpTurn.Trim();
-                            transcript.AppendWithTokenCount(followUpPart);
-                            conversationTurn = followUpTurn;
+                            string turn = $"[user]\n{AgentSessionLabels.OrchestratorPrompt}\n{queuedFollowUpPrompt}".Trim();
+                            conversationTurn = (turn, turn);
+                        }
+                        else
+                        {
+                            conversationTurn = _promptContextService.BuildFollowUpConversationTurn(queuedFollowUpPrompt);
+                        }
+                        if (!string.IsNullOrWhiteSpace(conversationTurn.Model))
+                        {
+                            string separator = Environment.NewLine + Environment.NewLine;
+                            transcript.DisplayText += separator + conversationTurn.Display;
+                            string modelPart = separator + conversationTurn.Model;
+                            transcript.ModelText += modelPart;
+                            runContext.CurrentRunTranscriptTokens += AgentTokenEstimator.Estimate(modelPart);
                             await _uiDispatcher.RunAsync(() => _updateContextStatsImmediate(true));
                         }
 
@@ -636,7 +644,7 @@ namespace TxtAIEditor.Controls
 
                     currentWorkspaceContext = await _uiDispatcher.RunAsync(() =>
                         _promptContextService.BuildWorkspaceContextAsync(
-                            conversationTurn,
+                            conversationTurn.Model,
                             currentRunActiveTab,
                             currentRunSelectionSnapshot,
                             runContext.Attachments,

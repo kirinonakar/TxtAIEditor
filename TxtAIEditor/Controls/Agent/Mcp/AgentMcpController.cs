@@ -617,8 +617,8 @@ namespace TxtAIEditor.Controls
             }
         }
 
-        public string BuildSelectedMcpSection(bool includePluginManagerTextTools, bool planningMode) =>
-            _tools.BuildSelectedMcpSection(includePluginManagerTextTools, planningMode);
+        public string BuildSelectedMcpSection(bool includeTextTools, bool planningMode) =>
+            _tools.BuildSelectedMcpSection(includeTextTools, planningMode);
 
         public bool TryGetToolAlias(string aliasName, out AgentMcpToolAlias alias)
             => _tools.TryGetToolAlias(aliasName, out alias);

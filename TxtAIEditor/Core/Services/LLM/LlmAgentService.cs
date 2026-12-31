@@ -37,7 +37,8 @@ namespace TxtAIEditor.Core.Services.LLM
                 };
             }
             string systemPrompt = AgentPromptBuilder.BuildSystemPrompt(langCode, isPlanningMode, targetLanguage,
-                hasEnabledSkills, hasEnabledMcp, settings.LlmSystemPrompt);
+                hasEnabledSkills, hasEnabledMcp, settings.LlmSystemPrompt,
+                tools is not { Count: > 0 } || AgentPromptBuilder.RequiresTextTools(settings));
             string userContent = AgentPromptBuilder.BuildUserContent(fixedContext, instruction, workspaceContext, selectedText,
                 string.Empty, langCode, out _, out _, out var boundaries);
             return await _requestExecutor.ExecuteAsync(settings, systemPrompt, userContent, onChunk,
@@ -61,7 +62,8 @@ namespace TxtAIEditor.Core.Services.LLM
                 };
             }
             string systemPrompt = AgentPromptBuilder.BuildSystemPrompt(langCode, isPlanningMode, targetLanguage,
-                hasEnabledSkills, hasEnabledMcp, settings.LlmSystemPrompt);
+                hasEnabledSkills, hasEnabledMcp, settings.LlmSystemPrompt,
+                tools is not { Count: > 0 } || AgentPromptBuilder.RequiresTextTools(settings));
             string userContent = AgentPromptBuilder.BuildUserContent(fixedContext, instruction, workspaceContext, selectedText,
                 string.Empty, langCode, out int transcriptStart, out int transcriptLength, out var boundaries);
             LlmReasoningRequest? reasoningRequest = reasoningConversation == null ? null :

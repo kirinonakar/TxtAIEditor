@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using TxtAIEditor.Core.Models;
@@ -100,26 +101,23 @@ namespace TxtAIEditor.Controls
             return $"{prefix} {userInstruction}";
         }
 
-        public string BuildConversationTurn(string userInstruction)
+        public (string Display, string Model) BuildConversationTurn(string userInstruction)
         {
             return BuildConversationTurn(userInstruction, string.Empty);
         }
 
-        public string BuildFollowUpConversationTurn(string userInstruction)
+        public (string Display, string Model) BuildFollowUpConversationTurn(string userInstruction)
         {
             return BuildConversationTurn(userInstruction, FollowUpSteeringGuidance);
         }
 
-        private string BuildConversationTurn(string userInstruction, string steeringGuidance)
+        private (string Display, string Model) BuildConversationTurn(string userInstruction, string steeringGuidance)
         {
             string presetSection = _presetController.BuildSelectedPresetSection();
-            string skillSection = _skillController.BuildSelectedSkillSection();
-            string mcpLabel = _mcpController.GetSelectedMcpLabel();
             if (string.IsNullOrWhiteSpace(presetSection) &&
-                string.IsNullOrWhiteSpace(skillSection) &&
                 string.IsNullOrWhiteSpace(userInstruction))
             {
-                return string.Empty;
+                return (string.Empty, string.Empty);
             }
 
             var builder = new StringBuilder();
@@ -130,16 +128,17 @@ namespace TxtAIEditor.Controls
                 builder.AppendLine();
             }
 
+            // Only the display history needs selection labels. Keep user and preset text verbatim.
+            int labelsStart = builder.Length;
+            string skillSection = _skillController.BuildSelectedSkillSection(namesOnly: true);
             if (!string.IsNullOrWhiteSpace(skillSection))
             {
-                builder.AppendLine("[Skill application rule]");
-                builder.AppendLine("The skill metadata below applies to this user request only. If a listed skill is relevant, call skill_use before applying it and follow the returned SKILL.md.");
-                builder.AppendLine();
                 builder.AppendLine("[Current Skill]");
                 builder.AppendLine(skillSection);
                 builder.AppendLine();
             }
 
+            string mcpLabel = _mcpController.GetSelectedMcpLabel();
             if (!string.IsNullOrWhiteSpace(mcpLabel))
             {
                 builder.AppendLine("[Current MCP]");
@@ -147,6 +146,7 @@ namespace TxtAIEditor.Controls
                 builder.AppendLine();
             }
 
+            int labelsLength = builder.Length - labelsStart;
             if (!string.IsNullOrWhiteSpace(presetSection))
             {
                 builder.AppendLine("[Current Preset]");
@@ -160,18 +160,16 @@ namespace TxtAIEditor.Controls
                 builder.Append(userInstruction);
             }
 
-            return builder.ToString().Trim();
+            string display = builder.ToString().Trim();
+            return (display, labelsLength == 0 ? display : display.Remove(labelsStart, labelsLength));
         }
 
         private string BuildFixedPromptContext(
             string? workspaceRoot, bool includeMcp, EditorSettings settings, bool planningMode)
         {
-            // A vision fallback reuses this prompt with its own provider.
-            bool includePluginManagerTextTools = !SupportsNativeToolCatalog(settings) ||
-                (!string.IsNullOrWhiteSpace(settings.LlmVisionFallbackModel) &&
-                    UsesTextToolCalls(settings.LlmVisionFallbackProvider, settings.LlmVisionFallbackModel));
+            bool includeTextTools = AgentPromptBuilder.RequiresTextTools(settings);
             string mcpSection = includeMcp
-                ? _mcpController.BuildSelectedMcpSection(includePluginManagerTextTools, planningMode)
+                ? _mcpController.BuildSelectedMcpSection(includeTextTools, planningMode)
                 : string.Empty;
             string globalAgentsMdSection = BuildGlobalAgentsMdSection();
             string agentsMdSection = BuildWorkspaceAgentsMdSection(workspaceRoot);
@@ -185,7 +183,7 @@ namespace TxtAIEditor.Controls
             var builder = new StringBuilder();
             if (!string.IsNullOrWhiteSpace(mcpSection))
             {
-                builder.AppendLine("[MCP instructions and tool schemas]");
+                builder.AppendLine("[MCP context]");
                 builder.AppendLine(mcpSection);
                 builder.AppendLine();
             }
@@ -223,7 +221,7 @@ namespace TxtAIEditor.Controls
             return BuildFixedPromptContext(workspaceRoot, includeMcp, settings ?? _settingsProvider(), planningMode ?? _agentPane.PlanningMode) +
                 Environment.NewLine + Environment.NewLine +
                 "[Current plugin selection for this model turn]" + Environment.NewLine +
-                "This turn's MCP tools and enabled skills override past selections. Use skill_use before applying a relevant skill." + Environment.NewLine +
+                "This turn's MCP tools and enabled skills override past selections." + Environment.NewLine +
                 (string.IsNullOrWhiteSpace(skills) ? "No agent skills are currently enabled." : skills) +
                 (includeChatRendering ? Environment.NewLine + Environment.NewLine + ChatRenderingGuidance : string.Empty);
         }
@@ -242,10 +240,27 @@ namespace TxtAIEditor.Controls
             return PrepareSessionHistoryForPrompt(history);
         }
 
+        // Older sessions stored selection labels in both histories. Match only the generated
+        // header before a preset or prompt, leaving mentions in messages and tool calls alone.
+        private static readonly Regex LegacySelectionHeader = new(
+            @"^(\[user\]\r?\n(?:\[Follow-up steering rule\]\r?\n(?:[^\r\n]+\r?\n){3}\r?\n)?)" +
+            @"(?:\[Skill application rule\]\r?\nThe skill metadata below[^\r\n]*\r?\n\r?\n)?" +
+            @"(?:\[Current Skill\]\r?\n(?:\[Enabled agent skills\]\r?\n)?" +
+            @"(?:(?:## [^\r\n]+\r?\n)+\r?\n|" +
+            @"(?>## [^\r\n]+\r?\nDescription: [\s\S]{0,510}?\r?\nUse tool: skill_use [^\r\n]+\r?\n\r?\n)+))?" +
+            @"(?:\[Current MCP\]\r?\n[^\r\n]+\r?\n\r?\n)?" +
+            @"(?=\[Current Preset\]|\[User Prompt\]:|\[User request\])",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
         public string PrepareSessionHistoryForPrompt(string history)
         {
             history = AgentRunTranscriptService.RemoveRetryDebugDetails(history);
             history = AgentRunTranscriptService.RemoveApiTypeMarkers(history);
+            if (history.Contains("[Current Skill]", StringComparison.Ordinal) ||
+                history.Contains("[Current MCP]", StringComparison.Ordinal))
+            {
+                history = LegacySelectionHeader.Replace(history, "$1");
+            }
             if (!_settingsProvider().LlmRetainThinking)
             {
                 history = AgentThinkingTranscriptFormatter.RemoveRetainedThinkingSections(history);
@@ -356,7 +371,7 @@ namespace TxtAIEditor.Controls
 
         public double EstimateToolCatalogTokens()
         {
-            if (!SupportsNativeToolCatalog(_settingsProvider()))
+            if (!AgentPromptBuilder.SupportsNativeToolCatalog(_settingsProvider()))
             {
                 return 0;
             }
@@ -441,12 +456,6 @@ namespace TxtAIEditor.Controls
 
             return tokens;
         }
-
-        internal static bool SupportsNativeToolCatalog(EditorSettings? settings) =>
-            !UsesTextToolCalls(settings?.LlmProvider, settings?.LlmModel);
-
-        private static bool UsesTextToolCalls(string? provider, string? model) =>
-            GeminiProvider.IsGeminiProvider(provider) && !GeminiProvider.SupportsFunctionCalling(model);
 
     }
 }

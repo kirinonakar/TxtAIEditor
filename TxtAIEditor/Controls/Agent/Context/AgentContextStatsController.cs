@@ -229,14 +229,16 @@ namespace TxtAIEditor.Controls
         private double EstimateContextTokens(string promptText)
         {
             string langCode = _displayText.LanguageCode;
-            string targetLanguage = _settingsProvider()?.ResolveTargetLanguage() ?? "Korean";
+            EditorSettings settings = _settingsProvider() ?? _settingsService.CurrentSettings;
+            string targetLanguage = settings.ResolveTargetLanguage();
             string systemPrompt = AgentPromptBuilder.BuildSystemPrompt(
                 langCode,
                 _agentPane.PlanningMode,
                 targetLanguage,
                 _hasEnabledSkillsProvider(),
                 _hasEnabledMcpProvider(),
-                _settingsService.CurrentSettings.LlmSystemPrompt);
+                settings.LlmSystemPrompt,
+                AgentPromptBuilder.RequiresTextTools(settings));
 
             string instruction = _buildAgentInstruction(promptText);
             string workspaceContext = _buildWorkspaceContext(instruction);

@@ -147,7 +147,8 @@ namespace TxtAIEditor.Controls
                 targetLanguage,
                 hasEnabledSkills,
                 hasEnabledMcp,
-                settings.LlmSystemPrompt);
+                settings.LlmSystemPrompt,
+                tools is not { Count: > 0 } || AgentPromptBuilder.RequiresTextTools(settings));
             string userContent = AgentPromptBuilder.BuildUserContent(
                 fixedPromptContext,
                 requestTranscript,
@@ -160,7 +161,7 @@ namespace TxtAIEditor.Controls
                 systemPrompt,
                 userContent,
                 attachments,
-                AgentPromptContextService.SupportsNativeToolCatalog(settings) ? tools : null);
+                AgentPromptBuilder.SupportsNativeToolCatalog(settings) ? tools : null);
         }
 
         private static int FindPrefixLengthByTokenRatio(string text, double ratio)

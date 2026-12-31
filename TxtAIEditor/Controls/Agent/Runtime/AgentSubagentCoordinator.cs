@@ -130,12 +130,13 @@ namespace TxtAIEditor.Controls
                 or "read_file" or "read_image" or "web_search" or "web_fetch" or "web_fetch_exa" or "skill_use" or "wait";
         }
 
-        public string BuildInstructions(bool planningMode) => $$"""
+        public string BuildInstructions(bool planningMode, bool includeTextTools) => $$"""
             [Orchestrator]
             Own the task and verify delegated results before finalizing. Assign up to {{_limit}} distinct subagents per turn. Give them distinct scopes, relevant context, and clear deliverables. Coordinate shared edits and launch independent tasks before waiting.
             Act on [Subagent events] while continuing available work. When blocked on workers, yield a brief response to wait for an event or call wait_subagent for a completion. Address user updates that interrupt a wait.
-            Text calls ([arg] is optional): spawn_subagent(title, instruction), send_subagent_message(agentId, instruction), cancel_subagent(agentId), subagent_status(), wait_subagent([agentId], [timeoutSeconds]), read_subagent_result(resultId, [offset], [limit]), list_subagent_reports([agentId], [offset]), report_progress(message).
-            """ + (_hasExistingWorkers
+            """ + (includeTextTools
+                ? "\nText calls ([arg] is optional): spawn_subagent(title, instruction), send_subagent_message(agentId, instruction), cancel_subagent(agentId), subagent_status(), wait_subagent([agentId], [timeoutSeconds]), read_subagent_result(resultId, [offset], [limit]), list_subagent_reports([agentId], [offset]), report_progress(message)."
+                : "") + (_hasExistingWorkers
                 ? "\nSubagent sessions from earlier turns are available. Use subagent_status to find their IDs and send_subagent_message to continue related work with the same subagent."
                 : "") + (planningMode ? "\nDelegate only investigation and plan review." : "");
 

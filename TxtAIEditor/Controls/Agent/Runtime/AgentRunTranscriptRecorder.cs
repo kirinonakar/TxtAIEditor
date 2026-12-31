@@ -34,7 +34,7 @@ namespace TxtAIEditor.Controls
 
         public static void AppendFailedRun(
             AgentRunContext context,
-            string instruction,
+            (string Display, string Model) instruction,
             string transcript,
             string initialTranscript,
             string modelTranscript,
@@ -44,13 +44,13 @@ namespace TxtAIEditor.Controls
             // Context collection can fail before the current user turn is added.
             if (string.IsNullOrEmpty(transcript))
             {
-                transcript = instruction.Trim() + Environment.NewLine;
+                transcript = instruction.Display + Environment.NewLine;
                 initialTranscript = string.Empty;
                 modelTranscript = context.ModelSessionHistory.ToString().TrimEnd() +
-                    Environment.NewLine + transcript;
+                    Environment.NewLine + instruction.Model + Environment.NewLine;
             }
 
-            AppendPromptTranscript(context, instruction, transcript, initialTranscript, modelTranscript);
+            AppendPromptTranscript(context, instruction.Display, transcript, initialTranscript, modelTranscript);
 
             // Preserve the unfinished stream for history only. It is neither a final
             // answer nor a valid tool call to send back to the model on the next turn.
